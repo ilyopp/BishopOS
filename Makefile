@@ -8,9 +8,13 @@ CFLAGS := -Os -static -nostdlib -nostdinc -ffreestanding -fno-builtin \
 LDFLAGS := -Wl,--gc-sections -s
 
 LIBC_SRC := $(wildcard libc/src/*.c)
-LIBC_OBJ := $(LIBC_SRC:%.c=build/%.o)
+LIBC_ASM := libc/arch/x86_64/sigrestore.S
+LIBC_OBJ := $(LIBC_SRC:%.c=build/%.o) $(LIBC_ASM:%.S=build/%.o)
 LIBC_HDR := $(shell find libc -name '*.h')
 CRT0     := build/libc/arch/x86_64/crt0.o
+CMDS     := $(basename $(notdir $(wildcard cmd/*.c)))
+BINS     := build/rootfs/init build/rootfs/bin/bsh $(CMDS:%=build/rootfs/bin/%)
+LINK      = mkdir -p $(dir $@) && $(CC) $(CFLAGS) $(LDFLAGS) $(CRT0) $< out/libc.a -lgcc -o $@
 
 .PHONY: all kernel run clean distclean
 
@@ -49,11 +53,16 @@ out/libc.a: $(LIBC_OBJ)
 	ar rcs $@ $^
 
 build/rootfs/init: init/init.c $(CRT0) out/libc.a $(LIBC_HDR)
-	mkdir -p build/rootfs
-	$(CC) $(CFLAGS) $(LDFLAGS) $(CRT0) $< out/libc.a -lgcc -o $@
+	$(LINK)
 
-out/initramfs.cpio: build/rootfs/init
-	mkdir -p build/rootfs/dev build/rootfs/proc build/rootfs/sys out
+build/rootfs/bin/bsh: bsh/bsh.c $(CRT0) out/libc.a $(LIBC_HDR)
+	$(LINK)
+
+build/rootfs/bin/%: cmd/%.c $(CRT0) out/libc.a $(LIBC_HDR)
+	$(LINK)
+
+out/initramfs.cpio: $(BINS)
+	mkdir -p build/rootfs/dev build/rootfs/proc build/rootfs/sys build/rootfs/tmp out
 	cd build/rootfs && find . | cpio -o -H newc --owner=0:0 --quiet > ../../$@
 
 run: all

@@ -1,8 +1,9 @@
 #include <unistd.h>
 #include <fcntl.h>
 #include <stdarg.h>
-#include <sys/mount.h>
+#include <sys/ioctl.h>
 #include <sys/reboot.h>
+#include <sys/utsname.h>
 #include <sys/wait.h>
 #include "syscall.h"
 
@@ -36,9 +37,35 @@ int close(int fd)
 	return syscall1(SYS_close, fd);
 }
 
+int dup(int fd)
+{
+	return syscall1(SYS_dup, fd);
+}
+
 int dup2(int old, int new)
 {
 	return syscall2(SYS_dup2, old, new);
+}
+
+int pipe(int fds[2])
+{
+	return syscall1(SYS_pipe, fds);
+}
+
+int ioctl(int fd, unsigned long req, ...)
+{
+	va_list ap;
+	void *arg;
+	va_start(ap, req);
+	arg = va_arg(ap, void *);
+	va_end(ap);
+	return syscall3(SYS_ioctl, fd, req, arg);
+}
+
+int isatty(int fd)
+{
+	char t[64];
+	return ioctl(fd, TCGETS, t) == 0;
 }
 
 pid_t fork(void)
@@ -62,6 +89,16 @@ void _exit(int code)
 		__syscall(SYS_exit_group, code, 0, 0, 0, 0, 0);
 }
 
+pid_t getpid(void)
+{
+	return syscall0(SYS_getpid);
+}
+
+pid_t setsid(void)
+{
+	return syscall0(SYS_setsid);
+}
+
 void sync(void)
 {
 	__syscall(SYS_sync, 0, 0, 0, 0, 0, 0);
@@ -72,10 +109,9 @@ int sethostname(const char *name, size_t len)
 	return syscall2(SYS_sethostname, name, len);
 }
 
-int mount(const char *src, const char *target, const char *type,
-	  unsigned long flags, const void *data)
+int uname(struct utsname *u)
 {
-	return syscall5(SYS_mount, src, target, type, flags, data);
+	return syscall1(SYS_uname, u);
 }
 
 int reboot(int cmd)

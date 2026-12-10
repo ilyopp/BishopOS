@@ -4,15 +4,29 @@
 #include <stddef.h>
 #include <sys/types.h>
 
+#define STDIN_FILENO  0
+#define STDOUT_FILENO 1
+#define STDERR_FILENO 2
+
 extern char **environ;
 
 ssize_t read(int, void *, size_t);
 ssize_t write(int, const void *, size_t);
 int close(int);
+int dup(int);
 int dup2(int, int);
+int pipe(int[2]);
 pid_t fork(void);
 int execve(const char *, char *const[], char *const[]);
 void _exit(int) __attribute__((noreturn));
+pid_t getpid(void);
+pid_t setsid(void);
+int chdir(const char *);
+char *getcwd(char *, size_t);
+int rmdir(const char *);
+int unlink(const char *);
+ssize_t readlink(const char *, char *, size_t);
+int isatty(int);
 void sync(void);
 int sethostname(const char *, size_t);
 

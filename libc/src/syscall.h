@@ -3,19 +3,40 @@
 
 #include <errno.h>
 
-#define SYS_read        0
-#define SYS_write       1
-#define SYS_open        2
-#define SYS_close       3
-#define SYS_dup2        33
-#define SYS_fork        57
-#define SYS_execve      59
-#define SYS_wait4       61
-#define SYS_sync        162
-#define SYS_mount       165
-#define SYS_reboot      169
-#define SYS_sethostname 170
-#define SYS_exit_group  231
+#define SYS_read         0
+#define SYS_write        1
+#define SYS_open         2
+#define SYS_close        3
+#define SYS_stat         4
+#define SYS_fstat        5
+#define SYS_lstat        6
+#define SYS_rt_sigaction 13
+#define SYS_ioctl        16
+#define SYS_pipe         22
+#define SYS_dup          32
+#define SYS_dup2         33
+#define SYS_nanosleep    35
+#define SYS_getpid       39
+#define SYS_fork         57
+#define SYS_execve       59
+#define SYS_wait4        61
+#define SYS_kill         62
+#define SYS_uname        63
+#define SYS_getcwd       79
+#define SYS_chdir        80
+#define SYS_mkdir        83
+#define SYS_rmdir        84
+#define SYS_unlink       87
+#define SYS_readlink     89
+#define SYS_setsid       112
+#define SYS_sync         162
+#define SYS_mount        165
+#define SYS_umount2      166
+#define SYS_reboot       169
+#define SYS_sethostname  170
+#define SYS_getdents64   217
+#define SYS_clock_gettime 228
+#define SYS_exit_group   231
 
 static inline long __syscall(long n, long a, long b, long c, long d, long e, long f)
 {

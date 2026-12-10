@@ -1,0 +1,33 @@
+#ifndef _SIGNAL_H
+#define _SIGNAL_H
+
+#include <stddef.h>
+#include <sys/types.h>
+
+#define SIGHUP  1
+#define SIGINT  2
+#define SIGQUIT 3
+#define SIGKILL 9
+#define SIGPIPE 13
+#define SIGTERM 15
+#define SIGCHLD 17
+
+#define SA_RESTART 0x10000000
+
+typedef void (*sighandler_t)(int);
+
+#define SIG_DFL ((sighandler_t)0)
+#define SIG_IGN ((sighandler_t)1)
+#define SIG_ERR ((sighandler_t)-1)
+
+struct sigaction {
+	sighandler_t sa_handler;
+	unsigned long sa_flags;
+	unsigned long sa_mask;
+};
+
+int sigaction(int, const struct sigaction *, struct sigaction *);
+sighandler_t signal(int, sighandler_t);
+int kill(pid_t, int);
+
+#endif
