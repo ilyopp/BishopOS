@@ -24,7 +24,7 @@ static void console(void)
 static void mnt(const char *type, const char *target, unsigned long flags)
 {
 	if (mount(type, target, type, flags, NULL) < 0) {
-		put("init: montage impossible : ");
+		put("init: cannot mount ");
 		put(target);
 		put("\n");
 	}
