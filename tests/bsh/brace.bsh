@@ -1,0 +1,38 @@
+echo {a,b,c}
+echo x{a,b}y
+echo {a,b}{1,2}
+echo {1..5}
+echo {5..1}
+echo {1..10..3}
+echo {10..1..-4}
+echo {a..e}
+echo {e..a..2}
+echo {01..10}
+echo {-3..3}
+echo {-05..5..5}
+echo {a,{b,c},d}
+echo {{a,b}}
+echo {a}
+echo {}
+echo {a,}
+echo {,a}
+echo "{a,b}" '{a,b}' \{a,b\}
+echo {a\,b}
+echo ${HOME:+{a,b}}
+x=1; echo {$x,2}
+echo {a,"b c"}
+echo a{1..3}b{x,y}
+echo {1..3..0}
+echo {a..3}
+echo {1...3}
+echo {a,b
+echo a,b}
+for i in {1..3}; do echo "i=$i"; done
+f() { echo "$#"; }; f {x,y,z}
+echo pre{,-post}
+echo {A..C}{1..2}
+echo {Z..a}
+a=b{1,2}; echo "$a"
+echo $(echo {q,r})
+echo `echo {s,t}`
+echo {1..3}{,}

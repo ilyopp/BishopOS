@@ -948,7 +948,149 @@ static void split(const char *s, const char *a, size_t n, struct strv *out)
 	free(pa.s);
 }
 
-int expand_fields(const char *raw, struct strv *out)
+static const char *brace_skip(const char *p, const char *end)
+{
+	if (*p == '\\' && p + 1 < end)
+		return p + 1;
+	if (*p == '\'')
+		return skip_sq(p, end);
+	if (*p == '"')
+		return skip_dq(p, end);
+	if (*p == '`')
+		return skip_bq(p, end);
+	if (*p == '$')
+		return skip_dollar(p, end);
+	return p;
+}
+
+static int seq_num(const char *s, const char *e, long *v, int *width)
+{
+	const char *p = s;
+	int neg = 0;
+	long n = 0;
+	if (p < e && (*p == '-' || *p == '+'))
+		neg = *p++ == '-';
+	if (p >= e)
+		return 0;
+	*width = (p[0] == '0' && e - p > 1) ? (int)(e - s) : 0;
+	for (; p < e; p++) {
+		if (*p < '0' || *p > '9')
+			return 0;
+		n = n * 10 + *p - '0';
+	}
+	*v = neg ? -n : n;
+	return 1;
+}
+
+static int brace_seq(const char *s, const char *e, struct strv *alts)
+{
+	const char *d1 = NULL, *d2 = NULL, *p;
+	long a, b, step = 1, i;
+	int wa = 0, wb = 0, ws = 0, w, chars;
+	char buf[64];
+	for (p = s; p + 1 < e; p++) {
+		if (p[0] == '.' && p[1] == '.') {
+			if (!d1)
+				d1 = p;
+			else if (!d2)
+				d2 = p;
+			else
+				return 0;
+			p++;
+		}
+	}
+	if (!d1)
+		return 0;
+	chars = d1 - s == 1 && (d2 ? d2 : e) - (d1 + 2) == 1 &&
+		((s[0] | 32) >= 'a' && (s[0] | 32) <= 'z') && ((d1[2] | 32) >= 'a' && (d1[2] | 32) <= 'z');
+	if (chars) {
+		a = (unsigned char)s[0];
+		b = (unsigned char)d1[2];
+	} else if (!seq_num(s, d1, &a, &wa) || !seq_num(d1 + 2, d2 ? d2 : e, &b, &wb)) {
+		return 0;
+	}
+	if (d2 && (!seq_num(d2 + 2, e, &step, &ws) || ws))
+		return 0;
+	if (step < 0)
+		step = -step;
+	if (!step)
+		step = 1;
+	w = wa > wb ? wa : wb;
+	for (i = a; a <= b ? i <= b : i >= b; i += a <= b ? step : -step) {
+		if (chars && i == '\\')
+			snprintf(buf, sizeof buf, "''");
+		else if (chars && i == '\'')
+			snprintf(buf, sizeof buf, "\\'");
+		else if (chars)
+			snprintf(buf, sizeof buf, "'%c'", (int)i);
+		else if (w)
+			snprintf(buf, sizeof buf, "%0*ld", w, i);
+		else
+			snprintf(buf, sizeof buf, "%ld", i);
+		strv_push(alts, xstrdup(buf));
+	}
+	return 1;
+}
+
+static void brace_expand(const char *w, struct strv *out)
+{
+	const char *end = w + strlen(w), *p, *q, *start;
+	struct strv alts = { 0 };
+	struct sbuf b = { 0 };
+	int depth, i, comma;
+	for (p = w; p < end; p++) {
+		if (*p != '{' || (p > w && p[-1] == '$')) {
+			p = brace_skip(p, end);
+			continue;
+		}
+		depth = 1;
+		comma = 0;
+		for (q = p + 1; q < end; q++) {
+			if (*q == '{')
+				depth++;
+			else if (*q == '}' && --depth == 0)
+				break;
+			else if (*q == ',' && depth == 1)
+				comma = 1;
+			else
+				q = brace_skip(q, end);
+		}
+		if (q >= end)
+			break;
+		if (comma) {
+			depth = 0;
+			for (start = p + 1, q = p + 1;; q++) {
+				if (*q == '{')
+					depth++;
+				else if (*q == '}' && depth)
+					depth--;
+				else if ((*q == ',' && !depth) || (*q == '}' && !depth)) {
+					strv_push(&alts, xstrndup(start, q - start));
+					start = q + 1;
+					if (*q == '}')
+						break;
+				} else
+					q = brace_skip(q, end);
+			}
+		} else if (!brace_seq(p + 1, q, &alts)) {
+			continue;
+		}
+		for (i = 0; i < alts.n; i++) {
+			b.len = 0;
+			sb_put(&b, w, p - w);
+			sb_puts(&b, alts.v[i]);
+			sb_puts(&b, q + 1);
+			sb_putc(&b, 0);
+			brace_expand(b.s, out);
+		}
+		free(b.s);
+		strv_free(&alts);
+		return;
+	}
+	strv_push(out, xstrdup(w));
+}
+
+static int expand_one(const char *raw, struct strv *out)
 {
 	struct ex x;
 	int i;
@@ -965,6 +1107,19 @@ int expand_fields(const char *raw, struct strv *out)
 	free(x.ps);
 	free(x.pa);
 	return exp_failed ? -1 : 0;
+}
+
+int expand_fields(const char *raw, struct strv *out)
+{
+	struct strv words = { 0 };
+	int i, r = 0;
+	if (!strchr(raw, '{'))
+		return expand_one(raw, out);
+	brace_expand(raw, &words);
+	for (i = 0; i < words.n && r == 0; i++)
+		r = expand_one(words.v[i], out);
+	strv_free(&words);
+	return r;
 }
 
 char *expand_str(const char *raw)
