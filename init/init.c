@@ -101,7 +101,7 @@ static void console_path(char *buf, size_t size)
 
 static void setup_env(char **envp)
 {
-	static const char *const defaults[] = { "PATH=/bin:/sbin", "HOME=/root", "TERM=linux" };
+	static const char *const defaults[] = { "PATH=/bin:/sbin:/usr/bin", "HOME=/root", "TERM=linux" };
 	int n = 0, i, j, have;
 	for (i = 0; i < 3; i++) {
 		have = 0;

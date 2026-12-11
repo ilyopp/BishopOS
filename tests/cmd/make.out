@@ -1,0 +1,237 @@
+### case1 make 
+OBJ=a.o b.o Y=one and zed L=start more R=r1 zed
+patsubst a.x b.x subst bAnAnA
+dir src/ ./ /x/ notdir a.c b suffix .c .gz base a src/b.x
+filter a.c b.h out b.h sort a m z words 3 word b
+first x last y wl b c join a1 b2 3 strip [a b]
+add p/a p/b a.o b.o find [an] []
+if yes no or [b] and [b] []
+foreach <1> <2> <3> call [x|y] origin file file environment undefined automatic
+shell hi there value $(X) and $(Z) flavor recursive simple
+compile a.c to a.o stem a
+compile b.c to b.o stem b
+link prog from a.o b.o first a.o all a.o b.o
+status=0
+### case1 make show
+OBJ=a.o b.o Y=one and zed L=start more R=r1 zed
+patsubst a.x b.x subst bAnAnA
+dir src/ ./ /x/ notdir a.c b suffix .c .gz base a src/b.x
+filter a.c b.h out b.h sort a m z words 3 word b
+first x last y wl b c join a1 b2 3 strip [a b]
+add p/a p/b a.o b.o find [an] []
+if yes no or [b] and [b] []
+foreach <1> <2> <3> call [x|y] origin file file environment undefined automatic
+shell hi there value $(X) and $(Z) flavor recursive simple
+status=0
+### case1 make -n prog
+echo compile a.c to a.o stem a
+echo compile b.c to b.o stem b
+echo link prog from a.o b.o first a.o all a.o b.o
+status=0
+### case1 make clean nothing
+cleaning
+make: *** No rule to make target 'nothing'.  Stop.
+status=2
+### case2 make 
+making dep
+build t1 because dep
+touch t1
+making od
+t2 order od
+status=0
+### case2 make 
+making dep
+build t1 because dep
+touch t1
+making od
+status=0
+### case2 make -n
+echo making dep
+echo build t1 because dep
+touch t1
+echo making od
+status=0
+### case2 make -B t1
+making dep
+build t1 because dep
+touch t1
+status=0
+### case3 make 
+FL=-Os HAS=yes NO=undefined NE=diff
+/bin/sh: -c: line 1: unexpected EOF while looking for matching `"'
+make: *** [Makefile:24: all] Error 2
+status=2
+### case3 make MODE=debug
+FL=-g HAS=yes NO=undefined NE=diff
+/bin/sh: -c: line 1: unexpected EOF while looking for matching `"'
+make: *** [Makefile:24: all] Error 2
+status=2
+### case3 make MODE=fast -i
+FL=-O2 HAS=yes NO=undefined NE=diff
+/bin/sh: -c: line 1: unexpected EOF while looking for matching `"'
+make: [Makefile:24: all] Error 2 (ignored)
+/bin/sh: -c: line 1: unexpected EOF while looking for matching `"'
+make: [Makefile:24: all] Error 2 (ignored)
+env exported
+make: [Makefile:26: all] Error 1 (ignored)
+after
+make: [Makefile:28: all] Error 3 (ignored)
+never
+status=0
+### case4 make 
+gen x.c
+static x.o from x.c
+status=0
+### case4 make -k all
+gen x.c
+static x.o from x.c
+gen y.c
+static y.o from y.c
+make: *** No rule to make target 'missing.o', needed by 'all'.
+make: Target 'all' not remade because of errors.
+status=2
+### case5 make V=7
+make[1]: Entering directory 'TOP/case5/sub'
+in sub level 1 V=7
+make[1]: Leaving directory 'TOP/case5/sub'
+make -s -C sub in
+in sub level 1 V=7
+status=0
+### case6 make all
+cc     hello.c   -o hello
+CC hello.c -o hello
+all done included
+status=0
+### case6 make all
+all done included
+status=0
+### case6 make -q hello; echo q=$?
+q=0
+status=0
+### case7 make 
+c
+make: *** [Makefile:6: c] Error 1
+status=2
+### case7 make -k
+c
+make: *** [Makefile:6: c] Error 1
+make: Target 'a' not remade because of errors.
+status=2
+### case7 make -i
+c
+make: [Makefile:6: c] Error 1 (ignored)
+b
+a
+status=0
+### case8 make tgt
+Makefile:8: warning: overriding recipe for target 'x'
+Makefile:7: warning: ignoring old recipe for target 'x'
+CFLAGS=-base -extra D=. F=tgt
+status=0
+### case8 make sub/dir/file.o
+Makefile:8: warning: overriding recipe for target 'x'
+Makefile:7: warning: ignoring old recipe for target 'x'
+sub/dir file.o sub/dir
+status=0
+### case8 make x
+Makefile:8: warning: overriding recipe for target 'x'
+Makefile:7: warning: ignoring old recipe for target 'x'
+override x
+status=0
+### case8 make tgt CFLAGS=cmd
+Makefile:8: warning: overriding recipe for target 'x'
+Makefile:7: warning: ignoring old recipe for target 'x'
+CFLAGS=cmd D=. F=tgt
+status=0
+### case9 make 
+cc -O1   -c -o main.o main.c
+CC -O1 -c -o main.o main.c
+cc -O1   -c -o util.o util.c
+CC -O1 -c -o util.o util.c
+cc -O1   -c -o lib.o lib.c
+CC -O1 -c -o lib.o lib.c
+status=0
+### case9 make 
+make: Nothing to be done for 'all'.
+status=0
+### case9 make -n
+make: Nothing to be done for 'all'.
+status=0
+### case9 make CFLAGS=-g -B lib.o
+cc -g   -c -o lib.o lib.c
+CC -g -c -o lib.o lib.c
+status=0
+### case10 make 
+rule aa dep aax
+status=0
+### case10 make bb
+rule bb dep bbx
+status=0
+### case10 make -f Makefile all aa
+rule aa dep aax
+rule bb dep bbx
+srcs=q.c src/r.c list=Makefile goals=all aa
+2
+make: 'aa' is up to date.
+status=0
+### case11 make x
+make: Circular y <- x dependency dropped.
+y
+x
+status=0
+### case11 make done
+built
+status=0
+### case11 make done
+built
+status=0
+### case11 make empty
+make: Nothing to be done for 'empty'.
+status=0
+### case11 make nonesuch.c
+make: *** No rule to make target 'nonesuch.c'.  Stop.
+status=2
+### case12 make 
+Makefile:2: *** missing separator.  Stop.
+status=2
+### case13 make 
+Makefile:1: *** Recursive variable 'A' references itself (eventually).  Stop.
+status=2
+### case14 make 
+Makefile:4: *** missing 'endif'.  Stop.
+status=2
+### case15 make 
+cp in.txt out.txt
+status=0
+### case15 make 
+make: 'out.txt' is up to date.
+status=0
+### case15 make -q; echo q=$?
+q=0
+status=0
+### case16 make V='a b'
+[a b]
+status=0
+### case17 make all x nothing
+[a /x][b   ]
+ab
+make: 'nothing' is up to date.
+status=0
+### case17 make -- V=q all
+[q/x][b   ]
+status=0
+### case18 make -R
+[]
+status=0
+### case18 make 
+[cc]
+status=0
+### case19 make 
+Makefile:1: nope.mk: No such file or directory
+make: *** No rule to make target 'nope.mk'.  Stop.
+status=2
+make: *** No targets specified and no makefile found.  Stop.
+status=2
+make: nofile: No such file or directory
+make: *** No rule to make target 'nofile'.  Stop.
+status=2

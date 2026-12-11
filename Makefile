@@ -78,7 +78,7 @@ build/tcc-cross: $(TCC_SRC) $(CRT0) out/libc.a
 	$(CC) $(CFLAGS) $(TCCDEFS) -DCONFIG_SYSROOT='"$(SYSROOT)"' -DCONFIG_TCCDIR='"$(SYSROOT)/usr/lib/tcc"' \
 		$(LDFLAGS) $(CRT0) tcc/tcc.c out/libc.a -lgcc -o $@
 
-build/rootfs/usr/bin/tcc: $(TCC_SRC) $(CRT0) out/libc.a
+build/usr/bin/tcc: $(TCC_SRC) $(CRT0) out/libc.a
 	mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) $(TCCDEFS) $(LDFLAGS) $(CRT0) tcc/tcc.c out/libc.a -lgcc -o $@
 
@@ -127,17 +127,23 @@ test-tcc: sysroot $(TB)/libc.a $(TB)/libc/arch/x86_64/crt0.o
 
 out/initramfs.cpio: $(BINS)
 	mkdir -p build/rootfs/dev build/rootfs/proc build/rootfs/sys build/rootfs/tmp build/rootfs/newroot out
+	ln -sf bsh build/rootfs/bin/sh
 	cd build/rootfs && find . | cpio -o -H newc --owner=0:0 --quiet > ../../$@
 
 DISK      := out/disk.img
 DISK_SIZE := 256M
 DISKROOT  := build/diskroot
 
-$(DISKROOT).tar: $(BINS)
-	rm -rf $(DISKROOT)
+$(DISKROOT).tar: $(BINS) build/usr/bin/tcc $(SYSROOT)/usr/lib/tcc/libtcc1.a
+	rm -rf build/diskroot
 	mkdir -p $(DISKROOT)/sbin $(DISKROOT)/dev $(DISKROOT)/proc $(DISKROOT)/sys $(DISKROOT)/tmp $(DISKROOT)/root
 	cp -a build/rootfs/bin $(DISKROOT)/
+	ln -sf bsh $(DISKROOT)/bin/sh
 	cp build/rootfs/sbin/init $(DISKROOT)/sbin/init
+	cp -a $(SYSROOT)/usr $(DISKROOT)/usr
+	mkdir -p $(DISKROOT)/usr/bin
+	cp build/usr/bin/tcc $(DISKROOT)/usr/bin/tcc
+	ln -sf tcc $(DISKROOT)/usr/bin/cc
 	tar --owner=0 --group=0 --numeric-owner -cf $@ -C $(DISKROOT) .
 
 $(DISK): | $(DISKROOT).tar
@@ -149,11 +155,16 @@ $(DISK): | $(DISKROOT).tar
 disk: $(DISK)
 
 disk-update: $(DISKROOT).tar $(DISK)
-	{ for f in $(DISKROOT)/bin/* $(DISKROOT)/sbin/*; do \
-		d=$${f#$(DISKROOT)}; \
-		echo "rm $$d"; echo "write $$f $$d"; \
-		echo "sif $$d uid 0"; echo "sif $$d gid 0"; echo "sif $$d mode 0100755"; \
-	done; } | debugfs -w -f - $(DISK) > /dev/null 2>build/debugfs.log
+	{ cd $(DISKROOT) && for d in $$(find bin sbin usr -type d); do \
+		debugfs -R "stat /$$d" $(CURDIR)/$(DISK) 2>/dev/null | grep -q 'Type: directory' || echo "mkdir /$$d"; \
+		echo "sif /$$d uid 0"; echo "sif /$$d gid 0"; echo "sif /$$d mode 0x$$(stat -c %f $$d)"; \
+	done; for f in $$(find bin sbin usr ! -type d); do \
+		echo "rm /$$f"; \
+		if [ -L $$f ]; then echo "symlink /$$f $$(readlink $$f)"; \
+		else echo "write $$f /$$f"; echo "sif /$$f mode 0x$$(stat -c %f $$f)"; fi; \
+		echo "sif /$$f uid 0"; echo "sif /$$f gid 0"; \
+	done; } | (cd $(DISKROOT) && debugfs -w -f - $(CURDIR)/$(DISK)) > /dev/null 2>build/debugfs.log
+	! grep -v -e '^debugfs ' -e 'File not found by ext2_lookup' build/debugfs.log
 	e2fsck -fn $(DISK) > /dev/null
 
 disk-reset:

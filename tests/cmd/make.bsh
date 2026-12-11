@@ -1,0 +1,243 @@
+case1() {
+cat > Makefile <<'M'
+CC = cc
+SRC := a.c b.c
+OBJ = $(SRC:.c=.o)
+X ?= one
+X ?= two
+Y = $(X) and $(Z)
+Z = zed
+L := start
+L += more
+R = r1
+R += $(Z)
+.PHONY: all clean show
+all: show prog
+show:
+	@echo "OBJ=$(OBJ) Y=$(Y) L=$(L) R=$(R)"
+	@echo 'patsubst $(patsubst %.c,%.x,$(SRC)) subst $(subst a,A,banana)'
+	@echo "dir $(dir src/a.c b.c /x/y) notdir $(notdir src/a.c b) suffix $(suffix a.c b.tar.gz c) base $(basename a.c src/b.x.y)"
+	@echo "filter $(filter %.c %.h,a.c b.h c.o) out $(filter-out %.c,a.c b.h) sort $(sort z a m a) words $(words a b c) word $(word 2,a b c)"
+	@echo "first $(firstword x y) last $(lastword x y) wl $(wordlist 2,3,a b c d) join $(join a b,1 2 3) strip [$(strip   a   b  )]"
+	@echo "add $(addprefix p/,a b) $(addsuffix .o,a b) find [$(findstring an,banana)] [$(findstring x,banana)]"
+	@echo "if $(if $(Z),yes,no) $(if ,yes,no) or [$(or ,,b,c)] and [$(and a,b)] [$(and a,,c)]"
+	@echo "foreach $(foreach v,1 2 3,<$(v)>) call $(call F,x,y) origin $(origin Z) $(origin CC) $(origin HOME) $(origin NOPE) $(origin @)"
+	@echo 'shell $(shell echo hi; echo there) value $(value Y) flavor $(flavor Y) $(flavor L)'
+F = [$(1)|$(2)]
+prog: $(OBJ)
+	@echo link $@ from $^ first $< all $+
+%.o: %.c
+	@echo compile $< to $@ stem $*
+clean:
+	@echo cleaning
+M
+touch a.c b.c
+}
+case2() {
+cat > Makefile <<'M'
+all: t1 t2
+t1: dep
+	@echo build t1 because $?
+	touch t1
+t2: | od
+	@echo t2 order $|
+	@touch t2
+od:
+	@echo making od
+dep:
+	@echo making dep
+M
+}
+case3() {
+cat > Makefile <<'M'
+ifeq ($(MODE),debug)
+FL = -g
+else ifeq ($(MODE),fast)
+FL = -O2
+else
+FL = -Os
+endif
+ifdef FL
+HAS = yes
+endif
+ifndef NOPE
+NO = undefined
+endif
+ifneq "a" "b"
+NE = diff
+endif
+define TWO
+line one
+line two
+endef
+export EXP = exported
+all:
+	@echo FL=$(FL) HAS=$(HAS) NO=$(NO) NE=$(NE)
+	@echo "$(TWO)"
+	@echo env $$EXP
+	-@exit 1
+	@echo after
+	@exit 3
+	@echo never
+M
+}
+case4() {
+cat > Makefile <<'M'
+objs = x.o y.o
+$(objs): %.o: %.c
+	@echo static $@ from $<
+all: $(objs) missing.o
+x.c y.c:
+	@echo gen $@
+M
+}
+case5() {
+mkdir -p sub
+cat > sub/Makefile <<'M'
+in:
+	@echo in sub level $(MAKELEVEL) V=$(V)
+M
+cat > Makefile <<'M'
+all:
+	@$(MAKE) -C sub V=$(V)
+	$(MAKE) -s -C sub in
+M
+}
+case6() {
+cat > Makefile <<'M'
+hello: hello.c
+include inc.mk
+-include nope.mk
+all: hello
+	@echo all done $(INC)
+M
+echo 'INC = included' > inc.mk
+printf 'int main(void){return 0;}\n' > hello.c
+}
+case7() {
+cat > Makefile <<'M'
+a: b
+	@echo a
+b: c
+	@echo b
+c:
+	@echo c; exit 1
+M
+}
+case8() {
+cat > Makefile <<'M'
+tgt: CFLAGS += -extra
+tgt:
+	@echo CFLAGS=$(CFLAGS) D=$(@D) F=$(@F)
+CFLAGS = -base
+sub/dir/file.o:
+	@echo $(@D) $(@F) $(*D)
+x: ; @echo semi $@
+x: ; @echo override $@
+M
+}
+case9() {
+cat > Makefile <<'M'
+CFLAGS = -O1
+all: prog lib.o
+prog: main.o util.o
+M
+touch main.c util.c lib.c
+}
+case10() {
+cat > Makefile <<'M'
+define RULE
+$(1): ; @echo rule $(1) dep $(2)
+endef
+$(foreach t,aa bb,$(eval $(call RULE,$(t),$(t)x)))
+SRCS := $(wildcard *.c src/*.c)
+all: aa bb
+	@echo srcs=$(SRCS) list=$(MAKEFILE_LIST) goals=$(MAKECMDGOALS)
+	@echo $(words $(SRCS))
+M
+mkdir -p src; touch q.c src/r.c src/s.h
+}
+case11() {
+cat > Makefile <<'M'
+x: y
+	@echo x
+y: x
+	@echo y
+done: Makefile
+	@echo built
+empty:
+M
+}
+case12() {
+printf 'all:\n  echo bad\n' > Makefile
+}
+case13() {
+printf 'A = $(A) x\nall:\n\t@echo $(A)\n' > Makefile
+}
+case14() {
+printf 'ifeq (a,a)\nall:\n\t@echo hi\n' > Makefile
+}
+case15() {
+cat > Makefile <<'M'
+out.txt: in.txt
+	cp in.txt out.txt
+M
+echo data > in.txt
+}
+case16() {
+printf 'all: ; @$(MAKE) --no-print-directory two\ntwo: ; @echo "[$(V)]"\n' > Makefile
+}
+case17() {
+printf 'V = a # c\nW = b   \nall: ; @echo "[$(V)/x][$(W)]"\nx: ; @echo "a\\\nb" # tail\nnothing: ;\n' > Makefile
+}
+case18() {
+printf 'all: ; @echo "[$(CC)]"\n' > Makefile
+}
+case19() {
+printf 'include nope.mk\nall: ; @echo x\n' > Makefile
+}
+mkdir fakebin
+printf '#!/bin/sh\necho CC "$@"\nfor a; do case $prev in -o) : > "$a";; esac; prev=$a; done\n' > fakebin/cc
+chmod +x fakebin/cc
+PATH=$PWD/fakebin:$PATH
+top=$PWD
+run() {
+	c=$1
+	shift
+	mkdir "$top/$c"
+	cd "$top/$c"
+	$c
+	for a in "$@"; do
+		echo "### $c make $a"
+		out=$(eval "make $a" 2>&1)
+		st=$?
+		echo "${out//"$top"/TOP}"
+		echo "status=$st"
+	done
+	cd "$top"
+}
+run case1 "" "show" "-n prog" "clean nothing"
+run case2 "" "" "-n" "-B t1"
+run case3 "" "MODE=debug" "MODE=fast -i"
+run case4 "" "-k all"
+run case5 "V=7"
+run case6 "all" "all" "-q hello; echo q=\$?"
+run case7 "" "-k" "-i"
+run case8 "tgt" "sub/dir/file.o" "x" "tgt CFLAGS=cmd"
+run case9 "" "" "-n" "CFLAGS=-g -B lib.o"
+run case10 "" "bb" "-f Makefile all aa"
+run case11 "x" "done" "done" "empty" "nonesuch.c"
+run case12 ""
+run case13 ""
+run case14 ""
+run case15 "" "" "-q; echo q=\$?"
+run case16 "V='a b'"
+run case17 "all x nothing" "-- V=q all"
+run case18 "-R" ""
+run case19 ""
+mkdir none
+cd none
+make
+echo status=$?
+make -f nofile
+echo status=$?

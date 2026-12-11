@@ -1,0 +1,29 @@
+*.c a.c: 0 0 0 0 0
+*.c .a.c: 0 0 1 1 0
+a*b*c axxbyyc: 0 0 0 0 0
+a*b*c axxbyy: 1 1 1 1 1
+[a-c]x bx: 0 0 0 0 0
+[!a-c]x bx: 1 1 1 1 1
+[]] ]: 0 0 0 0 0
+[[:digit:]]* 7up: 0 0 0 0 0
+*/b a/b: 0 0 0 0 0
+\* *: 0 0 0 0 1
+? /: 0 1 0 1 0
+a?c a.c: 0 0 0 0 0
+* : 0 0 0 0 0
+**a a: 0 0 0 0 0
+[^x] y: 0 0 0 0 0
+x[ x[: 0 0 0 0 0
+*/.b a/.b: 0 0 0 0 0
+.* .: 0 0 0 0 0
+*/*.c r=0 n=2: d1/x.c d2/y.c
+d1/s*.h r=0 n=2: d1/s1.h d1/s2.h
+nothere* r=3 n=0:
+d1/ r=0 n=1: d1/
+[a-c]* r=0 n=3: a b.txt c
+* r=0 n=5: a b.txt c d1/ d2/
+.* r=0 n=3: ../ ./ .dot
+d2/../d1/x.c r=0 n=1: d2/../d1/x.c
+missing r=3 n=0:
+d*/ r=0 n=2: d1/ d2/
+cleanup 0
