@@ -130,6 +130,7 @@ static pid_t spawn(const char *tty)
 	signal(SIGUSR1, SIG_DFL);
 	signal(SIGUSR2, SIG_DFL);
 	signal(SIGINT, SIG_DFL);
+	signal(SIGHUP, SIG_DFL);
 	signal(SIGCHLD, SIG_DFL);
 	sigemptyset(&none);
 	sigprocmask(SIG_SETMASK, &none, NULL);
@@ -149,7 +150,21 @@ static pid_t spawn(const char *tty)
 
 static void on_signal(int sig)
 {
+	if (sig == SIGHUP) {
+		if (!request)
+			request = SIGHUP;
+		return;
+	}
 	request = sig == SIGINT ? SIGTERM : sig;
+}
+
+static void reexec(char **envp, pid_t shell)
+{
+	char pid[24];
+	char *argv[] = { "init", "--reexec", pid, NULL };
+	snprintf(pid, sizeof pid, "%d", (int)shell);
+	execve("/sbin/init", argv, envp);
+	dprintf(2, "init: cannot restart /sbin/init: %s\n", strerror(errno));
 }
 
 static void on_child(int sig)
@@ -271,8 +286,7 @@ int main(int argc, char **argv, char **envp)
 	pid_t shell = -1, pid;
 	int status, wait_ms = 0, warned = 0;
 
-	(void)argc;
-	(void)argv;
+	int again = argc == 3 && !strcmp(argv[1], "--reexec");
 	if (getpid() != 1) {
 		dprintf(2, "init: must run as process 1\n");
 		return 1;
@@ -284,6 +298,7 @@ int main(int argc, char **argv, char **envp)
 	sigaddset(&block, SIGUSR1);
 	sigaddset(&block, SIGUSR2);
 	sigaddset(&block, SIGINT);
+	sigaddset(&block, SIGHUP);
 	sigaddset(&block, SIGCHLD);
 	sigprocmask(SIG_BLOCK, &block, NULL);
 	memset(&sa, 0, sizeof sa);
@@ -292,24 +307,36 @@ int main(int argc, char **argv, char **envp)
 	sigaction(SIGUSR1, &sa, NULL);
 	sigaction(SIGUSR2, &sa, NULL);
 	sigaction(SIGINT, &sa, NULL);
+	sigaction(SIGHUP, &sa, NULL);
 	sa.sa_handler = on_child;
 	sigaction(SIGCHLD, &sa, NULL);
 	reboot(RB_DISABLE_CAD);
 
-	mnt("devtmpfs", "/dev", MS_NOSUID);
-	console();
-	mnt("proc", "/proc", MS_NOSUID | MS_NODEV | MS_NOEXEC);
-	mnt("sysfs", "/sys", MS_NOSUID | MS_NODEV | MS_NOEXEC);
-	root_rw();
-	mnt("tmpfs", "/tmp", MS_NOSUID | MS_NODEV);
-	if (host && *host)
-		sethostname(host, strlen(host));
+	if (again) {
+		shell = atoi(argv[2]);
+		if (shell <= 0)
+			shell = -1;
+	} else {
+		mnt("devtmpfs", "/dev", MS_NOSUID);
+		console();
+		mnt("proc", "/proc", MS_NOSUID | MS_NODEV | MS_NOEXEC);
+		mnt("sysfs", "/sys", MS_NOSUID | MS_NODEV | MS_NOEXEC);
+		root_rw();
+		mnt("tmpfs", "/tmp", MS_NOSUID | MS_NODEV);
+		if (host && *host)
+			sethostname(host, strlen(host));
+	}
 	setup_env(envp);
 	console_path(tty, sizeof tty);
 
-	printf("\n  Bishop OS\n\n");
+	if (!again)
+		printf("\n  Bishop OS\n\n");
 
 	for (;;) {
+		if (request == SIGHUP) {
+			request = 0;
+			reexec(envp, shell);
+		}
 		if (request)
 			shutdown_system(request);
 		while ((pid = waitpid(-1, &status, WNOHANG)) > 0)

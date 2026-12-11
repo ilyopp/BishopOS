@@ -1,0 +1,6 @@
+. "$RECIPE/../common.sh"
+name=bishop-src
+desc="Sources of the Bishop system and its recipes"
+package() {
+	take usr/src/bishop
+}

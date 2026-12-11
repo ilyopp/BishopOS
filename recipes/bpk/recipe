@@ -1,0 +1,7 @@
+. "$RECIPE/../common.sh"
+name=bpk
+desc="Bishop package manager"
+depends="filesystem bsh utils"
+package() {
+	take bin/bpk
+}

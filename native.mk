@@ -11,7 +11,9 @@ TCC_RT   = libtcc1 alloca va_list builtin atomic stdatomic dsohandle
 LINK     = $(CC) -nostdlib $(CFLAGS) $(CRT0)
 LIBS     = $(O)/libc.a $(RT)
 
-.PHONY: all test
+DESTDIR  = /tmp/bishop-root
+
+.PHONY: all test install
 
 all: $(O)/bin/bsh $(O)/bin/sh $(CMDS:%=$(O)/bin/%) $(O)/sbin/init $(O)/init $(O)/tcc
 
@@ -56,6 +58,27 @@ $(O)/init: init/boot.c $(CRT0) $(LIBS)
 $(O)/tcc: $(wildcard tcc/*.c tcc/*.h tcc/*.def) $(CRT0) $(LIBS)
 	$(LINK) -DONE_SOURCE=1 -w -fno-strict-aliasing tcc/tcc.c $(LIBS) -o $@
 
+$(O)/crti.o $(O)/crtn.o: $(O)/%.o: libc/arch/x86_64/%.S
+	$(CC) -c $< -o $@
+
+$(O)/runmain.o: tcc/lib/runmain.c
+	$(CC) -c $< -o $@
+
 test: all
-	LIBC_CC="$(CC) -nostdlib -w -I$(CURDIR)/libc/include $(CURDIR)/$(CRT0)" \
-	LIBC_LIBS="$(addprefix $(CURDIR)/,$(LIBS))" BIN=$(CURDIR)/$(O)/bin sh tests/run.sh
+	LIBC_CC="$(CC) -nostdlib -w -I$(abspath libc/include) $(abspath $(CRT0))" \
+	LIBC_LIBS="$(abspath $(LIBS))" BIN=$(abspath $(O)/bin) sh tests/run.sh
+
+install: all $(O)/crti.o $(O)/crtn.o $(O)/runmain.o
+	mkdir -p $(DESTDIR)/bin $(DESTDIR)/sbin $(DESTDIR)/usr/bin $(DESTDIR)/usr/include $(DESTDIR)/usr/lib/tcc/include
+	mkdir -p $(DESTDIR)/usr/src/bishop/tcc
+	cp -a $(O)/bin/* $(DESTDIR)/bin/
+	cp $(O)/sbin/init $(DESTDIR)/sbin/init
+	cp $(O)/tcc $(DESTDIR)/usr/bin/tcc
+	ln -sf tcc $(DESTDIR)/usr/bin/cc
+	cp -a libc/include/* $(DESTDIR)/usr/include/
+	cp $(O)/libc.a $(O)/crti.o $(O)/crtn.o $(DESTDIR)/usr/lib/
+	cp $(CRT0) $(DESTDIR)/usr/lib/crt1.o
+	cp $(RT) $(O)/runmain.o $(DESTDIR)/usr/lib/tcc/
+	cp -a tcc/include/* $(DESTDIR)/usr/lib/tcc/include/
+	cp -a libc bsh cmd init tests recipes native.mk $(DESTDIR)/usr/src/bishop/
+	cp -a $(wildcard tcc/*.c tcc/*.h tcc/*.def) tcc/lib tcc/include $(DESTDIR)/usr/src/bishop/tcc/

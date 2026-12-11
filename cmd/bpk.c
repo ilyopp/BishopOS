@@ -2,6 +2,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <sha256.h>
+#include <signal.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -895,6 +896,14 @@ static void free_all(char **names, int n, struct pkg **all)
 	free(all);
 }
 
+static int running_bishop(void)
+{
+	char *text = read_file("/etc/os-release");
+	int yes = text && (!strncmp(text, "ID=bishop\n", 10) || strstr(text, "\nID=bishop\n"));
+	free(text);
+	return yes;
+}
+
 static int install_one(const char *file, const char *want_sha, char **batch, int nbatch)
 {
 	char *abs = realpath(file, NULL), *tmpbase, *staging, *jtext;
@@ -968,6 +977,8 @@ static int install_one(const char *file, const char *want_sha, char **batch, int
 	db_write(p);
 	journal_clear();
 	rm_rf(staging);
+	if (!*root && find_entry(p, "sbin/init") && running_bishop() && kill(1, SIGHUP) < 0 && errno != EPERM)
+		warn("could not ask init to restart: %s", strerror(errno));
 	if (old)
 		printf("upgraded %s %s-%s -> %s-%s\n", p->name, old->version, old->release, p->version, p->release);
 	else

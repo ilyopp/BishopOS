@@ -1,0 +1,7 @@
+. "$RECIPE/../common.sh"
+name=bsh
+desc="Bishop shell, also installed as /bin/sh"
+depends="filesystem"
+package() {
+	take bin/bsh bin/sh
+}

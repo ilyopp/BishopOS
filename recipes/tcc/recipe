@@ -1,0 +1,7 @@
+. "$RECIPE/../common.sh"
+name=tcc
+desc="Tiny C compiler, assembler and linker, also installed as cc"
+depends="libc"
+package() {
+	take usr/bin/tcc usr/bin/cc usr/lib/tcc
+}

@@ -1,0 +1,7 @@
+. "$RECIPE/../common.sh"
+name=libc
+desc="Bishop C library, headers and start files"
+depends="filesystem"
+package() {
+	take usr/include usr/lib/libc.a usr/lib/crt1.o usr/lib/crti.o usr/lib/crtn.o
+}

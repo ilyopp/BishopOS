@@ -1,0 +1,7 @@
+. "$RECIPE/../common.sh"
+name=init
+desc="Bishop init (PID 1)"
+depends="filesystem bsh"
+package() {
+	take sbin/init
+}

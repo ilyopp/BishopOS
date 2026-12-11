@@ -1,0 +1,7 @@
+. "$RECIPE/../common.sh"
+name=bedit
+desc="Bishop text editor"
+depends="filesystem"
+package() {
+	take bin/bedit
+}

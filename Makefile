@@ -21,7 +21,7 @@ TCCDEFS  := -DONE_SOURCE=1 -w -fno-strict-aliasing
 TCC_RT   := libtcc1 alloca va_list builtin atomic stdatomic dsohandle runmain
 LINK      = mkdir -p $(dir $@) && $(CC) $(CFLAGS) $(LDFLAGS) $(CRT0) $< out/libc.a -lgcc -o $@
 
-.PHONY: all kernel run test clean distclean disk disk-update disk-reset sysroot test-tcc
+.PHONY: all kernel run test clean distclean disk disk-update disk-reset sysroot test-tcc packages
 
 all: out/bzImage out/initramfs.cpio
 
@@ -136,20 +136,35 @@ DISK      := out/disk.img
 DISK_SIZE := 256M
 DISKROOT  := build/diskroot
 
-SRC_TREE  := $(sort $(shell find libc bsh cmd init tests tcc/lib tcc/include -type f) $(TCC_SRC) $(wildcard tcc/*.def) native.mk)
+STAGE     := build/stage
+PKGDIR    := out/packages
+PACKAGES  := filesystem libc bsh utils make bpk bedit tcc init bishop-src
+SRC_TREE  := $(sort $(shell find libc bsh cmd init tests recipes tcc/lib tcc/include -type f) $(TCC_SRC) $(wildcard tcc/*.def) native.mk)
+OURPATH   := PATH=$(CURDIR)/build/rootfs/bin:$(PATH)
 
-$(DISKROOT).tar: $(BINS) build/usr/bin/tcc $(SYSROOT)/usr/lib/tcc/libtcc1.a $(SRC_TREE)
-	rm -rf build/diskroot
-	mkdir -p $(DISKROOT)/sbin $(DISKROOT)/dev $(DISKROOT)/proc $(DISKROOT)/sys $(DISKROOT)/tmp $(DISKROOT)/root
-	cp -a build/rootfs/bin $(DISKROOT)/
-	ln -sf bsh $(DISKROOT)/bin/sh
-	cp build/rootfs/sbin/init $(DISKROOT)/sbin/init
-	cp -a $(SYSROOT)/usr $(DISKROOT)/usr
-	mkdir -p $(DISKROOT)/usr/bin
-	cp build/usr/bin/tcc $(DISKROOT)/usr/bin/tcc
-	ln -sf tcc $(DISKROOT)/usr/bin/cc
-	mkdir -p $(DISKROOT)/usr/src/bishop
-	cp --parents $(SRC_TREE) $(DISKROOT)/usr/src/bishop/
+$(STAGE)/.stamp: $(BINS) build/usr/bin/tcc $(SYSROOT)/usr/lib/tcc/libtcc1.a $(SRC_TREE)
+	rm -rf $(STAGE)
+	mkdir -p $(STAGE)/sbin $(STAGE)/usr/bin $(STAGE)/usr/src/bishop
+	cp -a build/rootfs/bin $(STAGE)/
+	ln -sf bsh $(STAGE)/bin/sh
+	cp build/rootfs/sbin/init $(STAGE)/sbin/init
+	cp -a $(SYSROOT)/usr/include $(SYSROOT)/usr/lib $(STAGE)/usr/
+	cp build/usr/bin/tcc $(STAGE)/usr/bin/tcc
+	ln -sf tcc $(STAGE)/usr/bin/cc
+	cp --parents $(SRC_TREE) $(STAGE)/usr/src/bishop/
+	touch $@
+
+$(PKGDIR)/INDEX: $(STAGE)/.stamp
+	ln -sf bsh build/rootfs/bin/sh
+	BISHOP_TREE=$(CURDIR)/$(STAGE) $(OURPATH) bsh recipes/build-all.sh $(PKGDIR)
+
+packages: $(PKGDIR)/INDEX
+
+$(DISKROOT).tar: $(PKGDIR)/INDEX
+	rm -rf $(DISKROOT)
+	mkdir -p $(DISKROOT)
+	$(OURPATH) bpk -r $(CURDIR)/$(DISKROOT) -R $(CURDIR)/$(PKGDIR) install $(PACKAGES) > /dev/null
+	cp $(PKGDIR)/*.bpk $(PKGDIR)/INDEX $(DISKROOT)/var/cache/bpk/
 	tar --owner=0 --group=0 --numeric-owner -cf $@ -C $(DISKROOT) .
 
 $(DISK): | $(DISKROOT).tar
@@ -161,10 +176,10 @@ $(DISK): | $(DISKROOT).tar
 disk: $(DISK)
 
 disk-update: $(DISKROOT).tar $(DISK)
-	{ cd $(DISKROOT) && for d in $$(find bin sbin usr -type d); do \
+	{ cd $(DISKROOT) && for d in $$(find bin sbin usr etc var -type d); do \
 		debugfs -R "stat /$$d" $(CURDIR)/$(DISK) 2>/dev/null | grep -q 'Type: directory' || echo "mkdir /$$d"; \
 		echo "sif /$$d uid 0"; echo "sif /$$d gid 0"; echo "sif /$$d mode 0x$$(stat -c %f $$d)"; \
-	done; for f in $$(find bin sbin usr ! -type d); do \
+	done; for f in $$(find bin sbin usr etc var ! -type d); do \
 		echo "rm /$$f"; \
 		if [ -L $$f ]; then echo "symlink /$$f $$(readlink $$f)"; \
 		else echo "write $$f /$$f"; echo "sif /$$f mode 0x$$(stat -c %f $$f)"; fi; \

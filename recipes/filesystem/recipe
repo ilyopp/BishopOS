@@ -1,0 +1,17 @@
+. "$RECIPE/../common.sh"
+name=filesystem
+desc="Base directory layout and system configuration"
+backup="etc/bpk.conf etc/os-release"
+build() { :; }
+package() {
+	for d in bin sbin dev proc sys etc usr/bin usr/lib usr/include usr/src var/lib/bpk var/cache/bpk; do
+		mkdir -p "$PKG/$d"
+	done
+	mkdir "$PKG/tmp" "$PKG/root"
+	chmod 1777 "$PKG/tmp"
+	chmod 700 "$PKG/root"
+	echo 'repo /var/cache/bpk' > "$PKG/etc/bpk.conf"
+	echo 'NAME="Bishop OS"' > "$PKG/etc/os-release"
+	echo "VERSION=\"$version\"" >> "$PKG/etc/os-release"
+	echo 'ID=bishop' >> "$PKG/etc/os-release"
+}

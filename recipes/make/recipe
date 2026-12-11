@@ -1,0 +1,7 @@
+. "$RECIPE/../common.sh"
+name=make
+desc="Bishop make"
+depends="bsh"
+package() {
+	take bin/make
+}

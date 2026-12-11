@@ -1,0 +1,13 @@
+. "$RECIPE/../common.sh"
+name=utils
+desc="Core commands: files, text, archives, processes and system control"
+depends="filesystem bsh"
+package() {
+	for f in $(tree)/bin/*; do
+		n=$(basename "$f")
+		case $n in
+		bsh | sh | make | bpk | bedit) ;;
+		*) take "bin/$n" ;;
+		esac
+	done
+}
