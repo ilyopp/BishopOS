@@ -11,5 +11,6 @@ int dprintf(int, const char *, ...) __printf(2, 3);
 int snprintf(char *, size_t, const char *, ...) __printf(3, 4);
 int vdprintf(int, const char *, va_list);
 int vsnprintf(char *, size_t, const char *, va_list);
+int rename(const char *, const char *);
 
 #endif

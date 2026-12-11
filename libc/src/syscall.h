@@ -10,6 +10,8 @@
 #define SYS_stat         4
 #define SYS_fstat        5
 #define SYS_lstat        6
+#define SYS_mmap         9
+#define SYS_munmap       11
 #define SYS_rt_sigaction 13
 #define SYS_ioctl        16
 #define SYS_pipe         22
@@ -21,14 +23,18 @@
 #define SYS_execve       59
 #define SYS_wait4        61
 #define SYS_fcntl        72
+#define SYS_fsync        74
 #define SYS_kill         62
 #define SYS_uname        63
 #define SYS_getcwd       79
 #define SYS_chdir        80
+#define SYS_rename       82
 #define SYS_mkdir        83
 #define SYS_rmdir        84
 #define SYS_unlink       87
 #define SYS_readlink     89
+#define SYS_fchmod       91
+#define SYS_fchown       93
 #define SYS_setsid       112
 #define SYS_sync         162
 #define SYS_mount        165

@@ -16,5 +16,8 @@ for t in "$root"/tests/bsh/*.bsh; do
 	fi
 	rm -rf "$work" "$work.out" "$work.diff"
 done
+if command -v python3 > /dev/null; then
+	python3 "$root/tests/bedit.py" "$bin/bedit" || fail=$((fail + 1))
+fi
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]

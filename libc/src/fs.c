@@ -1,3 +1,5 @@
+#include <stdio.h>
+#include <unistd.h>
 #include <unistd.h>
 #include <sys/mount.h>
 #include <sys/stat.h>
@@ -21,6 +23,26 @@ int fstat(int fd, struct stat *st)
 int mkdir(const char *path, mode_t mode)
 {
 	return syscall2(SYS_mkdir, path, mode);
+}
+
+int rename(const char *from, const char *to)
+{
+	return syscall2(SYS_rename, from, to);
+}
+
+int fsync(int fd)
+{
+	return syscall1(SYS_fsync, fd);
+}
+
+int fchmod(int fd, mode_t mode)
+{
+	return syscall2(SYS_fchmod, fd, mode);
+}
+
+int fchown(int fd, unsigned int uid, unsigned int gid)
+{
+	return syscall3(SYS_fchown, fd, uid, gid);
 }
 
 int rmdir(const char *path)

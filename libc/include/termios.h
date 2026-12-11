@@ -15,8 +15,15 @@ struct termios {
 #define VTIME 5
 #define VMIN  6
 
+#define BRKINT 0000002
+#define INPCK  0000020
+#define ISTRIP 0000040
 #define ICRNL  0000400
 #define IXON   0002000
+
+#define OPOST  0000001
+
+#define CS8    0000060
 
 #define ISIG   0000001
 #define ICANON 0000002

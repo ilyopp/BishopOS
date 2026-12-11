@@ -28,6 +28,8 @@ int unlink(const char *);
 ssize_t readlink(const char *, char *, size_t);
 int isatty(int);
 void sync(void);
+int fsync(int);
+int fchown(int, unsigned int, unsigned int);
 int sethostname(const char *, size_t);
 
 #endif
