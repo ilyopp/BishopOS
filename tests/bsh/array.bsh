@@ -1,0 +1,70 @@
+a=(one two three)
+echo "${a[0]} ${a[1]} ${a[2]}"
+echo "$a" "${a}"
+echo "${a[@]}"
+echo "${#a[@]}" "${#a[*]}" "${#a[1]}"
+echo "${!a[@]}"
+a[5]=six
+echo "${!a[@]}" "${#a[@]}"
+echo "${a[-1]}" "${a[-3]}"
+a+=(seven "eight nine")
+printf '<%s>\n' "${a[@]}"
+printf '<%s>\n' "${a[*]}"
+printf '<%s>\n' ${a[@]}
+i=2; echo "${a[i]}" "${a[$i]}" "${a[i-1]}" "${a[ i + 1 ]}"
+a[i+10]=x; echo "${a[12]}"
+unset 'a[1]'; echo "${!a[@]}"
+unset a[12]; echo "${#a[@]}"
+echo "${a[@]:1:2}"
+echo "${a[@]:2}"
+echo "${a[@]/e/E}"
+echo "${a[@]//e/E}"
+echo "${a[@]#t}"
+echo "${a[@]%e}"
+echo "${a[@]^^}"
+b=(); echo "empty:${#b[@]}:${b[@]}:"
+echo "${b[@]:-default}"
+echo "${a[@]:+set}"
+c=( x\ y 'p q' "r s" $((1+2)) $(echo cmd sub) )
+printf '[%s]' "${c[@]}"; echo
+d=([2]=two [0]=zero [5]=five)
+echo "${!d[@]} -> ${d[@]}"
+e=([1]=a b c [10]=z y)
+declare -p e
+s=scalar; s[1]=more; echo "${s[@]}" "${#s[@]}"
+(( a[20] = 7 * 6 )); echo "${a[20]}"
+echo $(( a[20] + 1 ))
+(( a[20]++ )); echo "${a[20]}"
+n=0; arr=(); for w in alpha beta gamma; do arr[n++]=$w; done; echo "${arr[@]}" "$n"
+for x in "${c[@]}"; do echo "item: $x"; done
+f() { local -a loc=(1 2 3); loc[1]=b; echo "${loc[@]}"; }
+f; echo "loc after: ${#loc[@]}"
+declare -A m
+m[apple]=red
+m[banana]=yellow
+m["key with space"]=blue
+echo "${m[apple]} ${m[banana]} ${m[key with space]}"
+echo "${#m[@]}"
+for k in apple banana "key with space"; do echo "$k=${m[$k]}"; done
+unset 'm[banana]'; echo "${#m[@]}" "${m[banana]-gone}"
+declare -A h=([one]=1 [two]=2)
+echo "${h[one]}${h[two]}"
+h[one]+=0; echo "${h[one]}"
+declare -a z=(q w e); echo "${z[@]}"
+declare -i num=5+3; echo "$num"; num+=2; echo "$num"
+declare -ai nums=(1+1 2*3); echo "${nums[@]}"
+read -a parts <<< "  split   these words  "
+echo "${#parts[@]}: ${parts[2]}"
+IFS=: read -a pp <<< "a:b::c"; printf '[%s]' "${pp[@]}"; echo
+x=(1 2 3); x=(${x[@]} 4); echo "${x[@]}"
+declare -p a
+declare -p z
+y=([0]="has \"quotes\"" [1]='$dollar'); declare -p y
+echo "${a[@]: -2}"
+w=(a b c); echo "${w[*]}"; IFS=-; echo "${w[*]}"; unset IFS
+echo ${#w}
+v=(foo); echo ${v[0]} ${v}
+t=(1 2 3); unset t; echo "${#t[@]}"
+q=(x y z); echo "${q[@]:0:1}" "${q[@]: -1}"
+eval 'ev=(e1 e2)'; echo "${ev[1]}"
+set -u; echo "${a[0]}"; echo "[${zz[@]}]"; set +u

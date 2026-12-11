@@ -351,15 +351,128 @@ static int is_meta(int c)
 	return c < 0 || strchr(" \t\n;&|()<>", c) != NULL;
 }
 
-static char *scan_word(struct parser *p)
+static int buf_is_name(struct sbuf *b, size_t len)
 {
-	struct sbuf b = { 0 };
-	char *w;
-	int c;
+	size_t i;
+	if (!len || !((b->s[0] >= 'a' && b->s[0] <= 'z') || (b->s[0] >= 'A' && b->s[0] <= 'Z') || b->s[0] == '_'))
+		return 0;
+	for (i = 1; i < len; i++) {
+		char c = b->s[i];
+		if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'))
+			return 0;
+	}
+	return 1;
+}
+
+static int assign_target(struct sbuf *b)
+{
+	size_t len = b->len, i;
+	int depth = 0;
+	if (!len || b->s[len - 1] != '=')
+		return 0;
+	len--;
+	if (len && b->s[len - 1] == '+')
+		len--;
+	if (len && b->s[len - 1] == ']') {
+		for (i = 0; i < len; i++)
+			if (b->s[i] == '[')
+				break;
+		if (i == len)
+			return 0;
+		for (size_t j = i; j < len; j++) {
+			if (b->s[j] == '[')
+				depth++;
+			else if (b->s[j] == ']' && --depth == 0 && j != len - 1)
+				return 0;
+		}
+		len = i;
+	}
+	return buf_is_name(b, len);
+}
+
+static int subscript_ahead(struct parser *p)
+{
+	size_t k = 1;
+	int depth = 0, c;
+	for (;; k++) {
+		c = peekc_at(p, k);
+		if (c < 0 || c == '\n')
+			return 0;
+		if (c == '\\') {
+			k++;
+			continue;
+		}
+		if (c == '[')
+			depth++;
+		else if (c == ']' && depth-- == 0)
+			break;
+	}
+	c = peekc_at(p, k + 1);
+	if (c == '=' || (c == '+' && peekc_at(p, k + 2) == '='))
+		return (int)k;
+	return 0;
+}
+
+static void scan_compound(struct parser *p, struct sbuf *b)
+{
+	int c, line = p->line, start = 1;
+	put_adv(p, b);
 	for (;;) {
 		if (continuation(p))
 			continue;
 		c = peekc(p);
+		if (c < 0)
+			unmatched(p, '(', line);
+		if (c == ')') {
+			put_adv(p, b);
+			return;
+		}
+		if (c == '#' && start) {
+			while ((c = peekc(p)) >= 0 && c != '\n')
+				advance(p);
+			continue;
+		}
+		start = c == ' ' || c == '\t' || c == '\n';
+		if (c == '\n') {
+			advance(p);
+			sb_putc(b, ' ');
+		} else if (c == '\\') {
+			put_adv(p, b);
+			if (peekc(p) >= 0)
+				put_adv(p, b);
+		} else if (c == '\'') {
+			scan_squote(p, b);
+		} else if (c == '"') {
+			scan_dq(p, b);
+		} else if (c == '`') {
+			scan_backquote(p, b);
+		} else if (c == '$') {
+			put_adv(p, b);
+			scan_dollar(p, b);
+		} else {
+			put_adv(p, b);
+		}
+	}
+}
+
+static char *scan_word(struct parser *p)
+{
+	struct sbuf b = { 0 };
+	char *w;
+	int c, k;
+	for (;;) {
+		if (continuation(p))
+			continue;
+		c = peekc(p);
+		if (c == '[' && buf_is_name(&b, b.len) && (k = subscript_ahead(p))) {
+			while (k-- >= 0)
+				put_adv(p, &b);
+			continue;
+		}
+		if (c == '(' && assign_target(&b)) {
+			scan_compound(p, &b);
+			continue;
+		}
 		if (is_meta(c))
 			break;
 		if (c == '\\') {
@@ -817,7 +930,18 @@ static void parse_redirs(struct parser *p, struct node *n)
 
 static int is_assignment(const char *w)
 {
-	int n = name_len(w);
+	int n = name_len(w), depth = 0;
+	if (n && w[n] == '[') {
+		for (n++; w[n]; n++) {
+			if (w[n] == '[')
+				depth++;
+			else if (w[n] == ']' && depth-- == 0)
+				break;
+		}
+		if (!w[n])
+			return 0;
+		n++;
+	}
 	return n && (w[n] == '=' || (w[n] == '+' && w[n + 1] == '='));
 }
 

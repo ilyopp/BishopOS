@@ -419,6 +419,122 @@ static char *convert(const char *v, const char *op)
 	return r;
 }
 
+static const char *sub_end(const char *p);
+
+static char *lookup_ref(const char *name)
+{
+	return strchr(name, '[') ? ref_get(name) : lookup(name);
+}
+
+static void array_brace(struct ex *x, const char *name, int star, int indirect, int len_op,
+	const char *op, const char *end, int dq, const char *p)
+{
+	char **vals, **keys, **res, buf[32];
+	long n, i, off, cnt, *idx;
+	int colon, use, indexed = arr_kind(name) != 2;
+	const char *q;
+	n = arr_list(name, &vals, &keys);
+	idx = xmalloc((n + 1) * sizeof *idx);
+	for (i = 0; i < n; i++)
+		idx[i] = indexed ? strtol(keys[i], NULL, 10) : i;
+	if (indirect) {
+		for (i = 0; i < n; i++)
+			free(vals[i]);
+		free(vals);
+		vals = keys;
+		keys = NULL;
+	} else if (keys) {
+		for (i = 0; i < n; i++)
+			free(keys[i]);
+		free(keys);
+	}
+	if (len_op) {
+		if (op != end)
+			bad(p, end);
+		snprintf(buf, sizeof buf, "%ld", n);
+		put_str(x, buf, dq);
+		goto out;
+	}
+	if (op == end) {
+		put_list(x, vals, n, star, dq);
+		goto out;
+	}
+	colon = *op == ':' && op + 1 < end && strchr("-=?+", op[1]);
+	if (colon)
+		op++;
+	res = xmalloc((n + 1) * sizeof *res);
+	switch (*op) {
+	case '-': case '=': case '?': case '+':
+		use = colon ? n > 1 || (n == 1 && *vals[0]) : n > 0;
+		if (*op == '+') {
+			if (use)
+				walk(x, op + 1, end, dq);
+		} else if (use) {
+			put_list(x, vals, n, star, dq);
+		} else if (*op == '?') {
+			char *w = sub_expand(op + 1, end, M_STR);
+			sherr("%s: %s\n", name, *w ? w : "parameter null or not set");
+			exp_failed = 2;
+			free(w);
+		} else {
+			walk(x, op + 1, end, dq);
+		}
+		free(res);
+		goto out;
+	case ':':
+		for (q = op + 1; q < end && *q != ':'; q++)
+			;
+		if (arith_part(op + 1, q, &off) < 0) {
+			free(res);
+			goto out;
+		}
+		if (off < 0)
+			off += n ? idx[n - 1] + 1 : 0;
+		if (off < 0) {
+			free(res);
+			goto out;
+		}
+		for (i = 0; i < n && idx[i] < off; i++)
+			;
+		off = i;
+		cnt = n - off;
+		if (q < end) {
+			if (arith_part(q + 1, end, &cnt) < 0) {
+				free(res);
+				goto out;
+			}
+			if (cnt < 0) {
+				sherr("%ld: substring expression < 0\n", cnt);
+				exp_failed = 1;
+				free(res);
+				goto out;
+			}
+			if (off + cnt > n)
+				cnt = n - off;
+		}
+		put_list(x, vals + off, cnt, star, dq);
+		free(res);
+		goto out;
+	case '#': case '%': case '/': case '^': case ',':
+		for (i = 0; i < n; i++)
+			res[i] = *op == '/' ? replace(vals[i], op + 1, end) :
+				(*op == '^' || *op == ',') ? convert(vals[i], op) : trim(vals[i], op, end);
+		put_list(x, res, n, star, dq);
+		for (i = 0; i < n; i++)
+			free(res[i]);
+		free(res);
+		goto out;
+	default:
+		free(res);
+		bad(p, end);
+	}
+out:
+	for (i = 0; i < n; i++)
+		free(vals[i]);
+	free(vals);
+	free(idx);
+}
+
 static void brace(struct ex *x, const char *p, const char *end, int dq)
 {
 	const char *s = p, *op;
@@ -444,10 +560,35 @@ static void brace(struct ex *x, const char *p, const char *end, int dq)
 	}
 	name = xstrndup(s, n);
 	op = s + n;
+	if (op < end && *op == '[' && is_name(name)) {
+		const char *e = sub_end(op + 1);
+		if (!e || e >= end) {
+			bad(p, end);
+			free(name);
+			return;
+		}
+		if (e == op + 2 && (op[1] == '@' || op[1] == '*')) {
+			array_brace(x, name, op[1] == '*', indirect, len_op, e + 1, end, dq, p);
+			free(name);
+			return;
+		}
+		free(name);
+		name = xstrndup(s, e + 1 - s);
+		op = e + 1;
+		if (indirect) {
+			bad(p, end);
+			free(name);
+			return;
+		}
+	}
 	if (indirect) {
+		char *dummy_n, *dummy_s;
 		val = lookup(name);
 		free(name);
-		if (!val || (!is_name(val) && !(*val >= '0' && *val <= '9'))) {
+		if (val && !is_name(val) && ref_split(val, &dummy_n, &dummy_s) == 0) {
+			free(dummy_n);
+			free(dummy_s);
+		} else if (!val || (!is_name(val) && !(*val >= '0' && *val <= '9'))) {
 			if (val)
 				bad(p, end);
 			free(val);
@@ -461,7 +602,7 @@ static void brace(struct ex *x, const char *p, const char *end, int dq)
 			free(name);
 			return;
 		}
-		val = lookup(name);
+		val = lookup_ref(name);
 		if (!val && opt_nounset)
 			unbound(name);
 		snprintf(buf, sizeof buf, "%d", (*name == '@' || *name == '*') && !name[1] ? pos_n : val ? (int)strlen(val) : 0);
@@ -475,7 +616,7 @@ static void brace(struct ex *x, const char *p, const char *end, int dq)
 		free(name);
 		return;
 	}
-	val = lookup(name);
+	val = lookup_ref(name);
 	if ((*name == '@' || *name == '*') && !name[1] && !pos_n) {
 		free(val);
 		val = NULL;
@@ -510,10 +651,10 @@ static void brace(struct ex *x, const char *p, const char *end, int dq)
 		}
 		word = sub_expand(op + 1, end, M_STR);
 		if (*op == '=') {
-			if (!is_name(name)) {
+			if (!is_name(name) && !strchr(name, '[')) {
 				sherr("$%s: cannot assign in this way\n", name);
 				exp_failed = 1;
-			} else if (var_set(name, word, 0) < 0) {
+			} else if (ref_set(name, word, 0) < 0) {
 				exp_failed = 1;
 			}
 			put_str(x, word, dq);
@@ -1242,4 +1383,262 @@ int glob_match(const char *p, const char *s)
 	while (*p == '*')
 		p++;
 	return !*p;
+}
+
+static const char *sub_end(const char *p)
+{
+	int depth = 0;
+	for (; *p; p++) {
+		if (*p == '[')
+			depth++;
+		else if (*p == ']' && depth-- == 0)
+			return p;
+		else if (*p == '\\' && p[1])
+			p++;
+	}
+	return NULL;
+}
+
+int ref_split(const char *ref, char **name, char **sub)
+{
+	int n = name_len(ref);
+	const char *e;
+	*sub = NULL;
+	if (!n)
+		return -1;
+	*name = xstrndup(ref, n);
+	if (!ref[n])
+		return 0;
+	if (ref[n] != '[' || !(e = sub_end(ref + n + 1)) || e[1]) {
+		free(*name);
+		return -1;
+	}
+	*sub = xstrndup(ref + n + 1, e - ref - n - 1);
+	return 0;
+}
+
+int subscript(const char *name, const char *sub, long *idx, char **key)
+{
+	long max;
+	*key = NULL;
+	*idx = 0;
+	if (arr_kind(name) == 2) {
+		*key = expand_str(sub);
+		if (!**key) {
+			sherr("%s: bad array subscript\n", name);
+			free(*key);
+			*key = NULL;
+			return -1;
+		}
+		return exp_failed ? -1 : 0;
+	}
+	if (arith_text(sub, idx) < 0)
+		return -1;
+	if (*idx < 0) {
+		max = arr_max(name);
+		*idx += max + 1;
+		if (*idx < 0) {
+			sherr("%s[%s]: bad array subscript\n", name, sub);
+			return -1;
+		}
+	}
+	return 0;
+}
+
+char *ref_get(const char *ref)
+{
+	char *name, *sub, *key;
+	const char *v;
+	long idx;
+	if (ref_split(ref, &name, &sub) < 0)
+		return NULL;
+	if (!sub) {
+		v = var_get(name);
+		free(name);
+		return v ? xstrdup(v) : NULL;
+	}
+	if (subscript(name, sub, &idx, &key) < 0) {
+		free(name);
+		free(sub);
+		return NULL;
+	}
+	v = arr_get(name, idx, key);
+	free(name);
+	free(sub);
+	free(key);
+	return v ? xstrdup(v) : NULL;
+}
+
+int ref_set(const char *ref, const char *val, int append)
+{
+	char *name, *sub, *key, *j;
+	const char *old;
+	long idx;
+	int r;
+	if (ref_split(ref, &name, &sub) < 0) {
+		sherr("`%s': not a valid identifier\n", ref);
+		return -1;
+	}
+	if (!sub) {
+		int ex, ro, in;
+		if (append && var_flags(name, &ex, &ro, &in) >= 0 && in && (old = var_get(name))) {
+			long a = 0, b = 0;
+			char buf[64];
+			arith_eval(old, &a);
+			if (arith_eval(val, &b) < 0) {
+				free(name);
+				return -1;
+			}
+			snprintf(buf, sizeof buf, "%ld", a + b);
+			r = var_set(name, buf, 0);
+		} else if (append && (old = var_get(name))) {
+			j = xmalloc(strlen(old) + strlen(val) + 1);
+			strcpy(j, old);
+			strcat(j, val);
+			r = var_set(name, j, 0);
+			free(j);
+		} else {
+			r = var_set(name, val, 0);
+		}
+		free(name);
+		return r;
+	}
+	if (!strcmp(sub, "@") || !strcmp(sub, "*")) {
+		sherr("%s[%s]: bad array subscript\n", name, sub);
+		r = -1;
+	} else if (subscript(name, sub, &idx, &key) < 0) {
+		r = -1;
+	} else {
+		r = arr_set(name, idx, key, val, append);
+		free(key);
+	}
+	free(name);
+	free(sub);
+	return r;
+}
+
+int ref_unset(const char *ref)
+{
+	char *name, *sub, *key;
+	long idx;
+	int r = 0;
+	if (ref_split(ref, &name, &sub) < 0) {
+		sherr("`%s': not a valid identifier\n", ref);
+		return -1;
+	}
+	if (!sub) {
+		r = var_unset(name);
+	} else if (!strcmp(sub, "@") || !strcmp(sub, "*")) {
+		r = var_unset(name);
+	} else if (subscript(name, sub, &idx, &key) < 0) {
+		r = -1;
+	} else {
+		r = arr_unset(name, idx, key);
+		free(key);
+	}
+	free(name);
+	free(sub);
+	return r;
+}
+
+static void split_raw(const char *s, const char *end, struct strv *out)
+{
+	const char *p, *start;
+	for (p = s; p < end;) {
+		while (p < end && (*p == ' ' || *p == '\t' || *p == '\n'))
+			p++;
+		if (p >= end)
+			break;
+		start = p;
+		while (p < end && *p != ' ' && *p != '\t' && *p != '\n') {
+			p = brace_skip(p, end);
+			p++;
+		}
+		if (p > end)
+			p = end;
+		strv_push(out, xstrndup(start, p - start));
+	}
+}
+
+struct aitem {
+	char *keyraw;
+	char *val;
+	int app;
+};
+
+int expand_array_list(const char *name, const char *raw, int append)
+{
+	struct strv items = { 0 }, fields = { 0 };
+	struct aitem *list = NULL;
+	const char *end = raw + strlen(raw) - 1, *e;
+	char *key, *pkey = NULL;
+	long next = 0, idx;
+	int i, j, n = 0, cap = 0, kind = arr_kind(name) == 2 ? 2 : 1, r = 0;
+	split_raw(raw + 1, end, &items);
+	for (i = 0; i < items.n && !r; i++) {
+		const char *it = items.v[i];
+		if (*it == '[' && (e = sub_end(it + 1)) && (e[1] == '=' || (e[1] == '+' && e[2] == '='))) {
+			if (n == cap)
+				list = xrealloc(list, (cap = cap ? cap * 2 : 16) * sizeof *list);
+			list[n].keyraw = xstrndup(it + 1, e - it - 1);
+			list[n].app = e[1] == '+';
+			list[n].val = expand_str(e + 2 + list[n].app);
+			n++;
+		} else {
+			expand_fields(it, &fields);
+			for (j = 0; j < fields.n; j++) {
+				if (n == cap)
+					list = xrealloc(list, (cap = cap ? cap * 2 : 16) * sizeof *list);
+				list[n].keyraw = NULL;
+				list[n].app = 0;
+				list[n].val = fields.v[j];
+				n++;
+			}
+			free(fields.v);
+			memset(&fields, 0, sizeof fields);
+		}
+		if (exp_failed)
+			r = -1;
+	}
+	strv_free(&items);
+	if (!r) {
+		if (!append)
+			r = arr_clear(name, kind);
+		else if (arr_kind(name) <= 0)
+			r = arr_make(name, kind);
+	}
+	if (!r && append)
+		next = arr_max(name) + 1;
+	for (i = 0; i < n && !r; i++) {
+		if (list[i].keyraw) {
+			if (subscript(name, list[i].keyraw, &idx, &key) < 0) {
+				r = -1;
+			} else {
+				r = arr_set(name, idx, key, list[i].val, list[i].app);
+				next = idx + 1;
+				free(key);
+			}
+		} else if (kind == 2) {
+			if (!pkey) {
+				pkey = xstrdup(list[i].val);
+				continue;
+			}
+			r = arr_set(name, 0, pkey, list[i].val, 0);
+			free(pkey);
+			pkey = NULL;
+		} else {
+			r = arr_set(name, next++, NULL, list[i].val, 0);
+		}
+	}
+	if (pkey) {
+		if (!r)
+			r = arr_set(name, 0, pkey, "", 0);
+		free(pkey);
+	}
+	for (i = 0; i < n; i++) {
+		free(list[i].keyraw);
+		free(list[i].val);
+	}
+	free(list);
+	return r;
 }

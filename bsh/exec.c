@@ -497,7 +497,18 @@ static int apply_redirs(struct redir **r, int n, struct rstack *s)
 
 static int assignment_len(const char *w)
 {
-	int n = name_len(w);
+	int n = name_len(w), depth = 0;
+	if (n && w[n] == '[') {
+		for (n++; w[n]; n++) {
+			if (w[n] == '[')
+				depth++;
+			else if (w[n] == ']' && depth-- == 0)
+				break;
+		}
+		if (!w[n])
+			return 0;
+		n++;
+	}
 	if (n && w[n] == '=')
 		return n;
 	if (n && w[n] == '+' && w[n + 1] == '=')
@@ -507,22 +518,24 @@ static int assignment_len(const char *w)
 
 static int assign(const char *raw, int export, int declare_local)
 {
-	int n = assignment_len(raw), app = raw[n] == '+', r;
-	char *name = xstrndup(raw, n), *v = expand_str(raw + n + 1 + app), *j;
-	const char *old;
+	int n = assignment_len(raw), app = raw[n] == '+', r, base = name_len(raw);
+	const char *vraw = raw + n + 1 + app;
+	size_t vlen = strlen(vraw);
+	char *target = xstrndup(raw, n), *name = xstrndup(raw, base), *v;
 
-	if (app && (old = var_get(name))) {
-		j = xmalloc(strlen(old) + strlen(v) + 1);
-		strcpy(j, old);
-		strcat(j, v);
-		free(v);
-		v = j;
-	}
 	if (declare_local)
 		local_declare(name);
-	r = exp_failed ? -1 : var_set(name, v, export);
+	if (base == n && vlen >= 2 && vraw[0] == '(' && vraw[vlen - 1] == ')') {
+		r = expand_array_list(name, vraw, app);
+	} else {
+		v = expand_str(vraw);
+		r = exp_failed ? -1 : ref_set(target, v, app);
+		free(v);
+	}
+	if (!r && export)
+		var_export(name, 1);
+	free(target);
 	free(name);
-	free(v);
 	return r;
 }
 
@@ -536,8 +549,22 @@ static int expand_args(struct node *n, struct strv *argv)
 {
 	int i, decl = 0;
 	for (i = 0; i < n->nwords; i++) {
-		if (decl && assignment_len(n->words[i]))
-			strv_push(argv, expand_str(n->words[i]));
+		if (decl && assignment_len(n->words[i])) {
+			const char *w = n->words[i], *v = w + assignment_len(w) + 1;
+			size_t vl;
+			if (*v == '=')
+				v++;
+			vl = strlen(v);
+			if (vl >= 2 && *v == '(' && v[vl - 1] == ')') {
+				size_t wl = strlen(w);
+				char *c = xmalloc(wl + 2);
+				c[0] = '\001';
+				memcpy(c + 1, w, wl + 1);
+				strv_push(argv, c);
+			} else {
+				strv_push(argv, expand_str(w));
+			}
+		}
 		else
 			expand_fields(n->words[i], argv);
 		if (exp_failed)

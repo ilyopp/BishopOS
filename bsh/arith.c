@@ -81,9 +81,31 @@ static long parse_num(struct ax *x, const char *s, const char **end)
 	return v;
 }
 
+static long var_value_of(struct ax *x, const char *name, const char *v);
+
 static long var_value(struct ax *x, const char *name)
 {
-	const char *v = var_get(name), *end;
+	const char *v;
+	char *owned = NULL;
+	long r;
+	if (strchr(name, '[')) {
+		if (x->skip)
+			return 0;
+		owned = ref_get(name);
+		if (exp_failed)
+			longjmp(x->jb, 1);
+		v = owned;
+	} else {
+		v = var_get(name);
+	}
+	r = var_value_of(x, name, v);
+	free(owned);
+	return r;
+}
+
+static long var_value_of(struct ax *x, const char *name, const char *v)
+{
+	const char *end;
 	struct ax sub;
 	long r;
 	if (!v || !*v) {
@@ -126,7 +148,7 @@ static void store(struct ax *x, const char *name, long v)
 	if (x->skip)
 		return;
 	snprintf(buf, sizeof buf, "%ld", v);
-	if (var_set(name, buf, 0) < 0)
+	if ((strchr(name, '[') ? ref_set(name, buf, 0) : var_set(name, buf, 0)) < 0)
 		longjmp(x->jb, 1);
 }
 
@@ -137,6 +159,16 @@ static char *ident(struct ax *x)
 	n = name_len(x->p);
 	if (!n)
 		return NULL;
+	if (x->p[n] == '[') {
+		int depth = 0, i;
+		for (i = n + 1; x->p[i]; i++) {
+			if (x->p[i] == '[')
+				depth++;
+			else if (x->p[i] == ']' && depth-- == 0)
+				return xstrndup(x->p, i + 1);
+		}
+		fail(x, "bad array subscript");
+	}
 	return xstrndup(x->p, n);
 }
 

@@ -1,0 +1,79 @@
+one two three
+one one
+one two three
+3 3 3
+0 1 2
+0 1 2 5 4
+six 
+<one>
+<two>
+<three>
+<six>
+<seven>
+<eight nine>
+<one two three six seven eight nine>
+<one>
+<two>
+<three>
+<six>
+<seven>
+<eight>
+<nine>
+three three two 
+x
+0 2 5 6 7 12
+5
+three six
+three six seven eight nine
+onE thrEe six sEven Eight nine
+onE thrEE six sEvEn Eight ninE
+one hree six seven eight nine
+on thre six seven eight nin
+ONE THREE SIX SEVEN EIGHT NINE
+empty:0::
+default
+set
+[x y][p q][r s][3][cmd][sub]
+0 2 5 -> zero two five
+declare -a e=([1]="a" [2]="b" [3]="c" [10]="z" [11]="y")
+scalar more 2
+42
+43
+43
+alpha beta gamma 3
+item: x y
+item: p q
+item: r s
+item: 3
+item: cmd
+item: sub
+1 b 3
+loc after: 0
+red yellow blue
+3
+apple=red
+banana=yellow
+key with space=blue
+2 gone
+12
+10
+q w e
+8
+10
+2 6
+3: words
+[a][b][][c]
+1 2 3 4
+declare -a a=([0]="one" [2]="three" [5]="six" [6]="seven" [7]="eight nine" [20]="43")
+declare -a z=([0]="q" [1]="w" [2]="e")
+declare -a y=([0]="has \"quotes\"" [1]="\$dollar")
+43
+a b c
+a-b-c
+1
+foo foo
+0
+x z
+e2
+one
+[]

@@ -939,6 +939,18 @@ static int b_unset(int argc, char **argv)
 			func_unset(argv[i]);
 			continue;
 		}
+		if (strchr(argv[i], '[')) {
+			char *n, *sub;
+			if (ref_split(argv[i], &n, &sub) < 0) {
+				st = bad_ident("unset", argv[i]);
+				continue;
+			}
+			free(n);
+			free(sub);
+			if (ref_unset(argv[i]) < 0)
+				st = 1;
+			continue;
+		}
 		if (!is_name(argv[i])) {
 			st = bad_ident("unset", argv[i]);
 			continue;
@@ -953,35 +965,50 @@ static int b_unset(int argc, char **argv)
 	return st;
 }
 
-static int declare_one(const char *who, char *arg, int export, int ro, int local)
+static int declare_one(const char *who, char *arg, int export, int ro, int local, int kind, int integer)
 {
-	char *eq = strchr(arg, '='), *name;
-	int app = 0, r = 0;
-	const char *old;
+	char *eq, *name, *target;
+	int app = 0, r = 0, compound = 0, n, depth = 0;
 
-	name = eq ? xstrndup(arg, eq - arg) : xstrdup(arg);
-	if (eq && eq > arg && eq[-1] == '+') {
-		name[eq - arg - 1] = 0;
-		app = 1;
+	if (*arg == '\001') {
+		compound = 1;
+		arg++;
 	}
-	if (!is_name(name)) {
+	n = name_len(arg);
+	if (n && arg[n] == '[') {
+		for (n++; arg[n]; n++) {
+			if (arg[n] == '[')
+				depth++;
+			else if (arg[n] == ']' && depth-- == 0)
+				break;
+		}
+		if (arg[n])
+			n++;
+	}
+	eq = arg[n] == '=' ? arg + n : (arg[n] == '+' && arg[n + 1] == '=') ? arg + n + 1 : NULL;
+	if (!n || (!eq && arg[n])) {
 		r = bad_ident(who, arg);
-		free(name);
 		return r;
 	}
+	app = eq && eq[-1] == '+';
+	target = xstrndup(arg, n);
+	name = xstrndup(arg, name_len(arg));
 	if (local)
 		local_declare(name);
-	if (eq) {
-		if (app && (old = var_get(name))) {
-			char *j = xmalloc(strlen(old) + strlen(eq + 1) + 1);
-			strcpy(j, old);
-			strcat(j, eq + 1);
-			r = var_set(name, j, export == 1);
-			free(j);
+	if (integer)
+		var_set_integer(name, integer > 0);
+	if (kind && arr_kind(name) != kind && (!eq || !compound || app) && arr_make(name, kind) < 0)
+		r = -1;
+	if (!r && eq) {
+		if (compound && !strchr(target, '[')) {
+			if (kind && arr_kind(name) != kind && !app)
+				r = arr_clear(name, kind);
+			if (!r)
+				r = expand_array_list(name, eq + 1, app);
 		} else {
-			r = var_set(name, eq + 1, export == 1);
+			r = ref_set(target, eq + 1, app);
 		}
-	} else if (local) {
+	} else if (!r && local && !kind) {
 		var_unset(name);
 	}
 	if (r == 0 && export)
@@ -989,12 +1016,13 @@ static int declare_one(const char *who, char *arg, int export, int ro, int local
 	if (r == 0 && ro)
 		var_readonly(name);
 	free(name);
+	free(target);
 	return r < 0 ? 1 : 0;
 }
 
 static int b_declare(int argc, char **argv)
 {
-	int i, export = 0, ro = 0, global = 0, funcs = 0, print = 0, st = 0;
+	int i, export = 0, ro = 0, global = 0, funcs = 0, print = 0, st = 0, kind = 0, integer = 0;
 	int local = !strcmp(argv[0], "local");
 	const char *p;
 
@@ -1015,7 +1043,9 @@ static int b_declare(int argc, char **argv)
 			case 'f':
 			case 'F': funcs = 1; break;
 			case 'p': print = 1; break;
-			case 'i':
+			case 'a': kind = 1; break;
+			case 'A': kind = 2; break;
+			case 'i': integer = argv[i][0] == '-' ? 1 : -1; break;
 			case 'l':
 			case 'u':
 			case 't':
@@ -1031,14 +1061,27 @@ static int b_declare(int argc, char **argv)
 		return 0;
 	}
 	if (i == argc) {
-		var_list(export == 1 ? 1 : ro ? 2 : 0);
+		if (print && !export && !ro)
+			var_list(3);
+		else
+			var_list(export == 1 ? 1 : ro ? 2 : print ? 3 : 0);
 		return 0;
 	}
-	(void)print;
+	if (print) {
+		for (; i < argc; i++) {
+			if (!var_declared(argv[i])) {
+				sherr("%s: %s: not found\n", argv[0], argv[i]);
+				st = 1;
+				continue;
+			}
+			var_print_decl(argv[i]);
+		}
+		return st;
+	}
 	if (!strcmp(argv[0], "declare") || !strcmp(argv[0], "typeset"))
 		local = func_depth && !global;
 	for (; i < argc; i++)
-		st |= declare_one(argv[0], argv[i], export, ro, local);
+		st |= declare_one(argv[0], argv[i], export, ro, local, kind, integer);
 	return st;
 }
 
@@ -1061,7 +1104,7 @@ static int b_export(int argc, char **argv)
 		return 0;
 	}
 	for (; i < argc; i++)
-		st |= declare_one("export", argv[i], un ? 2 : 1, 0, 0);
+		st |= declare_one("export", argv[i], un ? 2 : 1, 0, 0, 0, 0);
 	return st;
 }
 
@@ -1075,7 +1118,7 @@ static int b_readonly(int argc, char **argv)
 		return 0;
 	}
 	for (; i < argc; i++)
-		st |= declare_one("readonly", argv[i], 0, 1, 0);
+		st |= declare_one("readonly", argv[i], 0, 1, 0, 0, 0);
 	return st;
 }
 
@@ -1085,6 +1128,7 @@ static int b_read(int argc, char **argv)
 	struct termios saved, t;
 	const char *prompt = NULL, *f = ifs();
 	char c, **names, *def[] = { "REPLY", NULL };
+	const char *arr = NULL;
 	int i, j, raw = 0, silent = 0, fd = 0, eof = 0, nnames, st = 0, quiet_tty = 0;
 	long nchars = -1, k;
 	char delim = '\n';
@@ -1099,7 +1143,7 @@ static int b_read(int argc, char **argv)
 		for (j = 1; argv[i][j]; j++) {
 			char o = argv[i][j];
 			const char *val = NULL;
-			if (strchr("pndut", o)) {
+			if (strchr("pnduta", o)) {
 				val = argv[i][j + 1] ? argv[i] + j + 1 : i + 1 < argc ? argv[++i] : NULL;
 				if (!val)
 					return usage("read", "option requires an argument");
@@ -1115,6 +1159,7 @@ static int b_read(int argc, char **argv)
 			case 'd': delim = *val; break;
 			case 'u': fd = atoi(val); break;
 			case 't': break;
+			case 'a': arr = val; break;
 			default:
 				sherr("read: -%c: invalid option\n", o);
 				return 2;
@@ -1124,6 +1169,8 @@ static int b_read(int argc, char **argv)
 		}
 	}
 	names = i < argc ? argv + i : def;
+	if (arr && !is_name(arr))
+		return bad_ident("read", arr);
 	for (nnames = 0; names[nnames]; nnames++)
 		if (!is_name(names[nnames]))
 			return bad_ident("read", names[nnames]);
@@ -1180,7 +1227,36 @@ static int b_read(int argc, char **argv)
 	}
 #define IS_IFS(x) (!esc.s[x] && line.s[x] && strchr(f, line.s[x]))
 #define IS_WS(x) (IS_IFS(x) && strchr(" \t\n", line.s[x]))
-	if (names == def) {
+	if (arr) {
+		long idx = 0;
+		if (arr_clear(arr, 1) < 0)
+			st = 1;
+		pos = 0;
+		while (!st && pos < line.len) {
+			while (pos < line.len && IS_WS(pos))
+				pos++;
+			if (pos >= line.len)
+				break;
+			start = pos;
+			while (pos < line.len && !IS_IFS(pos))
+				pos++;
+			end = pos;
+			{
+				char *v = xstrndup(line.s + start, end - start);
+				arr_set(arr, idx++, NULL, v, 0);
+				free(v);
+			}
+			if (pos < line.len) {
+				int ws = IS_WS(pos);
+				pos++;
+				while (pos < line.len && IS_WS(pos))
+					pos++;
+				if (ws && pos < line.len && IS_IFS(pos)) {
+					pos++;
+				}
+			}
+		}
+	} else if (names == def) {
 		var_set("REPLY", line.s, 0);
 	} else {
 		pos = 0;
