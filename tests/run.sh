@@ -6,7 +6,9 @@ fail=0
 for t in "$root"/tests/bsh/*.bsh; do
 	name=$(basename "$t" .bsh)
 	work=$(mktemp -d)
-	(cd "$work" && env -i PATH="$bin" HOME="$work" "$bin/bsh" "$t") > "$work.out" 2>&1
+	mkdir "$work/w"
+	cp "$t" "$work/$name.bsh"
+	(cd "$work/w" && env -i PATH="$bin" HOME="$work/w" "$bin/bsh" "../$name.bsh") > "$work.out" 2>&1
 	if diff -u "${t%.bsh}.out" "$work.out" > "$work.diff"; then
 		pass=$((pass + 1))
 	else

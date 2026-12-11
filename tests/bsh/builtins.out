@@ -1,0 +1,53 @@
+no newline
+a	b
+c
+stopraw\n
+-- -n
+a=1
+b=2
+[   ab][cd   ][00042][ff][FF][10][x]
+
+x	y|it\'s
+ab|  5|5  |+5
+no newline
+%
+a=first b=second third
+x=1 y=2,3
+back\slash
+backslash
+[  reply line  ]
+l2 l1
+eof 1
+cd is a shell builtin
+echo is a shell builtin
+type miss 1
+cd
+eval 2
+from eval
+1
+unset
+unset
+yes
+[]
+../builtins.bsh: line 35: RO: readonly variable
+dx
+42
+let 1
+args 2
+loaded
+args 0
+0
+1
+0
+/
+back
+0027
+opt a 
+opt b val
+opt c 
+OPTIND 5
+pipefail 1
+nopipefail 0
+trap -- 'echo trapped EXIT' EXIT
+before exit
+trapped EXIT

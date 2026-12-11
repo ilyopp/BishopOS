@@ -45,6 +45,16 @@ int fchown(int fd, unsigned int uid, unsigned int gid)
 	return syscall3(SYS_fchown, fd, uid, gid);
 }
 
+int access(const char *path, int mode)
+{
+	return syscall2(SYS_access, path, mode);
+}
+
+mode_t umask(mode_t mask)
+{
+	return __syscall(SYS_umask, mask, 0, 0, 0, 0, 0);
+}
+
 int rmdir(const char *path)
 {
 	return syscall1(SYS_rmdir, path);

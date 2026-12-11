@@ -1,0 +1,36 @@
+greet() { echo "hello $1, $# args"; }
+greet world a b
+function shout { echo "$*!"; }
+shout hey
+args() { for a in "$@"; do echo "[$a]"; done; }
+args "a b" c "" d
+args
+count() { echo $#; }
+count "$@"
+set -- x "y z"
+count "$@"
+count $@
+count "$*"
+echo "$1|$2"
+shift
+echo "after shift: $1 ($#)"
+shift 5; echo "shift fail $?"
+ret() { return 3; echo never; }
+ret; echo "ret $?"
+v=global
+scope() { local v=local; echo "in $v"; inner; }
+inner() { echo "inner sees $v"; }
+scope; echo "out $v"
+fact() { if [ $1 -le 1 ]; then echo 1; else echo $(( $1 * $(fact $(( $1 - 1 ))) )); fi; }
+fact 6
+noloc() { w=set_in_func; }
+noloc; echo "$w"
+early() { for i in 1 2 3; do [ $i = 2 ] && return 9; echo "e$i"; done; }
+early; echo "early $?"
+recurse() { [ $1 -gt 0 ] && { echo -n "$1 "; recurse $(( $1 - 1 )); } || echo; }
+recurse 5
+unset -f greet
+greet 2>/dev/null || echo "greet gone"
+f() { echo "$0" > /dev/null; echo "FUNCVAR=$FOO"; }
+FOO=temp f
+echo "FOO after: [$FOO]"

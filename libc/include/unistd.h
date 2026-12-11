@@ -8,6 +8,11 @@
 #define STDOUT_FILENO 1
 #define STDERR_FILENO 2
 
+#define F_OK 0
+#define X_OK 1
+#define W_OK 2
+#define R_OK 4
+
 extern char **environ;
 
 ssize_t read(int, void *, size_t);
@@ -27,6 +32,8 @@ int rmdir(const char *);
 int unlink(const char *);
 ssize_t readlink(const char *, char *, size_t);
 int isatty(int);
+int access(const char *, int);
+unsigned int getuid(void);
 void sync(void);
 int fsync(int);
 int fchown(int, unsigned int, unsigned int);

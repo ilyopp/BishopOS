@@ -1,0 +1,22 @@
+x=1
+/
+hi
+inner
+case-ok
+a)b
+a
+regex-ok
+regex-no
+../regress.bsh: line 18: [: a: unary operator expected
+test 2
+../regress.bsh: line 19: ff: No such file or directory
+
+-9223372036854775808 2
+line 21
+nested deep
+paren
+bq in
+in heredoc
+end
+../regress.bsh: line 30: warning: here-document at line 29 delimited by end-of-file (wanted `EOF')
+unterminated

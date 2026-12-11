@@ -1,5 +1,7 @@
 #include <dirent.h>
 #include <errno.h>
+#include <fcntl.h>
+#include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
 #include <termios.h>
@@ -8,7 +10,7 @@
 #include <sys/stat.h>
 #include "bsh.h"
 
-#define HIST_MAX 100
+#define HIST_MAX 500
 #define COMP_MAX 512
 
 enum { K_NONE = -3, K_UP = 1000, K_DOWN, K_LEFT, K_RIGHT, K_HOME, K_END, K_DEL };
@@ -22,7 +24,7 @@ struct ed {
 };
 
 static struct termios raw;
-static char hist[HIST_MAX][LINE_MAX];
+static char *hist[HIST_MAX];
 static int hstart, hcount;
 
 static char cpool[32768];
@@ -37,20 +39,92 @@ static char *hentry(int k)
 
 void history_add(const char *line)
 {
-	char *slot;
 	size_t n = strlen(line);
-	if (!*line || (hcount && !strcmp(hentry(hcount - 1), line)))
+	while (n && line[n - 1] == '\n')
+		n--;
+	if (!n || (hcount && strlen(hentry(hcount - 1)) == n && !strncmp(hentry(hcount - 1), line, n)))
 		return;
-	if (hcount < HIST_MAX) {
-		slot = hentry(hcount++);
-	} else {
-		slot = hist[hstart];
+	if (hcount == HIST_MAX) {
+		free(hist[hstart]);
+		hist[hstart] = xstrndup(line, n);
 		hstart = (hstart + 1) % HIST_MAX;
+		return;
 	}
-	if (n >= LINE_MAX)
-		n = LINE_MAX - 1;
-	memcpy(slot, line, n);
-	slot[n] = 0;
+	hist[(hstart + hcount++) % HIST_MAX] = xstrndup(line, n);
+}
+
+int history_count(void)
+{
+	return hcount;
+}
+
+const char *history_entry(int i)
+{
+	return hentry(i);
+}
+
+void history_clear(void)
+{
+	int i;
+	for (i = 0; i < hcount; i++)
+		free(hentry(i));
+	hcount = hstart = 0;
+}
+
+static char *history_path(void)
+{
+	const char *f = var_get("HISTFILE"), *home = var_get("HOME");
+	struct sbuf b = { 0 };
+	if (f)
+		return *f ? xstrdup(f) : NULL;
+	if (!home)
+		return NULL;
+	sb_puts(&b, home);
+	sb_puts(&b, "/.bsh_history");
+	return sb_take(&b);
+}
+
+void history_load(void)
+{
+	char *path = history_path(), *text, *p, *nl;
+	if (!path)
+		return;
+	if (read_file(path, &text) == 0) {
+		for (p = text; *p; p = nl + 1) {
+			nl = strchr(p, '\n');
+			if (!nl) {
+				history_add(p);
+				break;
+			}
+			*nl = 0;
+			history_add(p);
+		}
+		free(text);
+	}
+	free(path);
+}
+
+void history_save(void)
+{
+	char *path = history_path();
+	struct sbuf b = { 0 };
+	int i, fd;
+	if (!path)
+		return;
+	for (i = 0; i < hcount; i++) {
+		if (strchr(hentry(i), '\n'))
+			continue;
+		sb_puts(&b, hentry(i));
+		sb_putc(&b, '\n');
+	}
+	fd = open(path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+	if (fd >= 0) {
+		if (b.len)
+			write_all(fd, b.s, b.len);
+		close(fd);
+	}
+	free(b.s);
+	free(path);
 }
 
 static int key(void)
@@ -177,7 +251,7 @@ static void scan_dir(const char *dir, const char *prefix, size_t plen)
 static void complete_commands(const char *prefix, size_t plen)
 {
 	char dir[4096];
-	const char *p = var_get("PATH", 4), *end, *name;
+	const char *p = var_get("PATH"), *end, *name;
 	size_t len;
 	int i;
 

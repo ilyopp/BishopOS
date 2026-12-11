@@ -1,7 +1,21 @@
 echo a &&
 echo b
-| echo c
-echo d ;; echo e
-echo 'open
+bsh -c 'echo x &&'; echo "status $?"
+bsh -c '| echo c'; echo "status $?"
+bsh -c 'echo d ;; echo e'; echo "status $?"
+bsh -c "echo 'open"; echo "status $?"
+bsh -c 'if true; then echo t'; echo "status $?"
+bsh -c 'echo $(( 1 +'; echo "status $?"
+bsh -c 'fi'; echo "status $?"
+bsh -c 'echo ${x'; echo "status $?"
+bsh -c 'case a in a) echo ok'; echo "status $?"
+bsh -c 'f() echo no'; echo "status $?"
+bsh -c 'echo good; ( echo bad'; echo "status $?"
+bsh -c 'echo $((1 +)); echo skipped
+echo next line'; echo "status $?"
+bsh -c 'x=${y?missing}; echo never'; echo "status $?"
+bsh -c 'echo ${x!}; echo skipped
+echo after bad subst'; echo "status $?"
 echo f
-echo $?
+| echo g
+echo never

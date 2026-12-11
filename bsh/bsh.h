@@ -4,37 +4,182 @@
 #include <stddef.h>
 #include <sys/types.h>
 
-#define LINE_MAX  4096
-#define ARG_MAX   256
-#define CMD_MAX   64
-#define REDIR_MAX 8
+#define LINE_MAX 4096
 
-#define EXP_GLOB 1
-#define EXP_KEEP 2
+enum {
+	N_SIMPLE, N_PIPE, N_NOT, N_AND, N_OR, N_SEQ, N_BG, N_SUBSHELL, N_BRACE,
+	N_IF, N_WHILE, N_UNTIL, N_FOR, N_FORA, N_CASE, N_FUNC, N_ARITH, N_COND
+};
+
+enum {
+	R_IN, R_OUT, R_APPEND, R_DUPIN, R_DUPOUT, R_RDWR, R_HEREDOC, R_HERESTR, R_BOTH, R_BOTHAPP
+};
+
+enum { P_OK, P_EOF, P_INCOMPLETE, P_ERROR };
+
+#define F_COND   1
+#define F_NOFORK 2
+
+struct redir {
+	int fd;
+	int type;
+	char *word;
+	char *body;
+	int quoted;
+	int strip;
+};
+
+struct caseitem {
+	char **pats;
+	int npats;
+	struct node *body;
+};
+
+struct node {
+	int type;
+	int line;
+	struct node *a;
+	struct node *b;
+	struct node *c;
+	char **words;
+	int nwords;
+	char **assigns;
+	int nassigns;
+	struct redir **redirs;
+	int nredirs;
+	char *name;
+	struct caseitem *items;
+	int nitems;
+};
+
+struct strv {
+	char **v;
+	int n;
+	int cap;
+};
+
+struct sbuf {
+	char *s;
+	size_t len;
+	size_t cap;
+};
+
+struct chunk;
+
+struct arena {
+	struct chunk *head;
+};
+
+struct posave {
+	char **v;
+	int n;
+};
+
+struct parser;
 
 extern int status;
 extern int interactive;
 extern pid_t last_bg;
+extern pid_t shell_pid;
 extern volatile int sigint;
+extern int opt_errexit, opt_xtrace, opt_nounset, opt_noglob, opt_pipefail;
+extern int brk, cont, returning, loop_depth, func_depth, source_depth;
+extern int funcs_changed;
+extern int cmdsub_status;
+extern int exp_failed;
+extern char *arg0;
+extern const char *err_name;
+extern int err_line;
+extern int abort_line;
+extern int dash_c;
+extern char **pos_v;
+extern int pos_n;
 
-int var_name_len(const char *s);
-const char *var_get(const char *name, size_t len);
-int var_set(const char *name, size_t len, const char *value, int export);
-int var_export(const char *name, size_t len);
-void var_unset(const char *name, size_t len);
-void var_init(char **env);
+void *xmalloc(size_t n);
+void *xrealloc(void *p, size_t n);
+char *xstrdup(const char *s);
+char *xstrndup(const char *s, size_t n);
+void strv_push(struct strv *v, char *s);
+void strv_free(struct strv *v);
+void sb_put(struct sbuf *b, const char *s, size_t n);
+void sb_putc(struct sbuf *b, char c);
+void sb_puts(struct sbuf *b, const char *s);
+char *sb_take(struct sbuf *b);
+void *arena_alloc(struct arena *a, size_t n);
+char *arena_strndup(struct arena *a, const char *s, size_t n);
+void arena_free(struct arena *a);
+int name_len(const char *s);
+int is_name(const char *s);
+int write_all(int fd, const char *s, size_t n);
+char *shell_quote(const char *s);
+void sherr(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+
+const char *var_get(const char *name);
+int var_set(const char *name, const char *value, int export);
+int var_unset(const char *name);
+int var_export(const char *name, int on);
+int var_readonly(const char *name);
+int var_is_set(const char *name);
 char **var_environ(void);
-void var_list(int exported_only);
+void var_list(int mode);
+void var_init(char **env);
+void local_push(void);
+void local_declare(const char *name);
+void local_pop(void);
+void pos_set(int n, char **v);
+void pos_save(struct posave *s);
+void pos_restore(struct posave *s);
+void pos_shift(int n);
+const char *ifs(void);
 
-void expand_reset(void);
-int expand(const char *raw, char **out, int max, int flags);
+struct parser *parser_new(const char *text, const char *name, int quiet, int line);
+int parse_next(struct parser *p, struct arena *a, struct node **out);
+void parser_free(struct parser *p);
+int is_reserved(const char *s);
+
+int expand_fields(const char *raw, struct strv *out);
+char *expand_str(const char *raw);
+char *expand_pattern(const char *raw);
+char *expand_heredoc(const char *body);
 int glob_match(const char *pat, const char *s);
 
-const char *builtin_name(int i);
+int arith_eval(const char *expr, long *out);
+int arith_text(const char *raw, long *out);
+
+int exec_node(struct node *n, int flags);
+int run_source(const char *text, const char *name);
+int check_source(const char *text, const char *name);
+void run_cmdsub(const char *src, struct sbuf *out);
 void job_reap(void);
-int run_line(const char *line);
+void shell_exit(int code) __attribute__((noreturn));
+char *find_in_path(const char *name);
+int run_external(char **argv);
+struct node *func_get(const char *name);
+int func_unset(const char *name);
+void func_list(void);
+int jobs_list(void);
+int jobs_wait(int argc, char **argv);
+pid_t job_pid(const char *spec);
+int call_function(struct node *body, int argc, char **argv, int flags);
+
+typedef int (*builtin_fn)(int, char **);
+builtin_fn builtin_get(const char *name);
+const char *builtin_name(int i);
+const char *alias_get(const char *name);
+int cond_eval(char **items, int n);
+int test_eval(int argc, char **argv);
+void trap_check(void);
+void trap_exit(void);
+void trap_reset_child(void);
+void signals_init(void);
+int read_file(const char *path, char **out);
 
 int edit_line(const char *prompt, char *line, size_t cap);
 void history_add(const char *line);
+void history_load(void);
+int history_count(void);
+const char *history_entry(int i);
+void history_clear(void);
+void history_save(void);
 
 #endif

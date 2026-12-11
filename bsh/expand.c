@@ -1,104 +1,1005 @@
 #include <dirent.h>
+#include <errno.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 #include <sys/stat.h>
 #include "bsh.h"
 
-#define EXP_MAX  65536
 #define PATH_LEN 4096
 
-struct state {
-	int flags;
-	int quoted;
-	int meta;
-	int err;
-	size_t plen;
+enum { A_LIT, A_EXP, A_Q, A_MARK };
+enum { M_FIELDS, M_STR, M_PAT };
+
+struct ex {
+	int mode;
+	struct sbuf s;
+	struct sbuf a;
+	struct sbuf *ps;
+	struct sbuf *pa;
+	int np;
+	int pcap;
+	int at_seen;
 };
 
-static char ebuf[EXP_MAX];
-static size_t eused;
-static char pat[EXP_MAX / 4];
+int exp_failed;
 
 static char gpath[PATH_LEN];
-static char **gres;
-static int gcount, gmax, gerr;
 
-void expand_reset(void)
+static void walk(struct ex *x, const char *p, const char *end, int dq);
+static const char *skip_group(const char *p, const char *end, char open, char close);
+
+static void put(struct ex *x, char c, int attr)
 {
-	eused = 0;
+	sb_putc(&x->s, c);
+	sb_putc(&x->a, attr);
 }
 
-static void emit(struct state *s, char c, int quoted)
+static void put_str(struct ex *x, const char *v, int dq)
 {
-	if (eused + 1 >= sizeof ebuf) {
-		s->err = 1;
-		return;
-	}
-	ebuf[eused++] = c;
-	if (!(s->flags & EXP_GLOB))
-		return;
-	if (s->plen + 2 >= sizeof pat) {
-		s->err = 1;
-		return;
-	}
-	if (c == '*' || c == '?' || c == '[') {
-		if (quoted)
-			pat[s->plen++] = '\\';
-		else
-			s->meta = 1;
-	} else if (c == '\\') {
-		pat[s->plen++] = '\\';
-	}
-	pat[s->plen++] = c;
+	if (v)
+		while (*v)
+			put(x, *v++, dq ? A_Q : A_EXP);
 }
 
-static void emit_str(struct state *s, const char *v, int quoted)
+static void mark(struct ex *x)
 {
-	for (; v && *v; v++)
-		emit(s, *v, quoted);
+	put(x, 0, A_MARK);
 }
 
-static int dollar(struct state *s, const char *p, int dq)
+static void brk_field(struct ex *x)
 {
-	char num[24];
-	const char *v = NULL;
-	int n, len;
+	if (x->mode != M_FIELDS) {
+		put(x, ' ', A_Q);
+		return;
+	}
+	if (x->np == x->pcap) {
+		x->pcap = x->pcap ? x->pcap * 2 : 8;
+		x->ps = xrealloc(x->ps, x->pcap * sizeof *x->ps);
+		x->pa = xrealloc(x->pa, x->pcap * sizeof *x->pa);
+	}
+	x->ps[x->np] = x->s;
+	x->pa[x->np] = x->a;
+	x->np++;
+	memset(&x->s, 0, sizeof x->s);
+	memset(&x->a, 0, sizeof x->a);
+}
 
-	if (p[1] == '?' || p[1] == '$' || p[1] == '!') {
-		if (p[1] == '?')
-			snprintf(num, sizeof num, "%d", status);
-		else if (p[1] == '$')
-			snprintf(num, sizeof num, "%d", getpid());
-		else if (last_bg)
-			snprintf(num, sizeof num, "%d", last_bg);
-		else
-			num[0] = 0;
-		v = num;
-		n = 2;
-	} else if (p[1] == '{') {
-		len = var_name_len(p + 2);
-		if (!len || p[2 + len] != '}') {
-			emit(s, '$', dq);
-			return 1;
+static const char *clamp(const char *p, const char *end)
+{
+	return p > end ? end : p;
+}
+
+static const char *skip_sq(const char *p, const char *end)
+{
+	for (p++; p < end && *p != '\''; p++)
+		;
+	return p;
+}
+
+static const char *skip_bq(const char *p, const char *end)
+{
+	for (p++; p < end && *p != '`'; p++)
+		if (*p == '\\' && p + 1 < end)
+			p++;
+	return clamp(p, end);
+}
+
+static const char *skip_dollar(const char *p, const char *end)
+{
+	if (p + 1 < end && (p[1] == '(' || p[1] == '{'))
+		return skip_group(p + 1, end, p[1], p[1] == '(' ? ')' : '}');
+	return p;
+}
+
+static const char *skip_dq(const char *p, const char *end)
+{
+	for (p++; p < end && *p != '"'; p++) {
+		if (*p == '\\' && p + 1 < end)
+			p++;
+		else if (*p == '`')
+			p = skip_bq(p, end);
+		else if (*p == '$')
+			p = skip_dollar(p, end);
+	}
+	return clamp(p, end);
+}
+
+static const char *skip_group(const char *p, const char *end, char open, char close)
+{
+	const char *q;
+	int depth = 1;
+	if (open == '(' && p + 1 < end && p[1] == '\002') {
+		q = memchr(p, '\003', end - p);
+		return q && q + 1 < end ? q + 1 : end;
+	}
+	for (p++; p < end; p++) {
+		if (*p == '\\' && p + 1 < end)
+			p++;
+		else if (*p == '\'')
+			p = skip_sq(p, end);
+		else if (*p == '"')
+			p = skip_dq(p, end);
+		else if (*p == '`')
+			p = skip_bq(p, end);
+		else if (*p == '$')
+			p = skip_dollar(p, end);
+		else if (*p == open)
+			depth++;
+		else if (*p == close && --depth == 0)
+			return p;
+		if (p >= end)
+			break;
+	}
+	return end;
+}
+
+static char *lookup(const char *name)
+{
+	char buf[64];
+	struct sbuf b = { 0 };
+	const char *f;
+	int i;
+
+	if ((*name == '@' || *name == '*') && !name[1]) {
+		f = ifs();
+		for (i = 0; i < pos_n; i++) {
+			if (i && (*name == '@' || *f))
+				sb_putc(&b, *name == '@' ? ' ' : *f);
+			sb_puts(&b, pos_v[i]);
 		}
-		v = var_get(p + 2, len);
-		n = len + 3;
-	} else if ((len = var_name_len(p + 1))) {
-		v = var_get(p + 1, len);
-		n = len + 1;
-	} else {
-		emit(s, '$', dq);
-		return 1;
+		return sb_take(&b);
 	}
-	emit_str(s, v, dq);
-	return n;
+	if (name[0] && !name[1] && strchr("#?$!-", *name)) {
+		switch (*name) {
+		case '#': snprintf(buf, sizeof buf, "%d", pos_n); break;
+		case '?': snprintf(buf, sizeof buf, "%d", status); break;
+		case '$': snprintf(buf, sizeof buf, "%d", (int)shell_pid); break;
+		case '!':
+			if (!last_bg)
+				return NULL;
+			snprintf(buf, sizeof buf, "%d", (int)last_bg);
+			break;
+		default:
+			snprintf(buf, sizeof buf, "%s%s%s%s%s%s", opt_errexit ? "e" : "", opt_noglob ? "f" : "",
+				 interactive ? "i" : "", opt_nounset ? "u" : "", opt_xtrace ? "x" : "", "hB");
+		}
+		return xstrdup(buf);
+	}
+	if (*name >= '0' && *name <= '9') {
+		i = atoi(name);
+		if (!i)
+			return xstrdup(arg0);
+		return i <= pos_n ? xstrdup(pos_v[i - 1]) : NULL;
+	}
+	if (!strcmp(name, "LINENO")) {
+		snprintf(buf, sizeof buf, "%d", err_line);
+		return xstrdup(buf);
+	}
+	f = var_get(name);
+	return f ? xstrdup(f) : NULL;
+}
+
+static void unbound(const char *name)
+{
+	sherr("%s: unbound variable\n", name);
+	exp_failed = 2;
+}
+
+static void bad(const char *p, const char *end)
+{
+	sherr("${%.*s}: bad substitution\n", (int)(end - p), p);
+	if (!exp_failed)
+		exp_failed = 1;
+}
+
+static void put_list(struct ex *x, char **v, int n, int star, int dq)
+{
+	const char *f = ifs();
+	int i;
+	if (dq && star) {
+		for (i = 0; i < n; i++) {
+			if (i && *f)
+				put(x, *f, A_Q);
+			put_str(x, v[i], 1);
+		}
+		return;
+	}
+	if (dq)
+		x->at_seen = 1;
+	for (i = 0; i < n; i++) {
+		if (i)
+			brk_field(x);
+		put_str(x, v[i], dq);
+		if (dq)
+			mark(x);
+	}
+}
+
+static char *sub_expand(const char *p, const char *end, int mode)
+{
+	struct ex y;
+	struct sbuf out = { 0 };
+	size_t i;
+	memset(&y, 0, sizeof y);
+	y.mode = mode;
+	walk(&y, p, end, 0);
+	for (i = 0; i < y.s.len; i++) {
+		if (y.a.s[i] == A_MARK)
+			continue;
+		if (mode == M_PAT && y.a.s[i] == A_Q && strchr("*?[]\\", y.s.s[i]))
+			sb_putc(&out, '\\');
+		sb_putc(&out, y.s.s[i]);
+	}
+	free(y.s.s);
+	free(y.a.s);
+	return sb_take(&out);
+}
+
+static int match_n(const char *pat, const char *s, size_t n)
+{
+	char *t = xstrndup(s, n);
+	int r = glob_match(pat, t);
+	free(t);
+	return r;
+}
+
+static char *trim(const char *v, const char *op, const char *end)
+{
+	int longest = op + 1 < end && op[1] == op[0];
+	char *pat = sub_expand(op + 1 + longest, end, M_PAT), *r = NULL;
+	long len = strlen(v), i;
+
+	if (*op == '#') {
+		for (i = longest ? len : 0; longest ? i >= 0 : i <= len; i += longest ? -1 : 1)
+			if (match_n(pat, v, i)) {
+				r = xstrdup(v + i);
+				break;
+			}
+	} else {
+		for (i = longest ? 0 : len; longest ? i <= len : i >= 0; i += longest ? 1 : -1)
+			if (glob_match(pat, v + i)) {
+				r = xstrndup(v, i);
+				break;
+			}
+	}
+	free(pat);
+	return r ? r : xstrdup(v);
+}
+
+static char *replace(const char *v, const char *s, const char *end)
+{
+	struct sbuf b = { 0 };
+	const char *q;
+	char *pat, *rep;
+	int all = 0, anch = 0, done = 0;
+	long len = strlen(v), i, j;
+
+	if (*s == '/') {
+		all = 1;
+		s++;
+	} else if (*s == '#') {
+		anch = 1;
+		s++;
+	} else if (*s == '%') {
+		anch = 2;
+		s++;
+	}
+	for (q = s; q < end && *q != '/'; q++) {
+		if (*q == '\\' && q + 1 < end)
+			q++;
+		else if (*q == '\'')
+			q = clamp(skip_sq(q, end), end);
+		else if (*q == '"')
+			q = skip_dq(q, end);
+		else if (*q == '$')
+			q = skip_dollar(q, end);
+		if (q >= end)
+			break;
+	}
+	pat = sub_expand(s, q, M_PAT);
+	rep = q < end ? sub_expand(q + 1, end, M_STR) : xstrdup("");
+	if (anch == 1) {
+		for (j = len; j >= 0 && !match_n(pat, v, j); j--)
+			;
+		if (j >= 0)
+			sb_puts(&b, rep);
+		sb_puts(&b, v + (j >= 0 ? j : 0));
+	} else if (anch == 2) {
+		for (i = 0; i <= len && !glob_match(pat, v + i); i++)
+			;
+		sb_put(&b, v, i <= len ? i : len);
+		if (i <= len)
+			sb_puts(&b, rep);
+	} else {
+		for (i = 0; i < len;) {
+			if (!done && *pat) {
+				for (j = len; j > i && !match_n(pat, v + i, j - i); j--)
+					;
+				if (j > i) {
+					sb_puts(&b, rep);
+					i = j;
+					done = !all;
+					continue;
+				}
+			}
+			sb_putc(&b, v[i++]);
+		}
+	}
+	free(pat);
+	free(rep);
+	return sb_take(&b);
+}
+
+static int arith_part(const char *p, const char *end, long *out)
+{
+	char *s = xstrndup(p, end - p);
+	int r = arith_text(s, out);
+	free(s);
+	if (r < 0 && !exp_failed)
+		exp_failed = 1;
+	return r;
+}
+
+static void substring(struct ex *x, const char *name, const char *val, const char *p, const char *end, int dq)
+{
+	const char *q = p;
+	long off, n, len, stop;
+	char **list;
+	int i, depth = 0;
+
+	for (; q < end && (*q != ':' || depth); q++) {
+		if (*q == '(')
+			depth++;
+		else if (*q == ')')
+			depth--;
+	}
+	if (arith_part(p, q, &off) < 0)
+		return;
+	if ((*name == '@' || *name == '*') && !name[1]) {
+		list = xmalloc((pos_n + 2) * sizeof *list);
+		list[0] = arg0;
+		for (i = 0; i < pos_n; i++)
+			list[i + 1] = pos_v[i];
+		len = pos_n + 1;
+		if (off < 0)
+			off += len;
+		if (off < 0)
+			off = len;
+	} else {
+		list = NULL;
+		len = val ? strlen(val) : 0;
+		if (off < 0)
+			off += len;
+		if (off < 0 || off > len)
+			off = len;
+	}
+	stop = len;
+	if (q < end) {
+		if (arith_part(q + 1, end, &n) < 0) {
+			free(list);
+			return;
+		}
+		if (n < 0) {
+			stop = len + n;
+			if (stop < off) {
+				sherr("%ld: substring expression < 0\n", n);
+				exp_failed = 1;
+				free(list);
+				return;
+			}
+		} else if (off + n < len) {
+			stop = off + n;
+		}
+	}
+	if (off > stop)
+		off = stop;
+	if (list) {
+		put_list(x, list + off, stop - off, *name == '*', dq);
+		free(list);
+		return;
+	}
+	for (n = off; n < stop; n++)
+		put(x, val[n], dq ? A_Q : A_EXP);
+}
+
+static char *convert(const char *v, const char *op)
+{
+	char *r = xstrdup(v), *s;
+	int up = *op == '^', all = op[1] == op[0];
+	for (s = r; *s; s++) {
+		if (up && *s >= 'a' && *s <= 'z')
+			*s -= 32;
+		else if (!up && *s >= 'A' && *s <= 'Z')
+			*s += 32;
+		if (!all)
+			break;
+	}
+	return r;
+}
+
+static void brace(struct ex *x, const char *p, const char *end, int dq)
+{
+	const char *s = p, *op;
+	char *name, *val, *word, *r, buf[32];
+	int len_op = 0, indirect = 0, n = 0, colon, use;
+
+	if (*s == '#' && s + 1 < end) {
+		len_op = 1;
+		s++;
+	} else if (*s == '!' && s + 1 < end) {
+		indirect = 1;
+		s++;
+	}
+	n = name_len(s);
+	if (!n && s < end && *s >= '0' && *s <= '9')
+		while (s + n < end && s[n] >= '0' && s[n] <= '9')
+			n++;
+	else if (!n && s < end && strchr("@*#?$!-", *s))
+		n = 1;
+	if (!n) {
+		bad(p, end);
+		return;
+	}
+	name = xstrndup(s, n);
+	op = s + n;
+	if (indirect) {
+		val = lookup(name);
+		free(name);
+		if (!val || (!is_name(val) && !(*val >= '0' && *val <= '9'))) {
+			if (val)
+				bad(p, end);
+			free(val);
+			return;
+		}
+		name = val;
+	}
+	if (len_op) {
+		if (op != end) {
+			bad(p, end);
+			free(name);
+			return;
+		}
+		val = lookup(name);
+		if (!val && opt_nounset)
+			unbound(name);
+		snprintf(buf, sizeof buf, "%d", (*name == '@' || *name == '*') && !name[1] ? pos_n : val ? (int)strlen(val) : 0);
+		put_str(x, buf, dq);
+		free(val);
+		free(name);
+		return;
+	}
+	if (op == end && (*name == '@' || *name == '*') && !name[1]) {
+		put_list(x, pos_v, pos_n, *name == '*', dq);
+		free(name);
+		return;
+	}
+	val = lookup(name);
+	if ((*name == '@' || *name == '*') && !name[1] && !pos_n) {
+		free(val);
+		val = NULL;
+	}
+	if (op == end) {
+		if (!val && opt_nounset)
+			unbound(name);
+		put_str(x, val, dq);
+		goto done;
+	}
+	colon = *op == ':' && op + 1 < end && strchr("-=?+", op[1]);
+	if (colon)
+		op++;
+	switch (*op) {
+	case '-':
+	case '=':
+	case '?':
+	case '+':
+		use = colon ? val && *val : val != NULL;
+		if (*op == '+') {
+			if (use)
+				walk(x, op + 1, end, dq);
+			break;
+		}
+		if (use) {
+			put_str(x, val, dq);
+			break;
+		}
+		if (*op == '-') {
+			walk(x, op + 1, end, dq);
+			break;
+		}
+		word = sub_expand(op + 1, end, M_STR);
+		if (*op == '=') {
+			if (!is_name(name)) {
+				sherr("$%s: cannot assign in this way\n", name);
+				exp_failed = 1;
+			} else if (var_set(name, word, 0) < 0) {
+				exp_failed = 1;
+			}
+			put_str(x, word, dq);
+		} else {
+			sherr("%s: %s\n", name, *word ? word : "parameter null or not set");
+			exp_failed = 2;
+		}
+		free(word);
+		break;
+	case '#':
+	case '%':
+		if (!val && opt_nounset) {
+			unbound(name);
+			break;
+		}
+		r = trim(val ? val : "", op, end);
+		put_str(x, r, dq);
+		free(r);
+		break;
+	case '/':
+		if (!val && opt_nounset) {
+			unbound(name);
+			break;
+		}
+		r = replace(val ? val : "", op + 1, end);
+		put_str(x, r, dq);
+		free(r);
+		break;
+	case ':':
+		substring(x, name, val, op + 1, end, dq);
+		break;
+	case '^':
+	case ',':
+		r = convert(val ? val : "", op);
+		put_str(x, r, dq);
+		free(r);
+		break;
+	default:
+		bad(p, end);
+	}
+done:
+	free(val);
+	free(name);
+}
+
+static void cmdsub(struct ex *x, const char *src, int dq)
+{
+	struct sbuf out = { 0 };
+	size_t i;
+	int nul = 0;
+	const char *s = src;
+	char *file, *text;
+	while (*s == ' ' || *s == '\t' || *s == '\n')
+		s++;
+	if (*s == '<' && s[1] != '<' && s[1] != '(') {
+		file = expand_str(s + 1 + strspn(s + 1, " \t"));
+		file[strcspn(file, "\n")] = 0;
+		while (*file && strchr(" \t", file[strlen(file) - 1]))
+			file[strlen(file) - 1] = 0;
+		if (read_file(file, &text) == 0) {
+			sb_puts(&out, text);
+			free(text);
+			cmdsub_status = 0;
+		} else {
+			sherr("%s: %s\n", file, strerror(errno));
+			cmdsub_status = 1;
+		}
+		free(file);
+	} else {
+		run_cmdsub(src, &out);
+	}
+	while (out.len && out.s[out.len - 1] == '\n')
+		out.len--;
+	for (i = 0; i < out.len; i++) {
+		if (out.s[i])
+			put(x, out.s[i], dq ? A_Q : A_EXP);
+		else if (!nul++)
+			sherr("warning: command substitution: ignored null byte in input\n");
+	}
+	free(out.s);
+}
+
+static void backquote(struct ex *x, const char *p, const char *end, int dq)
+{
+	struct sbuf src = { 0 };
+	char *s;
+	for (; p < end; p++) {
+		if (*p == '\\' && p + 1 < end && (strchr("$`\\", p[1]) || (dq == 1 && p[1] == '"')))
+			p++;
+		sb_putc(&src, *p);
+	}
+	s = sb_take(&src);
+	cmdsub(x, s, dq);
+	free(s);
+}
+
+static int hexval(int c)
+{
+	if (c >= '0' && c <= '9')
+		return c - '0';
+	if (c >= 'a' && c <= 'f')
+		return c - 'a' + 10;
+	if (c >= 'A' && c <= 'F')
+		return c - 'A' + 10;
+	return -1;
+}
+
+static const char *ansi(struct ex *x, const char *p, const char *end)
+{
+	int c, i, v;
+	while (p < end && *p != '\'') {
+		c = (unsigned char)*p++;
+		if (c == '\\' && p < end) {
+			c = (unsigned char)*p++;
+			switch (c) {
+			case 'n': c = '\n'; break;
+			case 't': c = '\t'; break;
+			case 'r': c = '\r'; break;
+			case 'a': c = 7; break;
+			case 'b': c = 8; break;
+			case 'e':
+			case 'E': c = 27; break;
+			case 'f': c = 12; break;
+			case 'v': c = 11; break;
+			case 'x':
+				for (v = 0, i = 0; i < 2 && p < end && hexval(*p) >= 0; i++)
+					v = v * 16 + hexval(*p++);
+				c = v;
+				break;
+			case '\\':
+			case '\'':
+			case '"':
+			case '?':
+				break;
+			default:
+				if (c >= '0' && c <= '7') {
+					for (v = c - '0', i = 1; i < 3 && p < end && *p >= '0' && *p <= '7'; i++)
+						v = v * 8 + *p++ - '0';
+					c = v;
+				} else {
+					put(x, '\\', A_Q);
+				}
+			}
+		}
+		if (c)
+			put(x, c, A_Q);
+	}
+	mark(x);
+	return p < end ? p + 1 : p;
+}
+
+static const char *dollar(struct ex *x, const char *p, const char *end, int dq)
+{
+	const char *q;
+	char *name, *v, buf[32];
+	long r;
+	int n;
+
+	if (*p == '{') {
+		q = skip_group(p, end, '{', '}');
+		brace(x, p + 1, q, dq);
+		return q < end ? q + 1 : q;
+	}
+	if (*p == '(' && p[1] == '\002') {
+		q = skip_group(p, end, '(', ')');
+		name = xstrndup(p + 2, q - p - 3);
+		cmdsub(x, name, dq);
+		free(name);
+		return q < end ? q + 1 : q;
+	}
+	if (*p == '(') {
+		q = skip_group(p, end, '(', ')');
+		if (p[1] == '(' && q > p + 2 && q[-1] == ')' && skip_group(p + 1, end, '(', ')') == q - 1) {
+			if (arith_part(p + 2, q - 1, &r) == 0) {
+				snprintf(buf, sizeof buf, "%ld", r);
+				put_str(x, buf, dq);
+			}
+			return q + 1;
+		}
+		name = xstrndup(p + 1, q - p - 1);
+		cmdsub(x, name, dq);
+		free(name);
+		return q < end ? q + 1 : q;
+	}
+	if (*p == '\'' && !dq)
+		return ansi(x, p + 1, end);
+	if (*p == '"' && !dq)
+		return p;
+	if (*p == '@' || *p == '*') {
+		put_list(x, pos_v, pos_n, *p == '*', dq);
+		return p + 1;
+	}
+	n = strchr("#?$!-0123456789", *p) ? 1 : name_len(p);
+	if (!n) {
+		put(x, '$', dq ? A_Q : A_LIT);
+		return p;
+	}
+	name = xstrndup(p, n);
+	v = lookup(name);
+	if (!v && opt_nounset)
+		unbound(name);
+	put_str(x, v, dq);
+	free(v);
+	free(name);
+	return p + n;
+}
+
+static void tilde(struct ex *x, const char **pp, const char *end)
+{
+	const char *p = *pp + 1, *q = p, *v = NULL;
+	while (q < end && *q != '/')
+		q++;
+	if (q == p)
+		v = var_get("HOME");
+	else if (q - p == 1 && *p == '+')
+		v = var_get("PWD");
+	else if (q - p == 1 && *p == '-')
+		v = var_get("OLDPWD");
+	if (!v) {
+		put(x, '~', A_LIT);
+		*pp = p;
+		return;
+	}
+	put_str(x, v, 1);
+	mark(x);
+	*pp = q;
+}
+
+static void walk(struct ex *x, const char *p, const char *end, int dq)
+{
+	const char *start = p, *q;
+	int lit = dq ? A_Q : A_LIT, save;
+
+	while (p < end) {
+		if (*p == '~' && p == start && !dq) {
+			tilde(x, &p, end);
+			continue;
+		}
+		if (*p == '\\') {
+			if (p + 1 >= end) {
+				put(x, '\\', lit);
+				p++;
+			} else if (!dq || strchr(dq == 2 ? "$`\\\n" : "$`\"\\\n", p[1])) {
+				if (p[1] != '\n')
+					put(x, p[1], A_Q);
+				p += 2;
+			} else {
+				put(x, '\\', A_Q);
+				p++;
+			}
+			continue;
+		}
+		if (*p == '\'' && !dq) {
+			q = skip_sq(p, end);
+			for (p++; p < q; p++)
+				put(x, *p, A_Q);
+			mark(x);
+			p = q < end ? q + 1 : q;
+			continue;
+		}
+		if (*p == '"' && !dq) {
+			q = skip_dq(p, end);
+			save = x->at_seen;
+			x->at_seen = 0;
+			walk(x, p + 1, q, 1);
+			if (!x->at_seen)
+				mark(x);
+			x->at_seen = save;
+			p = q < end ? q + 1 : q;
+			continue;
+		}
+		if (*p == '`') {
+			q = skip_bq(p, end);
+			backquote(x, p + 1, q, dq);
+			p = q < end ? q + 1 : q;
+			continue;
+		}
+		if (*p == '$' && p + 1 < end) {
+			p = dollar(x, p + 1, end, dq);
+			continue;
+		}
+		put(x, *p++, lit);
+	}
+}
+
+static int has_meta(const char *p, size_t n)
+{
+	size_t i;
+	for (i = 0; i < n; i++) {
+		if (p[i] == '\\')
+			i++;
+		else if (p[i] == '*' || p[i] == '?' || p[i] == '[')
+			return 1;
+	}
+	return 0;
+}
+
+static void glob_walk(size_t plen, const char *p, struct strv *res)
+{
+	const char *slash = strchr(p, '/');
+	size_t clen = slash ? (size_t)(slash - p) : strlen(p), i, nlen;
+	char *comp;
+	struct dirent *e;
+	struct stat st;
+	DIR *d;
+
+	if (!has_meta(p, clen)) {
+		for (i = 0; i < clen; i++) {
+			if (p[i] == '\\' && i + 1 < clen)
+				i++;
+			if (plen + 2 >= sizeof gpath)
+				return;
+			gpath[plen++] = p[i];
+		}
+		if (slash)
+			gpath[plen++] = '/';
+		gpath[plen] = 0;
+		if (slash)
+			glob_walk(plen, slash + 1, res);
+		else if (lstat(gpath, &st) == 0)
+			strv_push(res, xstrdup(gpath));
+		return;
+	}
+	comp = xstrndup(p, clen);
+	d = opendir(plen ? gpath : ".");
+	if (!d) {
+		free(comp);
+		return;
+	}
+	while ((e = readdir(d))) {
+		if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, ".."))
+			continue;
+		if (e->d_name[0] == '.' && comp[0] != '.')
+			continue;
+		if (!glob_match(comp, e->d_name))
+			continue;
+		nlen = strlen(e->d_name);
+		if (plen + nlen + 2 > sizeof gpath)
+			continue;
+		memcpy(gpath + plen, e->d_name, nlen + 1);
+		if (slash) {
+			gpath[plen + nlen] = '/';
+			gpath[plen + nlen + 1] = 0;
+			glob_walk(plen + nlen + 1, slash + 1, res);
+		} else {
+			strv_push(res, xstrdup(gpath));
+		}
+	}
+	closedir(d);
+	free(comp);
+	gpath[plen] = 0;
+}
+
+static void piece(const char *s, const char *a, size_t n, struct strv *out)
+{
+	struct sbuf plain = { 0 }, pat = { 0 };
+	struct strv res = { 0 };
+	size_t i;
+	int meta = 0, j, k;
+	char *t;
+
+	for (i = 0; i < n; i++) {
+		if (a[i] == A_MARK)
+			continue;
+		if (a[i] != A_Q && strchr("*?[", s[i]))
+			meta = 1;
+		if (a[i] == A_Q && strchr("*?[]\\", s[i]))
+			sb_putc(&pat, '\\');
+		sb_putc(&pat, s[i]);
+		sb_putc(&plain, s[i]);
+	}
+	if (meta && !opt_noglob) {
+		gpath[0] = 0;
+		glob_walk(0, pat.s, &res);
+		if (res.n) {
+			for (j = 1; j < res.n; j++) {
+				t = res.v[j];
+				for (k = j; k > 0 && strcmp(res.v[k - 1], t) > 0; k--)
+					res.v[k] = res.v[k - 1];
+				res.v[k] = t;
+			}
+			for (j = 0; j < res.n; j++)
+				strv_push(out, res.v[j]);
+			free(res.v);
+			free(pat.s);
+			free(plain.s);
+			return;
+		}
+	}
+	free(pat.s);
+	strv_push(out, sb_take(&plain));
+}
+
+static void split(const char *s, const char *a, size_t n, struct strv *out)
+{
+	const char *f = ifs();
+	struct sbuf ps = { 0 }, pa = { 0 };
+	size_t i = 0;
+	int any = 0, ws;
+
+#define ISIFS(k) (a[k] == A_EXP && s[k] && strchr(f, s[k]))
+#define ISWS(k) (ISIFS(k) && strchr(" \t\n", s[k]))
+	while (i < n && ISWS(i))
+		i++;
+	while (i < n) {
+		if (ISIFS(i)) {
+			ws = ISWS(i) ? 1 : 0;
+			if (any || !ws)
+				piece(ps.s, pa.s, ps.len, out);
+			ps.len = pa.len = 0;
+			any = 0;
+			i++;
+			while (i < n && ISWS(i))
+				i++;
+			if (ws && i < n && ISIFS(i)) {
+				i++;
+				while (i < n && ISWS(i))
+					i++;
+			}
+			continue;
+		}
+		sb_putc(&ps, s[i]);
+		sb_putc(&pa, a[i]);
+		any = 1;
+		i++;
+	}
+	if (any)
+		piece(ps.s, pa.s, ps.len, out);
+#undef ISIFS
+#undef ISWS
+	free(ps.s);
+	free(pa.s);
+}
+
+int expand_fields(const char *raw, struct strv *out)
+{
+	struct ex x;
+	int i;
+	memset(&x, 0, sizeof x);
+	x.mode = M_FIELDS;
+	walk(&x, raw, raw + strlen(raw), 0);
+	brk_field(&x);
+	for (i = 0; i < x.np; i++) {
+		if (x.ps[i].len)
+			split(x.ps[i].s, x.pa[i].s, x.ps[i].len, out);
+		free(x.ps[i].s);
+		free(x.pa[i].s);
+	}
+	free(x.ps);
+	free(x.pa);
+	return exp_failed ? -1 : 0;
+}
+
+char *expand_str(const char *raw)
+{
+	return sub_expand(raw, raw + strlen(raw), M_STR);
+}
+
+char *expand_pattern(const char *raw)
+{
+	return sub_expand(raw, raw + strlen(raw), M_PAT);
+}
+
+char *expand_heredoc(const char *body)
+{
+	struct ex x;
+	struct sbuf out = { 0 };
+	size_t i;
+	memset(&x, 0, sizeof x);
+	x.mode = M_STR;
+	walk(&x, body, body + strlen(body), 2);
+	for (i = 0; i < x.s.len; i++)
+		if (x.a.s[i] != A_MARK)
+			sb_putc(&out, x.s.s[i]);
+	free(x.s.s);
+	free(x.a.s);
+	return sb_take(&out);
 }
 
 static int bracket(const char **pp, char c)
 {
-	const char *q = *pp + 1, *start;
-	int neg = 0, ok = 0;
+	static const char *const classes[] = {
+		"alpha", "digit", "alnum", "upper", "lower", "space", "punct", "xdigit", NULL,
+	};
+	const char *q = *pp + 1, *start, *e;
+	int neg = 0, ok = 0, i, in;
 	char lo, hi;
 
 	if (*q == '!' || *q == '^') {
@@ -107,6 +1008,26 @@ static int bracket(const char **pp, char c)
 	}
 	start = q;
 	while (*q && (*q != ']' || q == start)) {
+		if (q[0] == '[' && q[1] == ':' && (e = strstr(q + 2, ":]"))) {
+			for (i = 0; classes[i]; i++)
+				if ((size_t)(e - q - 2) == strlen(classes[i]) && !strncmp(q + 2, classes[i], e - q - 2))
+					break;
+			in = 0;
+			switch (i) {
+			case 0: in = (c | 32) >= 'a' && (c | 32) <= 'z'; break;
+			case 1: in = c >= '0' && c <= '9'; break;
+			case 2: in = ((c | 32) >= 'a' && (c | 32) <= 'z') || (c >= '0' && c <= '9'); break;
+			case 3: in = c >= 'A' && c <= 'Z'; break;
+			case 4: in = c >= 'a' && c <= 'z'; break;
+			case 5: in = c == ' ' || (c >= '\t' && c <= '\r'); break;
+			case 6: in = c > 32 && c < 127 && !(((c | 32) >= 'a' && (c | 32) <= 'z') || (c >= '0' && c <= '9')); break;
+			case 7: in = (c >= '0' && c <= '9') || ((c | 32) >= 'a' && (c | 32) <= 'f'); break;
+			}
+			if (in)
+				ok = 1;
+			q = e + 2;
+			continue;
+		}
 		lo = *q;
 		if (lo == '\\' && q[1])
 			lo = *++q;
@@ -166,163 +1087,4 @@ int glob_match(const char *p, const char *s)
 	while (*p == '*')
 		p++;
 	return !*p;
-}
-
-static int has_meta(const char *p, size_t n)
-{
-	size_t i;
-	for (i = 0; i < n; i++) {
-		if (p[i] == '\\')
-			i++;
-		else if (p[i] == '*' || p[i] == '?' || p[i] == '[')
-			return 1;
-	}
-	return 0;
-}
-
-static void add_result(void)
-{
-	size_t len = strlen(gpath) + 1;
-	if (gcount == gmax || eused + len > sizeof ebuf) {
-		gerr = 1;
-		return;
-	}
-	gres[gcount++] = memcpy(ebuf + eused, gpath, len);
-	eused += len;
-}
-
-static void walk(size_t plen, const char *p)
-{
-	const char *slash = strchr(p, '/');
-	size_t clen = slash ? (size_t)(slash - p) : strlen(p), i, nlen;
-	char comp[256];
-	struct dirent *e;
-	struct stat st;
-	DIR *d;
-
-	if (!has_meta(p, clen)) {
-		for (i = 0; i < clen; i++) {
-			if (p[i] == '\\' && i + 1 < clen)
-				i++;
-			if (plen + 2 >= sizeof gpath)
-				return;
-			gpath[plen++] = p[i];
-		}
-		if (slash)
-			gpath[plen++] = '/';
-		gpath[plen] = 0;
-		if (slash)
-			walk(plen, slash + 1);
-		else if (stat(gpath, &st) == 0 || lstat(gpath, &st) == 0)
-			add_result();
-		return;
-	}
-	if (clen >= sizeof comp)
-		return;
-	memcpy(comp, p, clen);
-	comp[clen] = 0;
-	d = opendir(plen ? gpath : ".");
-	if (!d)
-		return;
-	while ((e = readdir(d))) {
-		if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, ".."))
-			continue;
-		if (e->d_name[0] == '.' && comp[0] != '.')
-			continue;
-		if (!glob_match(comp, e->d_name))
-			continue;
-		nlen = strlen(e->d_name);
-		if (plen + nlen + 2 > sizeof gpath)
-			continue;
-		memcpy(gpath + plen, e->d_name, nlen + 1);
-		if (slash) {
-			gpath[plen + nlen] = '/';
-			gpath[plen + nlen + 1] = 0;
-			walk(plen + nlen + 1, slash + 1);
-		} else {
-			add_result();
-		}
-	}
-	closedir(d);
-	gpath[plen] = 0;
-}
-
-static int glob(const char *p, char **out, int max)
-{
-	int i, j;
-	char *t;
-
-	gres = out;
-	gcount = 0;
-	gmax = max;
-	gerr = 0;
-	gpath[0] = 0;
-	walk(0, p);
-	if (gerr)
-		return -1;
-	for (i = 1; i < gcount; i++) {
-		t = out[i];
-		for (j = i; j > 0 && strcmp(out[j - 1], t) > 0; j--)
-			out[j] = out[j - 1];
-		out[j] = t;
-	}
-	return gcount;
-}
-
-int expand(const char *p, char **out, int max, int flags)
-{
-	struct state s = { flags, 0, 0, 0, 0 };
-	size_t start = eused;
-	const char *home;
-	int dq = 0, n;
-
-	if (*p == '~' && (p[1] == '/' || !p[1])) {
-		home = var_get("HOME", 4);
-		emit_str(&s, home ? home : "/", 1);
-		p++;
-	}
-	while (*p) {
-		if (*p == '\'' && !dq) {
-			for (p++; *p && *p != '\''; p++)
-				emit(&s, *p, 1);
-			if (*p)
-				p++;
-			s.quoted = 1;
-		} else if (*p == '"') {
-			dq = !dq;
-			s.quoted = 1;
-			p++;
-		} else if (*p == '\\') {
-			if (dq && !strchr("\"\\$`", p[1])) {
-				emit(&s, '\\', 1);
-				p++;
-			} else if (p[1]) {
-				emit(&s, p[1], 1);
-				p += 2;
-			} else {
-				p++;
-			}
-		} else if (*p == '$') {
-			p += dollar(&s, p, dq);
-		} else {
-			emit(&s, *p++, dq);
-		}
-	}
-	if (s.err || eused >= sizeof ebuf)
-		return -1;
-	ebuf[eused++] = 0;
-	if (!s.quoted && eused - start == 1 && !(flags & EXP_KEEP)) {
-		eused = start;
-		return 0;
-	}
-	if (s.meta && (flags & EXP_GLOB)) {
-		pat[s.plen] = 0;
-		n = glob(pat, out, max);
-		if (n != 0)
-			return n;
-	}
-	if (max < 1)
-		return -1;
-	out[0] = ebuf + start;
-	return 1;
 }

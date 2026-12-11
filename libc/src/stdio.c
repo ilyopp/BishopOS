@@ -60,7 +60,7 @@ static void format(struct out *o, const char *f, va_list ap)
 	const char *s;
 	unsigned long u;
 	size_t len, i;
-	int left, zero, width, lng, neg, base, fill;
+	int left, zero, width, lng, neg, base, fill, prec;
 
 	for (; *f; f++) {
 		if (*f != '%') {
@@ -68,6 +68,7 @@ static void format(struct out *o, const char *f, va_list ap)
 			continue;
 		}
 		left = zero = width = lng = neg = 0;
+		prec = -1;
 		base = 10;
 		for (f++; *f == '-' || *f == '0'; f++) {
 			if (*f == '-')
@@ -85,6 +86,15 @@ static void format(struct out *o, const char *f, va_list ap)
 		}
 		for (; *f >= '0' && *f <= '9'; f++)
 			width = width * 10 + *f - '0';
+		if (*f == '.') {
+			prec = 0;
+			if (*++f == '*') {
+				prec = va_arg(ap, int);
+				f++;
+			}
+			for (; *f >= '0' && *f <= '9'; f++)
+				prec = prec * 10 + *f - '0';
+		}
 		for (; *f == 'l' || *f == 'z'; f++)
 			lng = 1;
 		switch (*f) {
@@ -99,7 +109,8 @@ static void format(struct out *o, const char *f, va_list ap)
 			s = va_arg(ap, const char *);
 			if (!s)
 				s = "(null)";
-			len = strlen(s);
+			for (len = 0; s[len] && (prec < 0 || len < (size_t)prec); len++)
+				;
 			break;
 		case 'd':
 		case 'i': {

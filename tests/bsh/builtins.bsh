@@ -1,0 +1,50 @@
+echo -n no newline; echo
+echo -e 'a\tb\nc'
+echo -e 'stop\cnever'
+echo -E 'raw\n'
+echo -- -n
+printf '%s=%d\n' a 1 b 2
+printf '[%5s][%-5s][%05d][%x][%X][%o][%c]\n' ab cd 42 255 255 8 xyz
+printf '%s\n'
+printf '%b|%q\n' 'x\ty' "it's"
+printf '%.2s|%3d|%-3d|%+d\n' abcdef 5 5 5
+printf 'no newline'; echo
+printf '%%\n'
+read a b <<< "first second third"
+echo "a=$a b=$b"
+IFS=, read x y <<< "1,2,3"
+echo "x=$x y=$y"
+read -r raw <<< 'back\slash'
+echo "$raw"
+read cooked <<< 'back\slash'
+echo "$cooked"
+read <<< "  reply line  "
+echo "[$REPLY]"
+printf 'l1\nl2\n' | { read one; read two; echo "$two $one"; }
+read last < /dev/null; echo "eof $?"
+type cd echo
+type nosuchcmd 2>/dev/null || echo "type miss $?"
+command -v cd
+alias ll='echo aliased' 2>/dev/null
+v=1; eval 'v=$((v+1)); echo "eval $v"'
+cmd='echo from eval'; eval "$cmd"
+export EXP=1; bsh -c 'echo ${EXP-unset}'
+unset EXP; bsh -c 'echo ${EXP-unset}'
+NOEXP=1; bsh -c 'echo ${NOEXP-unset}'
+TMPV=yes bsh -c 'echo $TMPV'; echo "[${TMPV-}]"
+readonly RO=fixed; RO=change 2>/dev/null; echo "$RO"
+declare -x DX=dx; bsh -c 'echo $DX'
+let 'z = 2 * 21'; echo $z
+let 0; echo "let $?"
+echo "src" > lib.sh; echo 'SRCVAR=loaded; echo "args $#"' > lib.sh
+. ./lib.sh a b; echo $SRCVAR
+source ./lib.sh
+true; echo $?; false; echo $?; :; echo $?
+here=$PWD; cd /; echo $PWD; cd - > /dev/null; [ "$PWD" = "$here" ] && echo back
+umask 027; umask
+OPTIND=1; while getopts "ab:c" o -a -b val -c rest; do echo "opt $o ${OPTARG:-}"; done; echo "OPTIND $OPTIND"
+set -o pipefail; false | true; echo "pipefail $?"; set +o pipefail; false | true; echo "nopipefail $?"
+trap 'echo trapped EXIT' EXIT
+trap -p EXIT
+echo before exit
+exit 4

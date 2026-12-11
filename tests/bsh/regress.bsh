@@ -1,0 +1,30 @@
+printf 'abc\n' > ff
+x=1; true & echo "x=$x"; wait
+cd /; true & pwd; wait
+{ f(){ echo hi; }; eval ':'; }
+for i in 1 2 3; do :; done
+f
+set -e; g(){ false; echo inner; }; g || echo h; set +e
+echo $(case x in x) echo case-ok;; esac)
+y=$(cat <<EOF
+a)b
+EOF
+)
+echo "$y"
+echo $(echo a # comment )
+)
+[[ ab =~ ^(a|b)+$ ]] && echo regex-ok
+[[ abc =~ ^(x|y) ]] || echo regex-no
+[ a = ]; echo "test $?"
+echo "$(<ff)"
+echo $(( (-9223372036854775807-1) / -1 )) $(( 1 << 65 ))
+echo line $LINENO
+echo "$(echo "nested $(echo "$(echo deep)")")"
+z=$( echo paren ) ; echo $z
+echo `echo bq $(echo in)`
+cat <<EOF
+$(echo in heredoc)
+EOF
+echo end
+cat <<EOF
+unterminated

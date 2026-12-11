@@ -1,0 +1,34 @@
+s=hello.tar.gz
+echo ${s#*.} ${s##*.} ${s%.*} ${s%%.*}
+echo ${#s} ${s:2} ${s:1:3} ${s: -2} ${s:0:-3}
+echo ${s/l/L} ${s//l/L} ${s/#h/H} ${s/%gz/xz}
+echo ${s^^} ${s^}
+U=ABC; echo ${U,,} ${U,}
+echo ${unset:-default} ${unset-dash} "${empty:-e}"
+empty=
+echo "[${empty-x}]" "[${empty:-y}]" "[${empty:+z}]" "[${s:+set}]"
+echo ${new:=assigned}; echo $new
+( : ${must:?is required} ) 2>&1
+n=name; ref=n; echo ${!ref}
+echo $(echo cmd) `echo back` "$(echo "nested $(echo deep)")"
+echo "$(printf 'a\n\n\n')|"
+x=$(false); echo "cmdsub status $?"
+echo $((1 + 2 * 3)) $(( (1 + 2) * 3 )) $((7 / 2)) $((7 % 3)) $((2 ** 10)) $((-5 + 2))
+echo $((1 < 2)) $((1 == 2)) $((3 > 2 && 0)) $((0 || 4)) $((!0)) $((~0)) $((5 & 3)) $((5 | 3)) $((5 ^ 3)) $((1 << 4))
+a=5; echo $((a + 1)) $((a += 2)) $a $((a++)) $a $((++a)) $((a--)) $a
+echo $((a > 3 ? 10 : 20)) $((0x1f)) $((010)) $((2#101))
+((a = 100)); echo $a
+(( 0 )); echo "arith false $?"
+(( 2 > 1 )) && echo "arith true"
+IFS=: ; p="a:b::c"; for i in $p; do echo "[$i]"; done; unset IFS
+v="  spaced   out  "; echo [$v]; echo "[$v]"
+[ ~ = "$HOME" ] && echo tilde
+[ ~/x = "$HOME/x" ] && echo tilde-slash
+echo $'tab\there' $'nl\\n' $'\x41\101'
+echo "a"'b'c"$s"
+echo "\$HOME \"q\" \\ \x"
+echo '$no "expansion"'
+set -- 1 2 3 4 5
+echo ${@:2} ${@:2:2} ${#@} ${@: -1}
+arr="one two three"; set -- $arr; echo $2
+[[ $$ =~ ^[0-9]+$ ]] && echo pid

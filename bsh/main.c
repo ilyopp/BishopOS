@@ -1,119 +1,285 @@
 #include <errno.h>
 #include <fcntl.h>
-#include <signal.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <sys/stat.h>
 #include <sys/utsname.h>
 #include "bsh.h"
 
 int interactive;
+int dash_c;
 volatile int sigint;
 
-static int in_fd;
-static char rbuf[LINE_MAX];
-static size_t rpos, rlen;
-
-static int read_line(char *line, size_t cap)
+static int read_line(int fd, struct sbuf *b)
 {
-	size_t n = 0;
-	ssize_t r;
-	int truncated = 0;
 	char c;
-
+	ssize_t r;
+	int got = 0;
 	for (;;) {
-		if (rpos == rlen) {
-			r = read(in_fd, rbuf, sizeof rbuf);
-			if (r < 0 && errno == EINTR)
+		r = read(fd, &c, 1);
+		if (r < 0 && errno == EINTR) {
+			if (interactive && sigint)
 				return -1;
-			if (r <= 0) {
-				if (n == 0)
-					return 0;
-				break;
-			}
-			rpos = 0;
-			rlen = r;
+			continue;
 		}
-		c = rbuf[rpos++];
+		if (r <= 0)
+			return got;
+		got = 1;
+		sb_putc(b, c);
 		if (c == '\n')
-			break;
-		if (n + 1 < cap)
-			line[n++] = c;
-		else
-			truncated = 1;
+			return 1;
 	}
-	line[n] = 0;
-	if (truncated) {
-		dprintf(2, "bsh: line too long\n");
-		return -1;
-	}
-	return 1;
 }
 
-static void make_prompt(char *buf, size_t size)
+static void prompt_text(const char *ps, struct sbuf *out)
 {
 	struct utsname u;
 	char cwd[4096];
-	if (uname(&u) < 0)
-		strcpy(u.nodename, "bishop");
-	if (!getcwd(cwd, sizeof cwd))
-		strcpy(cwd, "?");
-	snprintf(buf, size, "%s:%s# ", u.nodename, cwd);
+	const char *home = var_get("HOME"), *p, *v;
+	size_t hl;
+
+	for (p = ps; *p; p++) {
+		if (*p != '\\' || !p[1]) {
+			sb_putc(out, *p);
+			continue;
+		}
+		switch (*++p) {
+		case 'u':
+			v = var_get("USER");
+			sb_puts(out, v ? v : getuid() ? "user" : "root");
+			break;
+		case 'h':
+		case 'H':
+			if (uname(&u) < 0)
+				strcpy(u.nodename, "bishop");
+			if (*p == 'h' && strchr(u.nodename, '.'))
+				*strchr(u.nodename, '.') = 0;
+			sb_puts(out, u.nodename);
+			break;
+		case 'w':
+		case 'W':
+			if (!getcwd(cwd, sizeof cwd))
+				strcpy(cwd, "?");
+			hl = home ? strlen(home) : 0;
+			if (*p == 'W') {
+				v = strrchr(cwd, '/');
+				sb_puts(out, home && !strcmp(cwd, home) ? "~" : v && v[1] ? v + 1 : cwd);
+			} else if (hl > 1 && !strncmp(cwd, home, hl) && (!cwd[hl] || cwd[hl] == '/')) {
+				sb_putc(out, '~');
+				sb_puts(out, cwd + hl);
+			} else {
+				sb_puts(out, cwd);
+			}
+			break;
+		case '$':
+			sb_putc(out, getuid() ? '$' : '#');
+			break;
+		case 's':
+			sb_puts(out, "bsh");
+			break;
+		case 'v':
+		case 'V':
+			sb_puts(out, "1.0");
+			break;
+		case 'n':
+			sb_putc(out, '\n');
+			break;
+		case 'e':
+			sb_putc(out, 27);
+			break;
+		case '[':
+		case ']':
+			break;
+		case '\\':
+			sb_putc(out, '\\');
+			break;
+		default:
+			sb_putc(out, '\\');
+			sb_putc(out, *p);
+		}
+	}
 }
 
-static void on_signal(int sig)
+static void source_if(const char *dir, const char *name)
 {
-	if (sig == SIGINT)
-		sigint = 1;
+	struct sbuf b = { 0 };
+	struct stat st;
+	char *text;
+	if (!dir)
+		return;
+	sb_puts(&b, dir);
+	sb_puts(&b, name);
+	if (stat(b.s, &st) == 0 && S_ISREG(st.st_mode) && read_file(b.s, &text) == 0) {
+		run_source(text, b.s);
+		free(text);
+	}
+	free(b.s);
+}
+
+static void interactive_loop(void)
+{
+	static char line[LINE_MAX];
+	struct sbuf buf = { 0 }, ps = { 0 };
+	const char *p1;
+	int r;
+
+	for (;;) {
+		job_reap();
+		ps.len = 0;
+		if (buf.len) {
+			p1 = var_get("PS2");
+			sb_puts(&ps, p1 ? p1 : "> ");
+		} else {
+			p1 = var_get("PS1");
+			prompt_text(p1 ? p1 : "\\h:\\w\\$ ", &ps);
+		}
+		sigint = 0;
+		r = edit_line(ps.s ? ps.s : "", line, sizeof line);
+		if (r == -3) {
+			write_all(2, ps.s, ps.len);
+			r = read_line(0, &buf);
+			if (r <= 0 && !buf.len)
+				break;
+		} else if (r == 0) {
+			if (!buf.len)
+				break;
+			buf.len = 0;
+			continue;
+		} else if (r < 0) {
+			buf.len = 0;
+			continue;
+		} else {
+			sb_puts(&buf, line);
+			sb_putc(&buf, '\n');
+		}
+		if (check_source(buf.s, NULL) == P_INCOMPLETE)
+			continue;
+		history_add(buf.s);
+		sigint = 0;
+		run_source(buf.s, NULL);
+		buf.len = 0;
+		buf.s[0] = 0;
+	}
+	dprintf(2, "exit\n");
+	free(buf.s);
+	free(ps.s);
+}
+
+static void stream_loop(int fd, const char *name)
+{
+	struct sbuf buf = { 0 };
+	int r;
+	for (;;) {
+		r = read_line(fd, &buf);
+		if (r <= 0 && !buf.len)
+			break;
+		if (r > 0 && check_source(buf.s, name) == P_INCOMPLETE)
+			continue;
+		run_source(buf.s, name);
+		buf.len = 0;
+		buf.s[0] = 0;
+		if (r <= 0)
+			break;
+	}
+	free(buf.s);
+}
+
+static int set_flags(const char *s)
+{
+	int on = *s == '-';
+	for (s++; *s; s++) {
+		switch (*s) {
+		case 'e': opt_errexit = on; break;
+		case 'u': opt_nounset = on; break;
+		case 'x': opt_xtrace = on; break;
+		case 'f': opt_noglob = on; break;
+		case 'i': interactive = on; break;
+		case 'l':
+		case 's':
+		case 'v':
+			break;
+		default:
+			dprintf(2, "bsh: -%c: invalid option\n", *s);
+			return -1;
+		}
+	}
+	return 0;
 }
 
 int main(int argc, char **argv)
 {
-	static char line[LINE_MAX];
-	char prompt[256];
-	struct sigaction sa = { on_signal, 0, 0 };
-	int r;
+	const char *cmd = NULL, *file = NULL;
+	char *text;
+	int i = 1, login = argv[0][0] == '-', force_i = 0, read_stdin = 0;
 
+	shell_pid = getpid();
 	var_init(environ);
-	if (!var_get("PATH", 4))
-		var_set("PATH", 4, "/bin", 1);
-	if (argc > 1 && !strcmp(argv[1], "-c")) {
-		if (argc < 3) {
-			dprintf(2, "usage: bsh [-c COMMAND | FILE]\n");
-			return 2;
-		}
-		return run_line(argv[2]);
-	}
-	if (argc > 1) {
-		in_fd = open(argv[1], O_RDONLY | O_CLOEXEC);
-		if (in_fd < 0) {
-			dprintf(2, "bsh: %s: %s\n", argv[1], strerror(errno));
-			return 127;
-		}
-	}
-	interactive = argc == 1 && isatty(0);
-	if (interactive) {
-		sigaction(SIGINT, &sa, NULL);
-		sigaction(SIGQUIT, &sa, NULL);
-	}
-	for (;;) {
-		if (interactive) {
-			job_reap();
-			make_prompt(prompt, sizeof prompt);
-			r = edit_line(prompt, line, sizeof line);
-			if (r == -3) {
-				dprintf(2, "%s", prompt);
-				r = read_line(line, sizeof line);
-			}
-			if (r > 0)
-				history_add(line);
-		} else {
-			r = read_line(line, sizeof line);
-		}
-		if (r == 0)
+	arg0 = argv[0];
+	for (; i < argc && (argv[i][0] == '-' || argv[i][0] == '+') && argv[i][1]; i++) {
+		if (!strcmp(argv[i], "--")) {
+			i++;
 			break;
-		if (r > 0)
-			run_line(line);
+		}
+		if (!strcmp(argv[i], "-c")) {
+			if (++i >= argc) {
+				dprintf(2, "bsh: -c: option requires an argument\n");
+				return 2;
+			}
+			cmd = argv[i];
+			continue;
+		}
+		if (!strcmp(argv[i], "-o") || !strcmp(argv[i], "+o")) {
+			if (++i < argc && !strcmp(argv[i], "pipefail"))
+				opt_pipefail = argv[i - 1][0] == '-';
+			continue;
+		}
+		if (!strcmp(argv[i], "--login") || !strcmp(argv[i], "-l")) {
+			login = 1;
+			continue;
+		}
+		if (strchr(argv[i], 'i') && argv[i][0] == '-')
+			force_i = 1;
+		if (strchr(argv[i], 's') && argv[i][0] == '-')
+			read_stdin = 1;
+		if (set_flags(argv[i]) < 0)
+			return 2;
 	}
-	return status;
+	if (cmd) {
+		if (i < argc)
+			arg0 = argv[i++];
+		pos_set(argc - i, argv + i);
+		dash_c = 1;
+		run_source(cmd, NULL);
+		shell_exit(status);
+	}
+	if (i < argc && !read_stdin) {
+		file = argv[i++];
+		arg0 = (char *)file;
+		pos_set(argc - i, argv + i);
+		if (read_file(file, &text) < 0) {
+			dprintf(2, "bsh: %s: %s\n", file, strerror(errno));
+			return errno == ENOENT ? 127 : 126;
+		}
+		run_source(text, file);
+		free(text);
+		shell_exit(status);
+	}
+	pos_set(argc - i, argv + i);
+	interactive = force_i || (isatty(0) && isatty(2));
+	if (interactive) {
+		signals_init();
+		if (login) {
+			source_if("", "/etc/profile");
+			source_if(var_get("HOME"), "/.profile");
+		}
+		source_if("", "/etc/bshrc");
+		source_if(var_get("HOME"), "/.bshrc");
+		history_load();
+		interactive_loop();
+	} else {
+		stream_loop(0, NULL);
+	}
+	shell_exit(status);
 }

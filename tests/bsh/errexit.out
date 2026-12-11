@@ -1,0 +1,10 @@
+or ok
+still
+sub=sub
+plus e 1
+ok
+../errexit.bsh: line 14: nope: unbound variable
+after nounset 1
++ echo traced
+traced
++ set +x

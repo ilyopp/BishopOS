@@ -1,0 +1,42 @@
+x=3
+if [ $x -gt 5 ]; then echo big; elif [ $x -gt 2 ]; then echo mid; else echo small; fi
+if false; then echo no; fi
+echo "if status $?"
+i=0
+while [ $i -lt 3 ]; do echo "w$i"; i=$((i + 1)); done
+until [ $i -eq 0 ]; do i=$((i - 1)); echo "u$i"; done
+for f in a b c; do echo "for $f"; done
+for n in 1 2 3 4 5 6; do
+	[ $n -eq 2 ] && continue
+	[ $n -eq 5 ] && break
+	echo "n=$n"
+done
+for a in 1 2; do for b in x y z; do
+	[ $b = y ] && continue 2
+	echo "$a$b"
+done; done
+for a in 1 2; do while true; do echo "in $a"; break 2; done; done
+for ((i = 0; i < 3; i++)); do echo "c$i"; done
+for ((;;)); do echo once; break; done
+case hello.txt in
+	*.c) echo C ;;
+	*.txt|*.md) echo text ;;
+	*) echo other ;;
+esac
+case "a b" in "a b") echo quoted;; esac
+case x in y) echo y;; (x) echo paren;; esac
+case Z in [a-z]) echo lower;; [A-Z]) echo upper;; esac
+case '*' in \*) echo star;; esac
+v=abc; case $v in a*) echo prefix;; esac
+{ echo brace1; echo brace2; } > out
+cat out
+(cd /; pwd)
+(exit 7); echo "sub $?"
+! false; echo "not $?"
+! true; echo "not $?"
+if ! [ -e nothing ]; then echo missing; fi
+while read line; do echo "got $line"; done <<EOF
+one
+two
+EOF
+echo end

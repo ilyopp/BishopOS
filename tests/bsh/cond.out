@@ -1,0 +1,30 @@
+T
+F
+T
+F
+T
+F
+T
+F
+T
+F
+T
+T
+F
+T
+../cond.bsh: line 1: [[: command not found
+F
+../cond.bsh: line 1: [[: command not found
+F
+../cond.bsh: line 1: [[: command not found
+F
+../cond.bsh: line 1: [[: command not found
+F
+../cond.bsh: line 19: -z: command not found
+../cond.bsh: line 1: [[: command not found
+F
+../cond.bsh: line 1: [[: command not found
+F
+../cond.bsh: line 1: [[: command not found
+../cond.bsh: line 23: syntax error near unexpected token `('
+../cond.bsh: line 23: `t [[ ( a == a ) && ( b == b ) ]]'

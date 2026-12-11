@@ -1,0 +1,25 @@
+hello world, 3 args
+hey!
+[a b]
+[c]
+[]
+[d]
+0
+2
+3
+1
+x|y z
+after shift: y z (1)
+shift fail 1
+ret 3
+in local
+inner sees local
+out global
+720
+set_in_func
+e1
+early 9
+5 4 3 2 1 
+greet gone
+FUNCVAR=temp
+FOO after: []

@@ -1,0 +1,12 @@
+Hello World
+  indented sub
+$escaped
+Literal $name $(nothing)
+tab stripped
+two tabs
+first
+second
+piped
+in function arg
+here string World
+captured

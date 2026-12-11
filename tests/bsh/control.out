@@ -1,0 +1,37 @@
+mid
+if status 0
+w0
+w1
+w2
+u2
+u1
+u0
+for a
+for b
+for c
+n=1
+n=3
+n=4
+1x
+2x
+in 1
+c0
+c1
+c2
+once
+text
+quoted
+paren
+upper
+star
+prefix
+brace1
+brace2
+/
+sub 7
+not 0
+not 1
+missing
+got one
+got two
+end

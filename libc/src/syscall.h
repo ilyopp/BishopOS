@@ -14,6 +14,7 @@
 #define SYS_munmap       11
 #define SYS_rt_sigaction 13
 #define SYS_ioctl        16
+#define SYS_access       21
 #define SYS_pipe         22
 #define SYS_dup          32
 #define SYS_dup2         33
@@ -35,6 +36,8 @@
 #define SYS_readlink     89
 #define SYS_fchmod       91
 #define SYS_fchown       93
+#define SYS_umask        95
+#define SYS_getuid       102
 #define SYS_setsid       112
 #define SYS_sync         162
 #define SYS_mount        165

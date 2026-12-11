@@ -1,0 +1,33 @@
+name=World
+cat <<EOF
+Hello $name
+  indented $(echo sub)
+\$escaped
+EOF
+cat <<'EOF'
+Literal $name $(nothing)
+EOF
+cat <<-EOF
+	tab stripped
+		two tabs
+	EOF
+cat <<A; cat <<B
+first
+A
+second
+B
+cat <<EOF | cat
+piped
+EOF
+f() {
+	cat <<END
+in function $1
+END
+}
+f arg
+cat <<< "here string $name"
+x=$(cat <<EOF
+captured
+EOF
+)
+echo "$x"

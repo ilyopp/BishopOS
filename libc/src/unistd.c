@@ -99,6 +99,11 @@ void _exit(int code)
 		__syscall(SYS_exit_group, code, 0, 0, 0, 0, 0);
 }
 
+unsigned int getuid(void)
+{
+	return __syscall(SYS_getuid, 0, 0, 0, 0, 0, 0);
+}
+
 pid_t getpid(void)
 {
 	return syscall0(SYS_getpid);

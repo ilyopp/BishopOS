@@ -1,0 +1,22 @@
+set -e
+false || echo "or ok"
+if false; then :; fi
+! true
+false && echo no
+while false; do :; done
+echo still
+f() { false; echo "unreachable?"; }
+x=$(false; echo sub) && echo "sub=$x"
+set +e
+false; echo "plus e $?"
+set -u
+echo "${nope:-ok}"
+( echo $nope ) 2>&1
+echo "after nounset $?"
+set +u
+set -x
+echo traced 2>/dev/null
+set +x
+set -e
+false
+echo never
