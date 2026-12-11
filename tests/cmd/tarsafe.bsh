@@ -1,0 +1,25 @@
+D=$TESTDATA
+mkdir victim
+chmod 700 victim
+set -- $(ls -l | grep victim)
+echo "victim $1"
+for t in escape through-link dir-swap hardlinks long-pax long-gnu truncated bogus-size bad-pax; do
+	mkdir x-$t
+	echo "== $t"
+	tar -xf "$D/$t.tar" -C x-$t; echo st=$?
+done
+ls x-escape
+cat x-escape/abs x-escape/ok
+ls ..; echo
+ls victim
+set -- $(ls -l | grep victim)
+echo "victim $1"
+cat x-through-link/lnk
+cat x-hardlinks/f x-hardlinks/g
+set -- $(ls -l x-hardlinks/f)
+echo "links $2"
+cat x-long-pax/d*/d*/d*/n*
+cat x-long-gnu/d*/d*/d*/g*
+readlink x-long-pax/ln | wc -c
+cat x-bad-pax/after
+tar -tf "$D/long-gnu.tar" | wc -c

@@ -45,6 +45,8 @@ static struct hardlink *links;
 static size_t nlinks;
 static int warned_slash;
 static mode_t cur_umask;
+static dev_t arch_dev;
+static ino_t arch_ino;
 
 static int has_data(const struct member *m)
 {
@@ -217,6 +219,21 @@ static void write_header(const char *name, const char *link, char type, const st
 		pax_record(&pax, &paxlen, "path", name);
 	if (link && strlen(link) > 100)
 		pax_record(&pax, &paxlen, "linkpath", link);
+	if (!fits_octal(8, uid)) {
+		char v[24];
+		snprintf(v, sizeof v, "%llu", uid);
+		pax_record(&pax, &paxlen, "uid", v);
+	}
+	if (!fits_octal(8, gid)) {
+		char v[24];
+		snprintf(v, sizeof v, "%llu", gid);
+		pax_record(&pax, &paxlen, "gid", v);
+	}
+	if (mtime < 0 || !fits_octal(12, (unsigned long long)mtime)) {
+		char v[24];
+		snprintf(v, sizeof v, "%lld", mtime);
+		pax_record(&pax, &paxlen, "mtime", v);
+	}
 	if (!fits_octal(12, size)) {
 		char v[24];
 		snprintf(v, sizeof v, "%llu", size);
@@ -277,6 +294,36 @@ static int name_cmp(const void *a, const void *b)
 	return strcmp(*(char *const *)a, *(char *const *)b);
 }
 
+static const char *strip_prefix(const char *name)
+{
+	static char *last;
+	const char *p = name, *cut = name;
+	while (*p) {
+		const char *e = strchr(p, '/');
+		size_t l = e ? (size_t)(e - p) : strlen(p);
+		if (p == name && !l)
+			cut = p + 1;
+		if (l == 2 && p[0] == '.' && p[1] == '.')
+			cut = p + l + (e ? 1 : 0);
+		if (!e)
+			break;
+		p = e + 1;
+	}
+	while (*cut == '/')
+		cut++;
+	if (cut != name) {
+		size_t l = cut - name;
+		if (!last || strlen(last) != l || strncmp(last, name, l)) {
+			dprintf(2, "%s: Removing leading `%.*s' from member names\n", prog, (int)l, name);
+			free(last);
+			last = xmalloc(l + 1);
+			memcpy(last, name, l);
+			last[l] = 0;
+		}
+	}
+	return cut;
+}
+
 static void add(const char *path, const char *name);
 
 static void add_dir(const char *path, const char *name)
@@ -319,14 +366,7 @@ static void add(const char *path, const char *name)
 {
 	struct stat st;
 	char *arcname;
-	const char *n = name;
-	while (*n == '/') {
-		if (!warned_slash) {
-			dprintf(2, "%s: Removing leading '/' from member names\n", prog);
-			warned_slash = 1;
-		}
-		n++;
-	}
+	const char *n = strip_prefix(name);
 	while (n[0] == '.' && n[1] == '/')
 		n += 2;
 	if (lstat(path, &st) < 0) {
@@ -351,8 +391,8 @@ static void add(const char *path, const char *name)
 	if (S_ISLNK(st.st_mode)) {
 		char target[4096];
 		ssize_t l = readlink(path, target, sizeof target - 1);
-		if (l < 0) {
-			err(strerror(errno), path);
+		if (l < 0 || l == (ssize_t)sizeof target - 1) {
+			err(l < 0 ? strerror(errno) : "symbolic link target too long", path);
 			return;
 		}
 		target[l] = 0;
@@ -363,6 +403,10 @@ static void add(const char *path, const char *name)
 		err("socket, device or fifo ignored", path);
 		return;
 	}
+	if (arch_ino && st.st_dev == arch_dev && st.st_ino == arch_ino) {
+		dprintf(2, "%s: %s: file is the archive; not dumped\n", prog, path);
+		return;
+	}
 	if (st.st_nlink > 1) {
 		size_t i;
 		for (i = 0; i < nlinks; i++)
@@ -370,12 +414,6 @@ static void add(const char *path, const char *name)
 				write_header(n, links[i].path, '1', &st, 0);
 				return;
 			}
-		links = realloc(links, (nlinks + 1) * sizeof *links);
-		if (!links)
-			fatal("memory exhausted", NULL);
-		links[nlinks].dev = st.st_dev;
-		links[nlinks].ino = st.st_ino;
-		links[nlinks++].path = xstrdup(n);
 	}
 	{
 		int in = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
@@ -384,6 +422,15 @@ static void add(const char *path, const char *name)
 		if (in < 0) {
 			err(strerror(errno), path);
 			return;
+		}
+		if (st.st_nlink > 1) {
+			struct hardlink *l = realloc(links, (nlinks + 1) * sizeof *links);
+			if (!l)
+				fatal("memory exhausted", NULL);
+			links = l;
+			links[nlinks].dev = st.st_dev;
+			links[nlinks].ino = st.st_ino;
+			links[nlinks++].path = xstrdup(n);
 		}
 		write_header(n, NULL, '0', &st, st.st_size);
 		while (left) {
@@ -419,9 +466,14 @@ static unsigned long long number(const char *p, size_t len)
 	unsigned long long v = 0;
 	size_t i = 0;
 	if ((unsigned char)p[0] & 0x80) {
+		if ((unsigned char)p[0] & 0x40)
+			return (unsigned long long)-1;
 		v = (unsigned char)p[0] & 0x3f;
-		for (i = 1; i < len; i++)
+		for (i = 1; i < len; i++) {
+			if (v >> 55)
+				return (unsigned long long)-1;
 			v = v << 8 | (unsigned char)p[i];
+		}
 		return v;
 	}
 	while (i < len && (p[i] == ' ' || p[i] == 0))
@@ -467,6 +519,8 @@ static void parse_pax(char *b, unsigned long long size, struct member *m)
 		if (sp == p || *sp != ' ' || !n || n > (unsigned long)(end - p))
 			break;
 		rec = p;
+		if (n < (unsigned long)(sp - rec) + 4)
+			break;
 		eq = memchr(sp + 1, '=', rec + n - sp - 1);
 		if (eq && rec[n - 1] == '\n') {
 			size_t kl = eq - sp - 1;
@@ -545,7 +599,7 @@ static int next_member(struct member *m)
 	} else {
 		char buf[257];
 		size_t pl = strnlen(h.prefix, 155), nl = strnlen(h.name, 100);
-		if (pl && !memcmp(h.magic, "ustar", 5)) {
+		if (pl && !memcmp(h.magic, "ustar", 6) && !memcmp(h.version, "00", 2)) {
 			memcpy(buf, h.prefix, pl);
 			buf[pl] = '/';
 			memcpy(buf + pl + 1, h.name, nl);
@@ -572,6 +626,8 @@ static int next_member(struct member *m)
 	m->mtime = have_mtime ? ext.mtime : (long long)number(h.mtime, 12);
 	if (!has_data(m))
 		m->size = 0;
+	if (m->size > 1ULL << 62)
+		fatal("Archive contains a bogus member size", NULL);
 	return 1;
 }
 
@@ -634,7 +690,7 @@ static char *safe_name(const char *path, int quiet)
 	int i;
 	while (*p == '/') {
 		if (!warned_slash && !quiet) {
-			dprintf(2, "%s: Removing leading '/' from member names\n", prog);
+			dprintf(2, "%s: Removing leading `/' from member names\n", prog);
 			warned_slash = 1;
 		}
 		p++;
@@ -670,8 +726,10 @@ static int parents_safe(const char *path, int create)
 	char buf[4096];
 	size_t i, l = strlen(path);
 	struct stat st;
-	if (l >= sizeof buf)
+	if (l >= sizeof buf) {
+		errno = ENAMETOOLONG;
 		return -1;
+	}
 	memcpy(buf, path, l + 1);
 	for (i = 1; i < l; i++) {
 		if (buf[i] != '/')
@@ -693,21 +751,44 @@ static int parents_safe(const char *path, int create)
 	return 0;
 }
 
-static void set_meta(const char *path, const struct member *m, int is_link)
+static void meta_times(int dfd, const char *path, const struct member *m)
 {
 	struct timespec ts[2];
-	if (same_owner && lchown(path, m->uid, m->gid) < 0 && errno != EPERM)
-		err(strerror(errno), path);
-	if (!is_link) {
-		unsigned long long mode = m->mode & 07777;
-		if (!same_owner)
-			mode &= ~(unsigned long long)cur_umask;
-		if (chmod(path, mode) < 0)
-			err(strerror(errno), path);
-	}
 	ts[0].tv_sec = ts[1].tv_sec = m->mtime;
 	ts[0].tv_nsec = ts[1].tv_nsec = 0;
-	utimensat(AT_FDCWD, path, ts, AT_SYMLINK_NOFOLLOW);
+	utimensat(dfd, path, ts, path ? AT_SYMLINK_NOFOLLOW : 0);
+}
+
+static void set_meta_fd(int f, const char *path, const struct member *m)
+{
+	unsigned long long mode = m->mode & 07777;
+	if (same_owner && fchown(f, m->uid, m->gid) < 0 && errno != EPERM)
+		err(strerror(errno), path);
+	if (!same_owner)
+		mode &= ~(unsigned long long)cur_umask;
+	if (fchmod(f, mode) < 0)
+		err(strerror(errno), path);
+	meta_times(f, NULL, m);
+}
+
+static void set_meta_link(const char *path, const struct member *m)
+{
+	if (same_owner && lchown(path, m->uid, m->gid) < 0 && errno != EPERM)
+		err(strerror(errno), path);
+	meta_times(AT_FDCWD, path, m);
+}
+
+static void add_dirfix(char *name, const struct member *m)
+{
+	struct dirfix *d = realloc(dirs, (ndirs + 1) * sizeof *dirs);
+	if (!d)
+		fatal("memory exhausted", NULL);
+	dirs = d;
+	dirs[ndirs].path = name;
+	dirs[ndirs].mode = m->mode;
+	dirs[ndirs].uid = m->uid;
+	dirs[ndirs].gid = m->gid;
+	dirs[ndirs++].mtime = m->mtime;
 }
 
 static void extract(struct member *m)
@@ -722,12 +803,7 @@ static void extract(struct member *m)
 	if (!*name || !strcmp(name, ".")) {
 		skip_data(has_data(m) ? m->size : 0);
 		if (*name && m->type == '5') {
-			dirs = realloc(dirs, (ndirs + 1) * sizeof *dirs);
-			dirs[ndirs].path = name;
-			dirs[ndirs].mode = m->mode;
-			dirs[ndirs].uid = m->uid;
-			dirs[ndirs].gid = m->gid;
-			dirs[ndirs++].mtime = m->mtime;
+			add_dirfix(name, m);
 		} else {
 			free(name);
 		}
@@ -749,14 +825,35 @@ static void extract(struct member *m)
 			free(name);
 			return;
 		}
-		dirs = realloc(dirs, (ndirs + 1) * sizeof *dirs);
-		if (!dirs)
-			fatal("memory exhausted", NULL);
-		dirs[ndirs].path = name;
-		dirs[ndirs].mode = m->mode;
-		dirs[ndirs].uid = m->uid;
-		dirs[ndirs].gid = m->gid;
-		dirs[ndirs++].mtime = m->mtime;
+		add_dirfix(name, m);
+		return;
+	}
+	if (m->type == '1') {
+		char *target = safe_name(m->link, 1);
+		struct stat ts;
+		if (target && !strcmp(target, name)) {
+			free(target);
+			free(name);
+			return;
+		}
+		if (!target || !*target || parents_safe(target, 0) < 0 || lstat(target, &ts) < 0 || S_ISLNK(ts.st_mode) ||
+		    S_ISDIR(ts.st_mode)) {
+			err("Cannot hard link to unsafe or missing target", name);
+			free(target);
+			free(name);
+			return;
+		}
+		if (lstat(name, &st) == 0 && st.st_dev == ts.st_dev && st.st_ino == ts.st_ino) {
+			free(target);
+			free(name);
+			return;
+		}
+		if (lstat(name, &st) == 0 && (S_ISDIR(st.st_mode) ? rmdir(name) : unlink(name)) < 0)
+			err(strerror(errno), name);
+		else if (link(target, name) < 0)
+			err(strerror(errno), name);
+		free(target);
+		free(name);
 		return;
 	}
 	if (lstat(name, &st) == 0) {
@@ -778,15 +875,7 @@ static void extract(struct member *m)
 		if (symlink(m->link, name) < 0)
 			err(strerror(errno), name);
 		else
-			set_meta(name, m, 1);
-	} else if (m->type == '1') {
-		char *target = safe_name(m->link, 1);
-		struct stat ts;
-		if (!target || parents_safe(target, 0) < 0 || lstat(target, &ts) < 0 || S_ISLNK(ts.st_mode) || S_ISDIR(ts.st_mode))
-			err("Cannot hard link to unsafe or missing target", name);
-		else if (link(target, name) < 0)
-			err(strerror(errno), name);
-		free(target);
+			set_meta_link(name, m);
 	} else if (m->type == '0' || m->type == '7') {
 		static char buf[RECORD * 4];
 		unsigned long long left = m->size, padded = (m->size + BLOCK - 1) / BLOCK * BLOCK;
@@ -803,8 +892,9 @@ static void extract(struct member *m)
 			padded -= want;
 		}
 		if (out >= 0) {
-			close(out);
-			set_meta(name, m, 0);
+			set_meta_fd(out, name, m);
+			if (close(out) < 0)
+				err(strerror(errno), name);
 		}
 	} else {
 		err("Unsupported file type, skipped", name);
@@ -822,7 +912,15 @@ static void finish_dirs(void)
 		m.uid = dirs[i].uid;
 		m.gid = dirs[i].gid;
 		m.mtime = dirs[i].mtime;
-		set_meta(dirs[i].path, &m, 0);
+		if (strcmp(dirs[i].path, ".") && parents_safe(dirs[i].path, 0) < 0) {
+			err("Path traverses a symbolic link, refused", dirs[i].path);
+		} else {
+			int d = open(dirs[i].path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+			if (d >= 0) {
+				set_meta_fd(d, dirs[i].path, &m);
+				close(d);
+			}
+		}
 		free(dirs[i].path);
 	}
 	free(dirs);
@@ -952,6 +1050,13 @@ int main(int argc, char **argv)
 			cannot_open(file);
 		if (verbose && fd == 1)
 			verbose = 2;
+		{
+			struct stat as;
+			if (fstat(fd, &as) == 0 && S_ISREG(as.st_mode)) {
+				arch_dev = as.st_dev;
+				arch_ino = as.st_ino;
+			}
+		}
 		if (dir && chdir(dir) < 0)
 			fatal(strerror(errno), dir);
 		for (i = 0; i < nargs; i++) {
@@ -977,7 +1082,7 @@ int main(int argc, char **argv)
 			int want = !nargs;
 			for (i = 0; i < nargs && !want; i++) {
 				size_t l = strlen(args[i]);
-				if (!strncmp(m.path, args[i], l) && (!m.path[l] || m.path[l] == '/' || args[i][l - 1] == '/')) {
+				if (l && !strncmp(m.path, args[i], l) && (!m.path[l] || m.path[l] == '/' || args[i][l - 1] == '/')) {
 					want = 1;
 					found[i] = 1;
 				}

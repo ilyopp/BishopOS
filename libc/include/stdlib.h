@@ -6,6 +6,8 @@
 void exit(int) __attribute__((noreturn));
 int atoi(const char *);
 char *getenv(const char *);
+int setenv(const char *, const char *, int);
+int unsetenv(const char *);
 void *malloc(size_t);
 void *calloc(size_t, size_t);
 void *realloc(void *, size_t);

@@ -170,6 +170,77 @@ char *getenv(const char *name)
 	return NULL;
 }
 
+static char **own_env;
+
+static int env_valid(const char *name)
+{
+	if (!name || !*name || strchr(name, '=')) {
+		errno = EINVAL;
+		return 0;
+	}
+	return 1;
+}
+
+int unsetenv(const char *name)
+{
+	size_t len;
+	char **e, **w;
+	if (!env_valid(name))
+		return -1;
+	if (!environ)
+		return 0;
+	len = strlen(name);
+	for (e = w = environ; *e; e++)
+		if (strncmp(*e, name, len) || (*e)[len] != '=')
+			*w++ = *e;
+	*w = NULL;
+	return 0;
+}
+
+int setenv(const char *name, const char *value, int overwrite)
+{
+	size_t len, n = 0, vl;
+	char *s, **e;
+	if (!env_valid(name))
+		return -1;
+	if (getenv(name) && !overwrite)
+		return 0;
+	len = strlen(name);
+	vl = strlen(value);
+	s = malloc(len + vl + 2);
+	if (!s)
+		return -1;
+	memcpy(s, name, len);
+	s[len] = '=';
+	memcpy(s + len + 1, value, vl + 1);
+	if (environ)
+		for (e = environ; *e; e++, n++)
+			if (!strncmp(*e, name, len) && (*e)[len] == '=') {
+				*e = s;
+				return 0;
+			}
+	if (environ != own_env) {
+		char **v = malloc((n + 2) * sizeof *v);
+		if (!v) {
+			free(s);
+			return -1;
+		}
+		if (n)
+			memcpy(v, environ, n * sizeof *v);
+		own_env = environ = v;
+	} else {
+		char **v = realloc(own_env, (n + 2) * sizeof *v);
+		if (!v) {
+			free(s);
+			return -1;
+		}
+		own_env = environ = v;
+	}
+	environ[n] = s;
+	environ[n + 1] = NULL;
+	return 0;
+}
+
 static unsigned long parse_int(const char *s, char **end, int base, int *neg, int *over)
 {
 	const char *start = s;

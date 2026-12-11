@@ -1,0 +1,47 @@
+victim drwx------
+== escape
+tar: ../up: Member name contains '..'
+tar: a/../../up2: Member name contains '..'
+tar: Removing leading `/' from member names
+tar: Exiting with failure status due to previous errors
+st=2
+== through-link
+tar: lnk/file: Path traverses a symbolic link, refused
+tar: Exiting with failure status due to previous errors
+st=2
+== dir-swap
+st=0
+== hardlinks
+tar: h: Cannot hard link to unsafe or missing target
+tar: o: Cannot hard link to unsafe or missing target
+tar: Exiting with failure status due to previous errors
+st=2
+== long-pax
+st=0
+== long-gnu
+st=0
+== truncated
+tar: Unexpected EOF in archive
+st=2
+== bogus-size
+tar: Archive contains a bogus member size
+st=2
+== bad-pax
+st=0
+abs
+ok
+abs
+ok
+tarsafe.bsh
+w
+
+victim drwx------
+plain
+f
+f
+links 2
+pax
+gnu
+151
+after
+274
