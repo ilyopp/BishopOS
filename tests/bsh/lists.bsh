@@ -1,0 +1,9 @@
+true && echo and1
+false && echo no1
+false || echo or1
+true || echo no2
+false && echo no3 || echo or2
+echo a; echo b
+false; echo $?
+true; echo $?
+nothere 2>/dev/null; echo $?

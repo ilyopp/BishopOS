@@ -1,0 +1,9 @@
+d/a.txt d/b.txt d/c.log d/sub
+d/a.txt d/b.txt
+d/c.log
+d/*
+d/a.txt d/b.txt
+d/b.txt d/c.log d/sub
+nomatch*
+d/sub
+d/.hidden

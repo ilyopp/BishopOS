@@ -12,11 +12,12 @@ LIBC_ASM := libc/arch/x86_64/sigrestore.S
 LIBC_OBJ := $(LIBC_SRC:%.c=build/%.o) $(LIBC_ASM:%.S=build/%.o)
 LIBC_HDR := $(shell find libc -name '*.h')
 CRT0     := build/libc/arch/x86_64/crt0.o
+BSH_SRC  := $(wildcard bsh/*.c)
 CMDS     := $(basename $(notdir $(wildcard cmd/*.c)))
 BINS     := build/rootfs/init build/rootfs/bin/bsh $(CMDS:%=build/rootfs/bin/%)
 LINK      = mkdir -p $(dir $@) && $(CC) $(CFLAGS) $(LDFLAGS) $(CRT0) $< out/libc.a -lgcc -o $@
 
-.PHONY: all kernel run clean distclean
+.PHONY: all kernel run test clean distclean
 
 all: out/bzImage out/initramfs.cpio
 
@@ -55,8 +56,9 @@ out/libc.a: $(LIBC_OBJ)
 build/rootfs/init: init/init.c $(CRT0) out/libc.a $(LIBC_HDR)
 	$(LINK)
 
-build/rootfs/bin/bsh: bsh/bsh.c $(CRT0) out/libc.a $(LIBC_HDR)
-	$(LINK)
+build/rootfs/bin/bsh: $(BSH_SRC) bsh/bsh.h $(CRT0) out/libc.a $(LIBC_HDR)
+	mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) $(LDFLAGS) $(CRT0) $(BSH_SRC) out/libc.a -lgcc -o $@
 
 build/rootfs/bin/%: cmd/%.c $(CRT0) out/libc.a $(LIBC_HDR)
 	$(LINK)
@@ -69,6 +71,9 @@ run: all
 	qemu-system-x86_64 -accel kvm -accel tcg -m 256M -nographic -no-reboot \
 		-kernel out/bzImage -initrd out/initramfs.cpio \
 		-append "console=ttyS0 quiet"
+
+test: $(BINS)
+	sh tests/run.sh
 
 clean:
 	rm -rf out build/libc build/init build/rootfs

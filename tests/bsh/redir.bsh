@@ -1,0 +1,9 @@
+echo one > f
+echo two >> f
+cat < f
+cat nope 2> err
+cat err
+cat nope 2>&1 | cat
+echo out 1>&2 2>/dev/null
+> empty
+ls

@@ -1,0 +1,20 @@
+#!/bin/sh
+root=$(cd "$(dirname "$0")/.." && pwd)
+bin=$root/build/rootfs/bin
+pass=0
+fail=0
+for t in "$root"/tests/bsh/*.bsh; do
+	name=$(basename "$t" .bsh)
+	work=$(mktemp -d)
+	(cd "$work" && env -i PATH="$bin" HOME="$work" "$bin/bsh" "$t") > "$work.out" 2>&1
+	if diff -u "${t%.bsh}.out" "$work.out" > "$work.diff"; then
+		pass=$((pass + 1))
+	else
+		fail=$((fail + 1))
+		echo "FAIL $name"
+		cat "$work.diff"
+	fi
+	rm -rf "$work" "$work.out" "$work.diff"
+done
+echo "$pass passed, $fail failed"
+[ "$fail" -eq 0 ]

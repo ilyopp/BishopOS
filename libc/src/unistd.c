@@ -32,6 +32,16 @@ int open(const char *path, int flags, ...)
 	return syscall3(SYS_open, path, flags, mode);
 }
 
+int fcntl(int fd, int cmd, ...)
+{
+	va_list ap;
+	long arg;
+	va_start(ap, cmd);
+	arg = va_arg(ap, long);
+	va_end(ap);
+	return syscall3(SYS_fcntl, fd, cmd, arg);
+}
+
 int close(int fd)
 {
 	return syscall1(SYS_close, fd);

@@ -1,0 +1,12 @@
+A=1
+B=two
+echo $A $B
+A=2 bsh -c 'echo inner $A'
+echo outer $A
+export C=exported
+bsh -c 'echo $C'
+bsh -c 'echo [$B]'
+export B
+bsh -c 'echo $B'
+unset A
+echo [$A]

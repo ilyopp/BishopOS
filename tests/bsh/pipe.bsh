@@ -1,0 +1,3 @@
+echo hello | cat | cat
+echo x | nothere 2>/dev/null; echo $?
+echo a b | cat > f; cat f

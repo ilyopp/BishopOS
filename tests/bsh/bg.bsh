@@ -1,0 +1,7 @@
+echo bg > f &
+wait
+cat f
+true &
+wait; echo $?
+false &
+wait; echo $?

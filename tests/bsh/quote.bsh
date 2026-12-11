@@ -1,0 +1,6 @@
+echo 'single  quoted' "double  quoted"
+echo a\ b "c\"d" 'e\f'
+X=val
+echo "$X" '$X' \$X ${X}s
+echo "" | cat
+echo $UNSET end

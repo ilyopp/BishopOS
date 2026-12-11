@@ -1,0 +1,19 @@
+bsh -c 'echo from-c; false'
+echo $?
+cd /nonexistent_dir > out
+echo after
+ls
+mkdir g
+> g/a
+> g/b
+> g/c
+echo g/[a-b] g/[!b] g/[
+echo ${X
+cat nope > f 2>&1
+cat f
+cat nope 2>&1 > f2
+cat f2
+echo x | | echo y
+true &
+echo [$!] | cat > /dev/null
+wait

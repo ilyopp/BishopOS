@@ -2,6 +2,7 @@
 #define _SYS_IOCTL_H
 
 #define TCGETS     0x5401
+#define TCSETS     0x5402
 #define TIOCSCTTY  0x540e
 #define TIOCGWINSZ 0x5413
 

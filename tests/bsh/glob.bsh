@@ -1,0 +1,14 @@
+mkdir d d/sub
+> d/a.txt
+> d/b.txt
+> d/c.log
+> d/.hidden
+echo d/*
+echo d/*.txt
+echo d/?.log
+echo 'd/*'
+echo d/[ab].txt
+echo d/[!a]*
+echo nomatch*
+echo */sub
+echo d/.*
