@@ -59,6 +59,8 @@ static size_t utoa(char *end, unsigned long u, int base)
 }
 
 char *__fmt_fp(long double, char, int, int);
+int __fp_neg(long double);
+char *__fmt_hex(double, int, int, int);
 
 static void format(struct out *o, const char *f, va_list ap)
 {
@@ -156,12 +158,18 @@ static void format(struct out *o, const char *f, va_list ap)
 		case 'e':
 		case 'E':
 		case 'g':
-		case 'G': {
+		case 'G':
+		case 'a':
+		case 'A': {
 			long double v = lng == 2 ? va_arg(ap, long double) : va_arg(ap, double);
-			int neg = v < 0 || (v == 0 && 1 / v < 0);
+			int neg = __fp_neg(v);
 			sign = neg ? '-' : plus ? '+' : space ? ' ' : 0;
-			fp = __fmt_fp(v, *f, prec, alt);
+			fp = (*f | 32) == 'a' && v - v == 0 ? __fmt_hex(v, *f == 'A', prec, alt) : __fmt_fp(v, *f == 'a' ? 'f' : *f == 'A' ? 'F' : *f, prec, alt);
 			s = fp ? fp : "";
+			if (fp && fp[0] == '0' && (fp[1] | 32) == 'x') {
+				pre = fp[1] == 'X' ? "0X" : "0x";
+				s += 2;
+			}
 			len = strlen(s);
 			if (v != v || v - v != 0)
 				zero = 0;
@@ -169,6 +177,13 @@ static void format(struct out *o, const char *f, va_list ap)
 		}
 		case 'p':
 			u = (unsigned long)va_arg(ap, void *);
+			if (!u) {
+				s = "(nil)";
+				len = 5;
+				zero = 0;
+				break;
+			}
+			sign = plus ? '+' : space ? ' ' : 0;
 			base = 16;
 			pre = "0x";
 			goto number;
@@ -196,8 +211,6 @@ static void format(struct out *o, const char *f, va_list ap)
 				for (i = 0; i < len; i++)
 					if (num[sizeof num - len + i] >= 'a')
 						num[sizeof num - len + i] -= 32;
-			if (alt && base == 8 && *s != '0')
-				zeros = 1;
 			if (prec >= 0) {
 				zero = 0;
 				if (!prec && !u)
@@ -205,6 +218,8 @@ static void format(struct out *o, const char *f, va_list ap)
 				if ((size_t)prec > len)
 					zeros = prec - (int)len;
 			}
+			if (alt && base == 8 && !zeros && (!len || *s != '0'))
+				zeros = 1;
 			break;
 		default:
 			emit(o, *f);

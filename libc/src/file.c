@@ -136,6 +136,8 @@ FILE *fopen(const char *path, const char *mode)
 	fd = open(path, flags | O_CLOEXEC, 0666);
 	if (fd < 0)
 		return NULL;
+	if (*mode == 'a')
+		lseek(fd, 0, SEEK_END);
 	f = fdopen(fd, mode);
 	if (!f)
 		close(fd);
@@ -403,11 +405,12 @@ int fseek(FILE *f, long off, int whence)
 
 long ftell(FILE *f)
 {
-	off_t cur = lseek(f->fd, 0, SEEK_CUR);
+	off_t cur;
+	if ((f->flags & F_WRITE) && flush_one(f))
+		return -1;
+	cur = lseek(f->fd, 0, SEEK_CUR);
 	if (cur < 0)
 		return -1;
-	if (f->flags & F_WRITE)
-		return cur + (long)f->len;
 	if (f->flags & F_READ)
 		cur -= (off_t)(f->len - f->pos);
 	return cur - (f->unget != EOF);
@@ -430,14 +433,23 @@ FILE *freopen(const char *path, const char *mode, FILE *f)
 	n = fopen(path, mode);
 	if (!n)
 		return NULL;
-	if (dup2(n->fd, f->fd) < 0) {
+	if (n->fd != f->fd) {
+		if (dup2(n->fd, f->fd) < 0) {
+			fclose(n);
+			return NULL;
+		}
+		if (*mode == 'a')
+			lseek(f->fd, 0, SEEK_END);
 		fclose(n);
-		return NULL;
+	} else {
+		n->fd = -1;
+		fclose(n);
 	}
-	fclose(n);
 	f->pos = f->len = 0;
 	f->unget = EOF;
-	f->flags &= ~(F_EOF | F_ERR | F_READ | F_WRITE);
+	f->flags &= ~(F_EOF | F_ERR | F_READ | F_WRITE | F_INIT);
+	if (f->buf)
+		f->mode = _IOFBF;
 	return f;
 }
 

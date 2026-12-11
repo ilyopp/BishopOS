@@ -29,22 +29,39 @@ void __assert_fail(const char *expr, const char *file, int line, const char *fun
 
 int system(const char *cmd)
 {
+	struct sigaction ign, oint, oquit;
+	sigset_t chld, omask;
 	pid_t pid;
 	int st;
 	if (!cmd)
-		return 1;
+		return access("/bin/bsh", X_OK) == 0;
 	fflush(NULL);
+	memset(&ign, 0, sizeof ign);
+	ign.sa_handler = SIG_IGN;
+	sigaction(SIGINT, &ign, &oint);
+	sigaction(SIGQUIT, &ign, &oquit);
+	sigemptyset(&chld);
+	sigaddset(&chld, SIGCHLD);
+	sigprocmask(SIG_BLOCK, &chld, &omask);
 	pid = fork();
-	if (pid < 0)
-		return -1;
 	if (pid == 0) {
 		char *argv[] = { "sh", "-c", (char *)cmd, NULL };
+		sigaction(SIGINT, &oint, NULL);
+		sigaction(SIGQUIT, &oquit, NULL);
+		sigprocmask(SIG_SETMASK, &omask, NULL);
 		execve("/bin/bsh", argv, environ);
 		_exit(127);
 	}
-	while (waitpid(pid, &st, 0) < 0)
-		if (errno != EINTR)
-			return -1;
+	st = -1;
+	if (pid > 0)
+		while (waitpid(pid, &st, 0) < 0)
+			if (errno != EINTR) {
+				st = -1;
+				break;
+			}
+	sigaction(SIGINT, &oint, NULL);
+	sigaction(SIGQUIT, &oquit, NULL);
+	sigprocmask(SIG_SETMASK, &omask, NULL);
 	return st;
 }
 
@@ -256,17 +273,17 @@ double atof(const char *s)
 
 int abs(int v)
 {
-	return v < 0 ? -v : v;
+	return v < 0 ? (int)-(unsigned)v : v;
 }
 
 long labs(long v)
 {
-	return v < 0 ? -v : v;
+	return v < 0 ? (long)-(unsigned long)v : v;
 }
 
 long long llabs(long long v)
 {
-	return v < 0 ? -v : v;
+	return v < 0 ? (long long)-(unsigned long long)v : v;
 }
 
 void *bsearch(const void *key, const void *base, size_t n, size_t size, int (*cmp)(const void *, const void *))

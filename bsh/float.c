@@ -3,6 +3,7 @@
 #include "bsh.h"
 
 char *__fmt_fp(long double, char, int, int);
+int __fp_neg(long double);
 
 static int parse(const char *s, long double *out)
 {
@@ -27,7 +28,7 @@ void fmt_float(struct sbuf *o, char conv, const char *flags, int width, int prec
 		sherr("printf: %s: invalid number\n", arg);
 		*err = 1;
 	}
-	if (v < 0 || (v == 0 && 1 / v < 0))
+	if (__fp_neg(v))
 		sign = '-';
 	else if (strchr(flags, '+'))
 		sign = '+';

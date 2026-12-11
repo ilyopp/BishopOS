@@ -1,6 +1,6 @@
 #!/bin/sh
 root=$(cd "$(dirname "$0")/.." && pwd)
-bin=$root/build/rootfs/bin
+bin=${BIN:-$root/build/rootfs/bin}
 pass=0
 fail=0
 for t in "$root"/tests/bsh/*.bsh "$root"/tests/cmd/*.bsh; do

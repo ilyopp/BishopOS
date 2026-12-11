@@ -1,0 +1,20 @@
+tell after write 12
+char at 6 w tell 7
+tell after ungetc 6
+seek cur 4 o
+end 12
+line hello world
+append tell 12
+append tell 17
+freopen more
+realpath /f
+realpath missing null 1
+rmdir 0
+strtol 9223372036854775807 1 0
+strtol min -9223372036854775808 0
+strtoul 18446744073709551615 1
+strtol hex 31 oct 15 neg -42
+end z
+abs 5 7
+atexit 2
+atexit 1

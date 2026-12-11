@@ -49,7 +49,7 @@ static char *exact(long double v, int *point)
 	char *s, *q;
 	u.f = v;
 	m = u.p.m;
-	e = (u.p.se & 0x7fff) - 16383 - 63;
+	e = (u.p.se & 0x7fff ? u.p.se & 0x7fff : 1) - 16383 - 63;
 	*point = e < 0 ? -e : 0;
 	if (!m)
 		return strdup("0");
@@ -233,6 +233,19 @@ static void strip_zeros(struct buf *b)
 	b->len = i + tail;
 }
 
+int __fp_neg(long double v)
+{
+	union {
+		long double f;
+		struct {
+			unsigned long long m;
+			unsigned short se;
+		} p;
+	} u;
+	u.f = v;
+	return u.p.se >> 15;
+}
+
 char *__fmt_fp(long double v, char conv, int prec, int alt)
 {
 	struct buf b = { 0 };
@@ -270,4 +283,69 @@ char *__fmt_fp(long double v, char conv, int prec, int alt)
 		return NULL;
 	}
 	return b.s;
+}
+
+char *__fmt_hex(double v, int upper, int prec, int alt)
+{
+	union {
+		double d;
+		unsigned long long u;
+	} b;
+	const char *hex = upper ? "0123456789ABCDEF" : "0123456789abcdef";
+	unsigned long long m;
+	int e, lead, n, i;
+	char *s = malloc(48), *p;
+	if (!s)
+		return NULL;
+	b.d = v;
+	m = b.u & 0xfffffffffffffULL;
+	e = (int)(b.u >> 52 & 0x7ff);
+	if (e) {
+		lead = 1;
+		e -= 1023;
+	} else {
+		lead = 0;
+		e = m ? -1022 : 0;
+	}
+	n = 13;
+	if (prec >= 0 && prec < 13) {
+		int drop = (13 - prec) * 4;
+		unsigned long long rest = m & ((1ULL << drop) - 1), half = 1ULL << (drop - 1);
+		m >>= drop;
+		if (rest > half || (rest == half && ((m & 1) || (!prec && (lead & 1)))))
+			m++;
+		if (m >> (prec * 4)) {
+			m &= (1ULL << (prec * 4)) - 1;
+			lead++;
+		}
+		n = prec;
+	}
+	p = s;
+	*p++ = '0';
+	*p++ = upper ? 'X' : 'x';
+	*p++ = '0' + lead;
+	if (prec < 0)
+		while (n && !(m & 0xf)) {
+			m >>= 4;
+			n--;
+		}
+	if (n || alt)
+		*p++ = '.';
+	for (i = n - 1; i >= 0; i--)
+		*p++ = hex[(m >> (i * 4)) & 0xf];
+	for (i = n; i < prec; i++)
+		*p++ = '0';
+	*p++ = upper ? 'P' : 'p';
+	*p++ = e < 0 ? '-' : '+';
+	if (e < 0)
+		e = -e;
+	if (e >= 1000)
+		*p++ = '0' + e / 1000;
+	if (e >= 100)
+		*p++ = '0' + e / 100 % 10;
+	if (e >= 10)
+		*p++ = '0' + e / 10 % 10;
+	*p++ = '0' + e % 10;
+	*p = 0;
+	return s;
 }

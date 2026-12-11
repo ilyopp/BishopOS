@@ -8,7 +8,7 @@ CFLAGS := -Os -static -nostdlib -nostdinc -ffreestanding -fno-builtin \
 LDFLAGS := -Wl,--gc-sections -s
 
 LIBC_SRC := $(wildcard libc/src/*.c)
-LIBC_ASM := libc/arch/x86_64/sigrestore.S libc/arch/x86_64/setjmp.S
+LIBC_ASM := libc/arch/x86_64/sigrestore.S libc/arch/x86_64/setjmp.S libc/arch/x86_64/x87.S
 LIBC_OBJ := $(LIBC_SRC:%.c=build/%.o) $(LIBC_ASM:%.S=build/%.o)
 LIBC_HDR := $(shell find libc -name '*.h')
 CRT0     := build/libc/arch/x86_64/crt0.o
@@ -21,7 +21,7 @@ TCCDEFS  := -DONE_SOURCE=1 -w -fno-strict-aliasing
 TCC_RT   := libtcc1 alloca va_list builtin atomic stdatomic dsohandle runmain
 LINK      = mkdir -p $(dir $@) && $(CC) $(CFLAGS) $(LDFLAGS) $(CRT0) $< out/libc.a -lgcc -o $@
 
-.PHONY: all kernel run test clean distclean disk disk-update disk-reset sysroot
+.PHONY: all kernel run test clean distclean disk disk-update disk-reset sysroot test-tcc
 
 all: out/bzImage out/initramfs.cpio
 
@@ -101,6 +101,29 @@ $(SYSROOT)/usr/lib/tcc/libtcc1.a: build/tcc-cross $(SYSROOT)/.stamp $(wildcard t
 	build/tcc-cross -ar rcs $@ build/tccrt/*.o
 
 sysroot: $(SYSROOT)/usr/lib/tcc/libtcc1.a
+
+TB     := build/tccbuild
+TB_OBJ := $(LIBC_OBJ:build/%=$(TB)/%)
+
+$(TB)/%.o: %.c $(LIBC_HDR) build/tcc-cross
+	mkdir -p $(dir $@)
+	build/tcc-cross -Ilibc/include -c $< -o $@
+
+$(TB)/%.o: %.S build/tcc-cross
+	mkdir -p $(dir $@)
+	build/tcc-cross -c $< -o $@
+
+$(TB)/libc.a: $(TB_OBJ)
+	build/tcc-cross -ar rcs $@.new $^ && mv $@.new $@
+
+test-tcc: sysroot $(TB)/libc.a $(TB)/libc/arch/x86_64/crt0.o
+	mkdir -p $(TB)/bin $(TB)/sbin
+	cp $(TB)/libc/arch/x86_64/crt0.o $(TB)/crt0.o
+	build/tcc-cross -nostdlib -Ilibc/include $(TB)/crt0.o $(BSH_SRC) $(TB)/libc.a $(SYSROOT)/usr/lib/tcc/libtcc1.a -o $(TB)/bin/bsh
+	for c in $(CMDS); do build/tcc-cross -nostdlib -Ilibc/include $(TB)/crt0.o cmd/$$c.c $(TB)/libc.a $(SYSROOT)/usr/lib/tcc/libtcc1.a -o $(TB)/bin/$$c || exit 1; done
+	build/tcc-cross -nostdlib -Ilibc/include $(TB)/crt0.o init/init.c $(TB)/libc.a $(SYSROOT)/usr/lib/tcc/libtcc1.a -o $(TB)/sbin/init
+	build/tcc-cross -nostdlib -Ilibc/include $(TB)/crt0.o init/boot.c $(TB)/libc.a $(SYSROOT)/usr/lib/tcc/libtcc1.a -o $(TB)/init
+	BIN=$(CURDIR)/$(TB)/bin sh tests/run.sh
 
 out/initramfs.cpio: $(BINS)
 	mkdir -p build/rootfs/dev build/rootfs/proc build/rootfs/sys build/rootfs/tmp build/rootfs/newroot out
