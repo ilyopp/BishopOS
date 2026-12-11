@@ -1,0 +1,23 @@
+5001
+multi.zst           : 23905 bytes 
+st=0
+badsum.zst : Decoding error (36) : Restored data doesn't match checksum 
+st=1
+truncated.zst : Read error (39) : premature end 
+st=1
+dictid.zst : Decoding error (36) : Dictionary mismatch 
+st=1
+m
+m.zst
+multi.zst
+zstd: m already exists; not overwritten  
+st=1
+m
+m.zst
+multi.zst
+t.tar
+t.tzst
+5001
+first frame
+zstd: p: unsupported format 
+st=1

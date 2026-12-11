@@ -1,0 +1,19 @@
+cp "$TESTDATA"/*.zst .
+zstd -dc multi.zst | wc -l
+zstd -t multi.zst; echo st=$?
+zstd -dc badsum.zst > /dev/null; echo st=$?
+zstd -dc truncated.zst > /dev/null; echo st=$?
+zstd -dc dictid.zst > /dev/null; echo st=$?
+cp multi.zst m.zst
+zstd -q -d m.zst
+ls m*
+zstd -q -d --rm m.zst; echo st=$?
+ls m*
+cp multi.zst t.tzst
+unzstd -q t.tzst
+ls t.*
+zstd -q -d multi.zst -o out.txt
+wc -l < out.txt
+zstdcat < multi.zst | head -1
+echo plain > p
+zstd -dc p; echo st=$?

@@ -14,7 +14,7 @@ LIBC_HDR := $(shell find libc -name '*.h')
 CRT0     := build/libc/arch/x86_64/crt0.o
 BSH_SRC  := $(wildcard bsh/*.c)
 CMDS     := $(basename $(notdir $(wildcard cmd/*.c)))
-BINS     := build/rootfs/init build/rootfs/sbin/init build/rootfs/bin/bsh $(CMDS:%=build/rootfs/bin/%) build/rootfs/bin/gunzip build/rootfs/bin/zcat build/rootfs/bin/unxz build/rootfs/bin/xzcat
+BINS     := build/rootfs/init build/rootfs/sbin/init build/rootfs/bin/bsh $(CMDS:%=build/rootfs/bin/%) build/rootfs/bin/gunzip build/rootfs/bin/zcat build/rootfs/bin/unxz build/rootfs/bin/xzcat build/rootfs/bin/unzstd build/rootfs/bin/zstdcat
 TCC_SRC  := $(wildcard tcc/*.c tcc/*.h) tcc/config.h
 SYSROOT  := $(CURDIR)/build/sysroot
 TCCDEFS  := -DONE_SOURCE=1 -w -fno-strict-aliasing
@@ -67,13 +67,16 @@ build/rootfs/bin/bsh: $(BSH_SRC) bsh/bsh.h $(CRT0) out/libc.a $(LIBC_HDR)
 	mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) $(LDFLAGS) $(CRT0) $(BSH_SRC) out/libc.a -lgcc -o $@
 
-build/rootfs/bin/gzip build/rootfs/bin/xz build/rootfs/bin/sha256sum: CFLAGS += -O2
+build/rootfs/bin/gzip build/rootfs/bin/xz build/rootfs/bin/zstd build/rootfs/bin/sha256sum: CFLAGS += -O2
 
 build/rootfs/bin/gunzip build/rootfs/bin/zcat: build/rootfs/bin/gzip
 	ln -sf gzip $@
 
 build/rootfs/bin/unxz build/rootfs/bin/xzcat: build/rootfs/bin/xz
 	ln -sf xz $@
+
+build/rootfs/bin/unzstd build/rootfs/bin/zstdcat: build/rootfs/bin/zstd
+	ln -sf zstd $@
 
 build/rootfs/bin/%: cmd/%.c $(CRT0) out/libc.a $(LIBC_HDR)
 	$(LINK)
@@ -134,6 +137,8 @@ test-tcc: sysroot $(TB)/libc.a $(TB)/libc/arch/x86_64/crt0.o
 	ln -sf gzip $(TB)/bin/zcat
 	ln -sf xz $(TB)/bin/unxz
 	ln -sf xz $(TB)/bin/xzcat
+	ln -sf zstd $(TB)/bin/unzstd
+	ln -sf zstd $(TB)/bin/zstdcat
 	build/tcc-cross -nostdlib -Ilibc/include $(TB)/crt0.o init/init.c $(TB)/libc.a $(SYSROOT)/usr/lib/tcc/libtcc1.a -o $(TB)/sbin/init
 	build/tcc-cross -nostdlib -Ilibc/include $(TB)/crt0.o init/boot.c $(TB)/libc.a $(SYSROOT)/usr/lib/tcc/libtcc1.a -o $(TB)/init
 	LIBC_CC="$(CURDIR)/build/tcc-cross -nostdlib -w -I$(CURDIR)/libc/include $(CURDIR)/$(TB)/crt0.o" \
