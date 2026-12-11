@@ -1,0 +1,24 @@
+cp "$TESTDATA"/*.xz .
+xz -dc multi.xz
+xz -dc bcj.xz | sha256sum
+xz -t corrupt.xz; echo st=$?
+xz -dc truncated.xz > /dev/null; echo st=$?
+xz -dc padding.xz > /dev/null; echo st=$?
+xz -dc multi.xz multi.xz | wc -l
+cp multi.xz m.xz
+xz -d m.xz
+cat m
+ls m*
+cp multi.xz k.xz
+unxz -k k.xz
+ls k*
+unxz k.xz; echo st=$?
+cp multi.xz t.txz
+xz -d t.txz
+ls t*
+echo plain > p
+xz -d p; echo st=$?
+xz -dc p; echo st=$?
+mkdir dir.xz
+xz -d dir.xz; echo st=$?
+xzcat < multi.xz | wc -c

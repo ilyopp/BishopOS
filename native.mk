@@ -15,13 +15,16 @@ DESTDIR  = /tmp/bishop-root
 
 .PHONY: all test install
 
-all: $(O)/bin/bsh $(O)/bin/sh $(O)/bin/gunzip $(O)/bin/zcat $(CMDS:%=$(O)/bin/%) $(O)/sbin/init $(O)/init $(O)/tcc
+all: $(O)/bin/bsh $(O)/bin/sh $(O)/bin/gunzip $(O)/bin/zcat $(O)/bin/unxz $(O)/bin/xzcat $(CMDS:%=$(O)/bin/%) $(O)/sbin/init $(O)/init $(O)/tcc
 
 $(O)/bin/sh: $(O)/bin/bsh
 	ln -sf bsh $@
 
 $(O)/bin/gunzip $(O)/bin/zcat: $(O)/bin/gzip
 	ln -sf gzip $@
+
+$(O)/bin/unxz $(O)/bin/xzcat: $(O)/bin/xz
+	ln -sf xz $@
 
 $(O)/%.o: %.c $(wildcard libc/include/*.h libc/include/*/*.h)
 	@mkdir -p $(@D)

@@ -1,0 +1,27 @@
+first stream
+second stream
+d0ed045452f4fe3cf92600f0868a66126ae9d6413fc782eff289cffb86d8ceee  -
+xz: corrupt.xz: Compressed data is corrupt
+st=1
+xz: truncated.xz: Unexpected end of input
+st=1
+xz: padding.xz: Compressed data is corrupt
+st=1
+4
+first stream
+second stream
+m
+multi.xz
+k
+k.xz
+unxz: k: File exists
+st=1
+t.tar
+truncated.xz
+xz: p: File format not recognized
+st=1
+xz: p: File format not recognized
+st=1
+xz: dir.xz: Is a directory, skipping
+st=2
+27
