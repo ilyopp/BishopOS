@@ -1,0 +1,37 @@
+3 packages indexed
+a 1.9-1
+    package a
+b 1.0~rc1-1
+    package b
+c 2-1
+    package c
+b 1.0~rc1-1
+    package b
+installed c 2-1
+installed b 1.0~rc1-1
+installed a 1.9-1
+a 1.9-1 is already installed
+7 packages indexed
+installed d 10-1
+upgraded b 1.0~rc1-1 -> 1.0-1
+upgraded a 1.9-1 -> 1.10-1
+a 1.10-1
+b 1.0-1
+c 2-1
+d 10-1
+everything is up to date
+2
+8 packages indexed
+removed a 1.10-1
+removed b 1.0-1
+removed d 10-1
+bpk: repo/d-10-1.bpk: checksum does not match the repository index
+st=1
+8 packages indexed
+installed d 10-1
+installed e 1-1
+bpk: nothere: not found in any repository
+st=1
+c 2-1
+d 10-1
+e 1-1

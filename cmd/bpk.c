@@ -895,7 +895,7 @@ static void free_all(char **names, int n, struct pkg **all)
 	free(all);
 }
 
-static int install_one(const char *file, char **batch, int nbatch)
+static int install_one(const char *file, const char *want_sha, char **batch, int nbatch)
 {
 	char *abs = realpath(file, NULL), *tmpbase, *staging, *jtext;
 	char *argv[] = { "tar", "-xf", NULL, "-C", NULL, NULL };
@@ -905,6 +905,11 @@ static int install_one(const char *file, char **batch, int nbatch)
 	size_t k;
 	if (!abs)
 		die("%s: %s", file, strerror(errno));
+	if (want_sha) {
+		char hex[65];
+		if (hash_file(abs, hex) < 0 || strcmp(hex, want_sha))
+			die("%s: checksum does not match the repository index", file);
+	}
 	tmpbase = fmt("%s/" DB_DIR "/tmp", root);
 	staging = make_temp_dir(tmpbase);
 	argv[2] = abs;
@@ -976,30 +981,408 @@ static int install_one(const char *file, char **batch, int nbatch)
 	return 0;
 }
 
+struct repo_pkg {
+	char *name, *version, *release, *sha, *file, *desc;
+	char **deps;
+	int ndeps;
+};
+
+static struct repo_pkg *repo;
+static size_t nrepo;
+static char **extra_repos;
+static int nextra;
+
+static int is_digit(int c)
+{
+	return c >= '0' && c <= '9';
+}
+
+static int is_alpha(int c)
+{
+	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+}
+
+static int vercmp(const char *a, const char *b)
+{
+	while (*a || *b) {
+		const char *sa, *sb;
+		size_t la, lb;
+		int c;
+		while (*a && *a != '~' && !is_digit(*a) && !is_alpha(*a))
+			a++;
+		while (*b && *b != '~' && !is_digit(*b) && !is_alpha(*b))
+			b++;
+		if (*a == '~' || *b == '~') {
+			if (*a != '~')
+				return 1;
+			if (*b != '~')
+				return -1;
+			a++;
+			b++;
+			continue;
+		}
+		if (!*a || !*b)
+			break;
+		if (is_digit(*a) != is_digit(*b))
+			return is_digit(*a) ? 1 : -1;
+		if (is_digit(*a)) {
+			while (*a == '0')
+				a++;
+			while (*b == '0')
+				b++;
+			for (sa = a; is_digit(*a); a++)
+				;
+			for (sb = b; is_digit(*b); b++)
+				;
+		} else {
+			for (sa = a; is_alpha(*a); a++)
+				;
+			for (sb = b; is_alpha(*b); b++)
+				;
+		}
+		la = a - sa;
+		lb = b - sb;
+		if (is_digit(*sa) && la != lb)
+			return la > lb ? 1 : -1;
+		c = strncmp(sa, sb, la < lb ? la : lb);
+		if (c)
+			return c > 0 ? 1 : -1;
+		if (la != lb)
+			return la > lb ? 1 : -1;
+	}
+	if (*a)
+		return 1;
+	if (*b)
+		return -1;
+	return 0;
+}
+
+static int pkg_newer(const char *v1, const char *r1, const char *v2, const char *r2)
+{
+	int c = vercmp(v1, v2);
+	unsigned long a, b;
+	if (c)
+		return c;
+	a = strtoul(r1, NULL, 10);
+	b = strtoul(r2, NULL, 10);
+	return a > b ? 1 : a < b ? -1 : 0;
+}
+
+static void load_repo(const char *dir)
+{
+	char *path = fmt("%s/INDEX", dir), *text = read_file(path), *line, *next;
+	if (!text) {
+		warn("%s: no package index (run 'bpk index %s')", dir, dir);
+		free(path);
+		return;
+	}
+	for (line = text; line && *line; line = next) {
+		char *f[7], *p = line;
+		int i;
+		struct repo_pkg *rp;
+		next = strchr(line, '\n');
+		if (next)
+			*next++ = 0;
+		for (i = 0; i < 6; i++) {
+			char *t = strchr(p, '\t');
+			if (!t)
+				break;
+			*t = 0;
+			f[i] = p;
+			p = t + 1;
+		}
+		if (i < 6 || !valid_name(f[0]) || !valid_version(f[1]) || !valid_release(f[2]) || strlen(f[3]) != 64 ||
+		    strchr(f[4], '/')) {
+			warn("%s: skipping a malformed index line", path);
+			continue;
+		}
+		f[6] = p;
+		repo = xrealloc(repo, (nrepo + 1) * sizeof *repo);
+		rp = &repo[nrepo++];
+		rp->name = xstrdup(f[0]);
+		rp->version = xstrdup(f[1]);
+		rp->release = xstrdup(f[2]);
+		rp->sha = xstrdup(f[3]);
+		rp->file = fmt("%s/%s", dir, f[4]);
+		for (p = f[5]; *p; p++)
+			if (*p == ',')
+				*p = ' ';
+		rp->deps = split_words(f[5], &rp->ndeps);
+		rp->desc = xstrdup(f[6]);
+	}
+	free(text);
+	free(path);
+}
+
+static void load_repos(void)
+{
+	char *conf = fmt("%s/etc/bpk.conf", root), *text = read_file(conf), *line, *next;
+	int i;
+	for (i = 0; i < nextra; i++)
+		load_repo(extra_repos[i]);
+	for (line = text; line && *line; line = next) {
+		next = strchr(line, '\n');
+		if (next)
+			*next++ = 0;
+		while (*line == ' ' || *line == '\t')
+			line++;
+		if (!strncmp(line, "repo", 4) && (line[4] == ' ' || line[4] == '\t')) {
+			char *dir = line + 5, *abs;
+			while (*dir == ' ' || *dir == '\t')
+				dir++;
+			abs = *dir == '/' ? fmt("%s%s", root, dir) : NULL;
+			if (abs)
+				load_repo(abs);
+			else
+				warn("%s: repository paths must be absolute", conf);
+			free(abs);
+		}
+	}
+	free(text);
+	free(conf);
+	if (!nrepo)
+		die("no package repository (add 'repo /path' to /etc/bpk.conf or use -R dir)");
+}
+
+static struct repo_pkg *repo_best(const char *name)
+{
+	struct repo_pkg *best = NULL;
+	size_t i;
+	for (i = 0; i < nrepo; i++)
+		if (!strcmp(repo[i].name, name) &&
+		    (!best || pkg_newer(repo[i].version, repo[i].release, best->version, best->release) > 0))
+			best = &repo[i];
+	return best;
+}
+
+struct plan {
+	struct repo_pkg **v;
+	size_t n;
+	const char **visiting;
+	size_t nvisiting;
+};
+
+static int plan_has(struct plan *pl, const char *name)
+{
+	size_t i;
+	for (i = 0; i < pl->n; i++)
+		if (!strcmp(pl->v[i]->name, name))
+			return 1;
+	for (i = 0; i < pl->nvisiting; i++)
+		if (!strcmp(pl->visiting[i], name))
+			return 1;
+	return 0;
+}
+
+static void resolve(struct plan *pl, const char *name, int explicit)
+{
+	struct repo_pkg *rp;
+	struct pkg *inst;
+	int i;
+	if (plan_has(pl, name))
+		return;
+	rp = repo_best(name);
+	inst = db_load(name);
+	if (!rp) {
+		if (inst) {
+			free_pkg(inst);
+			return;
+		}
+		die("%s: not found in any repository", name);
+	}
+	if (inst && pkg_newer(rp->version, rp->release, inst->version, inst->release) <= 0 && !(explicit && force)) {
+		if (explicit && verbose)
+			printf("%s %s-%s is up to date\n", name, inst->version, inst->release);
+		free_pkg(inst);
+		return;
+	}
+	free_pkg(inst);
+	pl->visiting = xrealloc(pl->visiting, (pl->nvisiting + 1) * sizeof *pl->visiting);
+	pl->visiting[pl->nvisiting++] = rp->name;
+	for (i = 0; i < rp->ndeps; i++)
+		resolve(pl, rp->deps[i], 0);
+	pl->nvisiting--;
+	pl->v = xrealloc(pl->v, (pl->n + 1) * sizeof *pl->v);
+	pl->v[pl->n++] = rp;
+}
+
+static int run_plan(struct plan *pl, char **files, int nfiles)
+{
+	char **batch = xmalloc((pl->n + nfiles + 1) * sizeof *batch);
+	size_t i;
+	int k;
+	for (i = 0; i < pl->n; i++)
+		batch[i] = xstrdup(pl->v[i]->name);
+	for (k = 0; k < nfiles; k++) {
+		const char *b = strrchr(files[k], '/');
+		char *s = xstrdup(b ? b + 1 : files[k]), *dash;
+		dash = strrchr(s, '-');
+		if (dash)
+			*dash = 0;
+		dash = strrchr(s, '-');
+		if (dash)
+			*dash = 0;
+		batch[pl->n + k] = s;
+	}
+	for (i = 0; i < pl->n; i++)
+		install_one(pl->v[i]->file, pl->v[i]->sha, batch, pl->n + nfiles);
+	for (k = 0; k < nfiles; k++)
+		install_one(files[k], NULL, batch, pl->n + nfiles);
+	for (i = 0; i < pl->n + nfiles; i++)
+		free(batch[i]);
+	free(batch);
+	return 0;
+}
+
+static int is_file_arg(const char *a)
+{
+	size_t l = strlen(a);
+	return strchr(a, '/') || (l > 4 && !strcmp(a + l - 4, ".bpk"));
+}
+
 static int cmd_install(int argc, char **argv)
 {
-	int i;
-	char **batch = xmalloc((argc + 1) * sizeof *batch);
+	struct plan pl = { 0 };
+	char **files = xmalloc((argc + 1) * sizeof *files);
+	int i, nfiles = 0, names = 0;
 	if (!argc)
 		die("install: no package given");
 	setup_db();
 	recover();
 	for (i = 0; i < argc; i++) {
-		const char *b = strrchr(argv[i], '/');
-		char *s = xstrdup(b ? b + 1 : argv[i]), *dash;
-		dash = strrchr(s, '-');
-		if (dash)
-			*dash = 0;
-		dash = strrchr(s, '-');
-		if (dash)
-			*dash = 0;
-		batch[i] = s;
+		if (is_file_arg(argv[i]))
+			files[nfiles++] = argv[i];
+		else
+			names++;
 	}
-	for (i = 0; i < argc; i++)
-		install_one(argv[i], batch, argc);
-	for (i = 0; i < argc; i++)
-		free(batch[i]);
-	free(batch);
+	if (names) {
+		load_repos();
+		for (i = 0; i < argc; i++)
+			if (!is_file_arg(argv[i])) {
+				struct pkg *inst = db_load(argv[i]);
+				size_t before = pl.n;
+				resolve(&pl, argv[i], 1);
+				if (pl.n == before && inst)
+					printf("%s %s-%s is already installed\n", inst->name, inst->version, inst->release);
+				free_pkg(inst);
+			}
+	}
+	run_plan(&pl, files, nfiles);
+	free(pl.v);
+	free(pl.visiting);
+	free(files);
+	return 0;
+}
+
+static int cmd_upgrade(void)
+{
+	struct plan pl = { 0 };
+	int n, i;
+	char **names;
+	setup_db();
+	recover();
+	load_repos();
+	names = db_names(&n);
+	for (i = 0; i < n; i++)
+		resolve(&pl, names[i], 0);
+	if (!pl.n)
+		printf("everything is up to date\n");
+	run_plan(&pl, NULL, 0);
+	for (i = 0; i < n; i++)
+		free(names[i]);
+	free(names);
+	free(pl.v);
+	free(pl.visiting);
+	return 0;
+}
+
+static int cmd_search(int argc, char **argv)
+{
+	size_t i, j;
+	load_repos();
+	for (i = 0; i < nrepo; i++) {
+		struct repo_pkg *rp = &repo[i];
+		struct pkg *inst;
+		int dup = 0;
+		for (j = 0; j < i; j++)
+			if (!strcmp(repo[j].name, rp->name))
+				dup = 1;
+		if (dup || repo_best(rp->name) != rp)
+			rp = repo_best(rp->name);
+		if (dup)
+			continue;
+		if (argc && !strstr(rp->name, argv[0]) && !strstr(rp->desc, argv[0]))
+			continue;
+		inst = db_load(rp->name);
+		printf("%s %s-%s", rp->name, rp->version, rp->release);
+		if (inst)
+			printf(" [installed %s-%s]", inst->version, inst->release);
+		printf("\n    %s\n", rp->desc);
+		free_pkg(inst);
+	}
+	return 0;
+}
+
+static int cmd_index(int argc, char **argv)
+{
+	DIR *d;
+	struct dirent *e;
+	char **v = NULL, *tmpbase;
+	int n = 0, i;
+	struct buf b = { 0 };
+	const char *tmpdir = getenv("TMPDIR");
+	if (argc != 1)
+		die("usage: bpk index dir");
+	d = opendir(argv[0]);
+	if (!d)
+		die("%s: %s", argv[0], strerror(errno));
+	while ((e = readdir(d))) {
+		size_t l = strlen(e->d_name);
+		if (l > 4 && !strcmp(e->d_name + l - 4, ".bpk") && e->d_name[0] != '.') {
+			v = xrealloc(v, (n + 1) * sizeof *v);
+			v[n++] = xstrdup(e->d_name);
+		}
+	}
+	closedir(d);
+	if (n)
+		qsort(v, n, sizeof *v, name_cmp);
+	tmpbase = xstrdup(tmpdir && *tmpdir ? tmpdir : "/tmp");
+	bput(&b, "", 0);
+	for (i = 0; i < n; i++) {
+		char *file = fmt("%s/%s", argv[0], v[i]), *tmp = make_temp_dir(tmpbase), *ip, *text, hex[65];
+		char *a[] = { "tar", "-xf", file, "-C", tmp, ".PKGINFO", NULL };
+		struct pkg *p;
+		int k;
+		if (run(a, NULL) || hash_file(file, hex) < 0)
+			die("%s: not a readable package", file);
+		ip = fmt("%s/.PKGINFO", tmp);
+		text = read_file(ip);
+		if (!text)
+			die("%s: not a bpk package", file);
+		p = parse_pkg(text, 0, NULL);
+		if (!valid_name(p->name) || !valid_version(p->version) || !valid_release(p->release))
+			die("%s: invalid package information", file);
+		bprintf(&b, "%s\t%s\t%s\t%s\t%s\t", p->name, p->version, p->release, hex, v[i]);
+		for (k = 0; k < p->ndepends; k++)
+			bprintf(&b, "%s%s", k ? "," : "", p->depends[k]);
+		bprintf(&b, "\t%s\n", p->desc);
+		rm_rf(tmp);
+		free_pkg(p);
+		free(text);
+		free(ip);
+		free(tmp);
+		free(file);
+		free(v[i]);
+	}
+	free(v);
+	{
+		char *idx = fmt("%s/INDEX", argv[0]);
+		write_atomic(idx, b.s, b.len);
+		free(idx);
+	}
+	printf("%d package%s indexed\n", n, n == 1 ? "" : "s");
+	free(b.s);
+	free(tmpbase);
 	return 0;
 }
 
@@ -1337,6 +1720,7 @@ static int cmd_build(int argc, char **argv)
 	}
 	if (argc != 1)
 		die("usage: bpk build [-o dir] recipe-dir");
+	mkdir_p(outdir, 0755);
 	recipe = realpath(argv[0], NULL);
 	if (!recipe)
 		die("%s: %s", argv[0], strerror(errno));
@@ -1485,9 +1869,12 @@ static int cmd_build(int argc, char **argv)
 
 static void usage(void)
 {
-	dprintf(2, "usage: bpk [-r root] [-f] [-v] command [args]\n"
+	dprintf(2, "usage: bpk [-r root] [-R repo] [-f] [-v] command [args]\n"
 		   "  build [-o dir] recipe-dir   build a package from a recipe\n"
-		   "  install file.bpk...         install or upgrade packages\n"
+		   "  install name|file.bpk...    install packages and their dependencies\n"
+		   "  upgrade                     upgrade every package with a newer version\n"
+		   "  search [word]               list packages available in the repositories\n"
+		   "  index dir                   write the index of a package directory\n"
 		   "  remove name...              remove packages\n"
 		   "  list                        list installed packages\n"
 		   "  info name...                show package details\n"
@@ -1508,6 +1895,9 @@ int main(int argc, char **argv)
 			while (l > 0 && r[l - 1] == '/')
 				r[--l] = 0;
 			root = r;
+		} else if (!strcmp(argv[i], "-R") && i + 1 < argc) {
+			extra_repos = xrealloc(extra_repos, (nextra + 1) * sizeof *extra_repos);
+			extra_repos[nextra++] = argv[++i];
 		} else if (!strcmp(argv[i], "-f"))
 			force = 1;
 		else if (!strcmp(argv[i], "-v"))
@@ -1534,6 +1924,12 @@ int main(int argc, char **argv)
 		return cmd_build(argc, argv);
 	if (!strcmp(cmd, "install"))
 		return cmd_install(argc, argv);
+	if (!strcmp(cmd, "upgrade"))
+		return cmd_upgrade();
+	if (!strcmp(cmd, "search"))
+		return cmd_search(argc, argv);
+	if (!strcmp(cmd, "index"))
+		return cmd_index(argc, argv);
 	if (!strcmp(cmd, "remove"))
 		return cmd_remove(argc, argv);
 	if (!strcmp(cmd, "list"))

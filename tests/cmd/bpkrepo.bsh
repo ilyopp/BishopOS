@@ -1,0 +1,39 @@
+mk() {
+	mkdir -p r/$1
+	echo "name=$1" > r/$1/recipe
+	echo "version=$2" >> r/$1/recipe
+	echo "depends=\"$3\"" >> r/$1/recipe
+	echo "desc=\"package $1\"" >> r/$1/recipe
+	echo "package() { mkdir -p \"\$PKG/usr/share/$1\"; echo $2 > \"\$PKG/usr/share/$1/v\"; }" >> r/$1/recipe
+	bpk build -o repo r/$1 > /dev/null
+}
+mkdir root
+mk a 1.9 b
+mk b 1.0~rc1 c
+mk c 2 ""
+bpk index repo
+bpk -r root -R repo search
+bpk -r root -R repo search b
+bpk -r root -R repo install a
+bpk -r root -R repo install a
+mk b 1.0 "c d"
+mk d 10 ""
+mk a 1.10 b
+mk c 1.5 ""
+bpk index repo
+bpk -r root -R repo upgrade
+bpk -r root list
+bpk -r root -R repo upgrade
+cat root/usr/share/c/v
+mk e 1 d
+bpk index repo
+echo x >> repo/d-10-1.bpk
+bpk -r root remove a b d
+bpk -r root -R repo install e; echo st=$?
+bpk index repo
+mkdir -p root/etc root/srv
+cp -r repo root/srv/repo
+echo 'repo /srv/repo' > root/etc/bpk.conf
+bpk -r root install e
+bpk -r root install nothere; echo st=$?
+bpk -r root list
