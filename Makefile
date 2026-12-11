@@ -17,7 +17,7 @@ CMDS     := $(basename $(notdir $(wildcard cmd/*.c)))
 BINS     := build/rootfs/init build/rootfs/bin/bsh $(CMDS:%=build/rootfs/bin/%)
 LINK      = mkdir -p $(dir $@) && $(CC) $(CFLAGS) $(LDFLAGS) $(CRT0) $< out/libc.a -lgcc -o $@
 
-.PHONY: all kernel run test clean distclean
+.PHONY: all kernel run test clean distclean disk disk-update disk-reset
 
 all: out/bzImage out/initramfs.cpio
 
@@ -67,10 +67,42 @@ out/initramfs.cpio: $(BINS)
 	mkdir -p build/rootfs/dev build/rootfs/proc build/rootfs/sys build/rootfs/tmp out
 	cd build/rootfs && find . | cpio -o -H newc --owner=0:0 --quiet > ../../$@
 
-run: all
+DISK      := out/disk.img
+DISK_SIZE := 256M
+DISKROOT  := build/diskroot
+
+$(DISKROOT).tar: $(BINS)
+	rm -rf $(DISKROOT)
+	mkdir -p $(DISKROOT)/sbin $(DISKROOT)/dev $(DISKROOT)/proc $(DISKROOT)/sys $(DISKROOT)/tmp $(DISKROOT)/root
+	cp -a build/rootfs/bin $(DISKROOT)/
+	cp build/rootfs/init $(DISKROOT)/sbin/init
+	tar --owner=0 --group=0 --numeric-owner -cf $@ -C $(DISKROOT) .
+
+$(DISK): | $(DISKROOT).tar
+	mkdir -p out
+	rm -f $@.new
+	mkfs.ext4 -q -F -b 4096 -L bishop -m 1 -E root_owner=0:0 -d $(DISKROOT).tar $@.new $(DISK_SIZE)
+	mv $@.new $@
+
+disk: $(DISK)
+
+disk-update: $(DISKROOT).tar $(DISK)
+	{ for f in $(DISKROOT)/bin/* $(DISKROOT)/sbin/*; do \
+		d=$${f#$(DISKROOT)}; \
+		echo "rm $$d"; echo "write $$f $$d"; \
+		echo "sif $$d uid 0"; echo "sif $$d gid 0"; echo "sif $$d mode 0100755"; \
+	done; } | debugfs -w -f - $(DISK) > /dev/null 2>build/debugfs.log
+	e2fsck -fn $(DISK) > /dev/null
+
+disk-reset:
+	rm -f $(DISK)
+	$(MAKE) disk
+
+run: all $(DISK)
 	qemu-system-x86_64 -accel kvm -accel tcg -m 256M -nographic -no-reboot \
 		-kernel out/bzImage -initrd out/initramfs.cpio \
-		-append "console=ttyS0 quiet"
+		-drive file=$(DISK),if=virtio,format=raw \
+		-append "console=ttyS0 quiet root=/dev/vda rootfstype=ext4"
 
 test: $(BINS)
 	sh tests/run.sh
