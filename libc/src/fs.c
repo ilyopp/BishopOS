@@ -1,3 +1,4 @@
+#include <sys/statfs.h>
 #include <stdio.h>
 #include <unistd.h>
 #include <unistd.h>
@@ -59,6 +60,16 @@ mode_t umask(mode_t mask)
 int rmdir(const char *path)
 {
 	return syscall1(SYS_rmdir, path);
+}
+
+int chroot(const char *path)
+{
+	return syscall1(SYS_chroot, path);
+}
+
+int statfs(const char *path, struct statfs *buf)
+{
+	return syscall2(SYS_statfs, path, buf);
 }
 
 int unlink(const char *path)

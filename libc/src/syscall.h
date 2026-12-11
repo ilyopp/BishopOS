@@ -51,6 +51,8 @@
 #define SYS_sync         162
 #define SYS_mount        165
 #define SYS_umount2      166
+#define SYS_chroot       161
+#define SYS_statfs       137
 #define SYS_reboot       169
 #define SYS_sethostname  170
 #define SYS_getdents64   217

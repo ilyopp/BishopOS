@@ -14,7 +14,7 @@ LIBC_HDR := $(shell find libc -name '*.h')
 CRT0     := build/libc/arch/x86_64/crt0.o
 BSH_SRC  := $(wildcard bsh/*.c)
 CMDS     := $(basename $(notdir $(wildcard cmd/*.c)))
-BINS     := build/rootfs/init build/rootfs/bin/bsh $(CMDS:%=build/rootfs/bin/%)
+BINS     := build/rootfs/init build/rootfs/sbin/init build/rootfs/bin/bsh $(CMDS:%=build/rootfs/bin/%)
 LINK      = mkdir -p $(dir $@) && $(CC) $(CFLAGS) $(LDFLAGS) $(CRT0) $< out/libc.a -lgcc -o $@
 
 .PHONY: all kernel run test clean distclean disk disk-update disk-reset
@@ -53,7 +53,10 @@ out/libc.a: $(LIBC_OBJ)
 	mkdir -p out
 	ar rcs $@ $^
 
-build/rootfs/init: init/init.c $(CRT0) out/libc.a $(LIBC_HDR)
+build/rootfs/init: init/boot.c $(CRT0) out/libc.a $(LIBC_HDR)
+	$(LINK)
+
+build/rootfs/sbin/init: init/init.c $(CRT0) out/libc.a $(LIBC_HDR)
 	$(LINK)
 
 build/rootfs/bin/bsh: $(BSH_SRC) bsh/bsh.h $(CRT0) out/libc.a $(LIBC_HDR)
@@ -64,7 +67,7 @@ build/rootfs/bin/%: cmd/%.c $(CRT0) out/libc.a $(LIBC_HDR)
 	$(LINK)
 
 out/initramfs.cpio: $(BINS)
-	mkdir -p build/rootfs/dev build/rootfs/proc build/rootfs/sys build/rootfs/tmp out
+	mkdir -p build/rootfs/dev build/rootfs/proc build/rootfs/sys build/rootfs/tmp build/rootfs/newroot out
 	cd build/rootfs && find . | cpio -o -H newc --owner=0:0 --quiet > ../../$@
 
 DISK      := out/disk.img
@@ -75,7 +78,7 @@ $(DISKROOT).tar: $(BINS)
 	rm -rf $(DISKROOT)
 	mkdir -p $(DISKROOT)/sbin $(DISKROOT)/dev $(DISKROOT)/proc $(DISKROOT)/sys $(DISKROOT)/tmp $(DISKROOT)/root
 	cp -a build/rootfs/bin $(DISKROOT)/
-	cp build/rootfs/init $(DISKROOT)/sbin/init
+	cp build/rootfs/sbin/init $(DISKROOT)/sbin/init
 	tar --owner=0 --group=0 --numeric-owner -cf $@ -C $(DISKROOT) .
 
 $(DISK): | $(DISKROOT).tar

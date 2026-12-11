@@ -29,6 +29,9 @@ static void console(void)
 
 static void mnt(const char *type, const char *target, unsigned long flags)
 {
+	struct stat root, t;
+	if (stat("/", &root) == 0 && stat(target, &t) == 0 && root.st_dev != t.st_dev)
+		return;
 	if (mount(type, target, type, flags, NULL) < 0)
 		dprintf(2, "init: cannot mount %s: %s\n", target, strerror(errno));
 }
