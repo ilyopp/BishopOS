@@ -1,0 +1,21 @@
+[1]-  Running                    sleep 0.3 &
+[2]+  Running                    sleep 0.1 &
+rc=0
+../jobs.bsh: line 4: fg: no job control
+1
+1
+../jobs.bsh: line 6: kill: %1: no such job
+1
+[2]   Done                       sleep 0.1
+[3]+  Running                    sleep 0.2 &
+../jobs.bsh: line 7: sed: command not found
+../jobs.bsh: line 7: kill: %1: no such job
+[3]+  Running                    sleep 0.2 &
+[3]-  Done                       sleep 0.2
+[4]+  Exit 1                     false
+../jobs.bsh: line 8: wait: `abc': not a pid or valid job spec
+1
+../jobs.bsh: line 9: wait: pid 99999 is not a child of this shell
+127
+0
+1

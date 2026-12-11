@@ -136,6 +136,7 @@ static void interactive_loop(void)
 			prompt_text(p1 ? p1 : "\\h:\\w\\$ ", &ps);
 		}
 		sigint = 0;
+		cmd_seq++;
 		r = edit_line(ps.s ? ps.s : "", line, sizeof line);
 		if (r == -3) {
 			write_all(2, ps.s, ps.len);
@@ -143,8 +144,11 @@ static void interactive_loop(void)
 			if (r <= 0 && !buf.len)
 				break;
 		} else if (r == 0) {
-			if (!buf.len)
+			if (!buf.len) {
+				if (exit_blocked())
+					continue;
 				break;
+			}
 			buf.len = 0;
 			continue;
 		} else if (r < 0) {
@@ -271,6 +275,7 @@ int main(int argc, char **argv)
 	interactive = force_i || (isatty(0) && isatty(2));
 	if (interactive) {
 		signals_init();
+		job_init();
 		if (login) {
 			source_if("", "/etc/profile");
 			source_if(var_get("HOME"), "/.profile");

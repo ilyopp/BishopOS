@@ -45,6 +45,8 @@
 #define SYS_getuid       102
 #define SYS_syslog       103
 #define SYS_getppid      110
+#define SYS_setpgid      109
+#define SYS_getpgid      121
 #define SYS_setsid       112
 #define SYS_sync         162
 #define SYS_mount        165

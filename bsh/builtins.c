@@ -784,6 +784,8 @@ static int b_exit(int argc, char **argv)
 	long v = status;
 	if (interactive && getpid() == shell_pid)
 		dprintf(2, "exit\n");
+	if (getpid() == shell_pid && exit_blocked())
+		return 1;
 	if (argc > 1 && parse_int(argv[1], &v) < 0) {
 		sherr("exit: %s: numeric argument required\n", argv[1]);
 		v = 2;
@@ -1420,9 +1422,17 @@ static int b_wait(int argc, char **argv)
 
 static int b_jobs(int argc, char **argv)
 {
-	(void)argc;
-	(void)argv;
-	return jobs_list();
+	return jobs_list(argc > 1 && !strcmp(argv[1], "-l"));
+}
+
+static int b_fg(int argc, char **argv)
+{
+	return job_fg(argc, argv, 0);
+}
+
+static int b_bg(int argc, char **argv)
+{
+	return job_fg(argc, argv, 1);
 }
 
 static int b_kill(int argc, char **argv)
@@ -1462,7 +1472,7 @@ static int b_kill(int argc, char **argv)
 	for (; i < argc; i++) {
 		if (argv[i][0] == '%') {
 			p = job_pid(argv[i]);
-			if (p < 0) {
+			if (!p) {
 				sherr("kill: %s: no such job\n", argv[i]);
 				st = 1;
 				continue;
@@ -1477,6 +1487,8 @@ static int b_kill(int argc, char **argv)
 		if (kill(p, sig) < 0) {
 			sherr("kill: (%d) - %s\n", (int)p, strerror(errno));
 			st = 1;
+		} else if (argv[i][0] == '%' && jc && sig && sig != SIGCONT && sig != SIGSTOP) {
+			kill(p, SIGCONT);
 		}
 	}
 	return st;
@@ -1740,7 +1752,7 @@ static const struct {
 	{ "break", b_break }, { "cd", b_cd }, { "command", b_command }, { "continue", b_continue },
 	{ "declare", b_declare }, { "echo", b_echo }, { "eval", b_eval }, { "exec", b_exec_stub },
 	{ "exit", b_exit }, { "export", b_export }, { "false", b_false }, { "getopts", b_getopts },
-	{ "help", b_help }, { "history", b_history }, { "jobs", b_jobs }, { "kill", b_kill },
+	{ "help", b_help }, { "history", b_history }, { "jobs", b_jobs }, { "fg", b_fg }, { "bg", b_bg }, { "kill", b_kill },
 	{ "let", b_let }, { "local", b_declare }, { "printf", b_printf }, { "pwd", b_pwd },
 	{ "read", b_read }, { "readonly", b_readonly }, { "return", b_return }, { "set", b_set },
 	{ "shift", b_shift }, { "source", b_source }, { "test", b_test }, { "trap", b_trap },

@@ -237,21 +237,23 @@ static char *sub_expand(const char *p, const char *end, int mode)
 	return sb_take(&out);
 }
 
-static int match_n(const char *pat, const char *s, size_t n)
-{
-	char *t = xstrndup(s, n);
-	int r = glob_match(pat, t);
-	free(t);
-	return r;
-}
+static int glob_match_n(const char *p, const char *s, size_t n);
+static long pat_fixed(const char *p);
+
+#define match_n glob_match_n
 
 static char *trim(const char *v, const char *op, const char *end)
 {
 	int longest = op + 1 < end && op[1] == op[0];
 	char *pat = sub_expand(op + 1 + longest, end, M_PAT), *r = NULL;
-	long len = strlen(v), i;
+	long len = strlen(v), i, fl = pat_fixed(pat);
 
-	if (*op == '#') {
+	if (fl >= 0) {
+		if (fl <= len && *op == '#' && match_n(pat, v, fl))
+			r = xstrdup(v + fl);
+		else if (fl <= len && *op == '%' && match_n(pat, v + len - fl, fl))
+			r = xstrndup(v, len - fl);
+	} else if (*op == '#') {
 		for (i = longest ? len : 0; longest ? i >= 0 : i <= len; i += longest ? -1 : 1)
 			if (match_n(pat, v, i)) {
 				r = xstrdup(v + i);
@@ -259,7 +261,7 @@ static char *trim(const char *v, const char *op, const char *end)
 			}
 	} else {
 		for (i = longest ? 0 : len; longest ? i <= len : i >= 0; i += longest ? 1 : -1)
-			if (glob_match(pat, v + i)) {
+			if (glob_match_n(pat, v + i, len - i)) {
 				r = xstrndup(v, i);
 				break;
 			}
@@ -274,7 +276,7 @@ static char *replace(const char *v, const char *s, const char *end)
 	const char *q;
 	char *pat, *rep;
 	int all = 0, anch = 0, done = 0;
-	long len = strlen(v), i, j;
+	long len = strlen(v), i, j, fl;
 
 	if (*s == '/') {
 		all = 1;
@@ -300,14 +302,25 @@ static char *replace(const char *v, const char *s, const char *end)
 	}
 	pat = sub_expand(s, q, M_PAT);
 	rep = q < end ? sub_expand(q + 1, end, M_STR) : xstrdup("");
-	if (anch == 1) {
+	fl = pat_fixed(pat);
+	if (fl > 0 && !anch) {
+		for (i = 0; i < len;) {
+			if (!done && i + fl <= len && match_n(pat, v + i, fl)) {
+				sb_puts(&b, rep);
+				i += fl;
+				done = !all;
+				continue;
+			}
+			sb_putc(&b, v[i++]);
+		}
+	} else if (anch == 1) {
 		for (j = len; j >= 0 && !match_n(pat, v, j); j--)
 			;
 		if (j >= 0)
 			sb_puts(&b, rep);
 		sb_puts(&b, v + (j >= 0 ? j : 0));
 	} else if (anch == 2) {
-		for (i = 0; i <= len && !glob_match(pat, v + i); i++)
+		for (i = 0; i <= len && !glob_match_n(pat, v + i, len - i); i++)
 			;
 		sb_put(&b, v, i <= len ? i : len);
 		if (i <= len)
@@ -1380,10 +1393,33 @@ static int one(const char **pp, char c)
 	return *p == c;
 }
 
+static long pat_fixed(const char *p)
+{
+	long n = 0;
+	const char *q;
+	for (; *p; p++, n++) {
+		if (*p == '*')
+			return -1;
+		if (*p == '[') {
+			q = p;
+			if (bracket(&q, 'a') >= 0)
+				p = q;
+		} else if (*p == '\\' && p[1]) {
+			p++;
+		}
+	}
+	return n;
+}
+
 int glob_match(const char *p, const char *s)
 {
-	const char *star = NULL, *resume = NULL;
-	while (*s) {
+	return glob_match_n(p, s, strlen(s));
+}
+
+static int glob_match_n(const char *p, const char *s, size_t n)
+{
+	const char *star = NULL, *resume = NULL, *e = s + n;
+	while (s < e) {
 		if (*p == '*') {
 			while (*p == '*')
 				p++;

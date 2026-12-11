@@ -348,3 +348,14 @@ char *func_text(const char *name, struct node *fn)
 	sb_putc(&p.out, '\n');
 	return sb_take(&p.out);
 }
+
+char *node_line(struct node *n)
+{
+	struct pr p;
+	memset(&p, 0, sizeof p);
+	inline_list(&p, n);
+	free(p.here);
+	sb_putc(&p.out, 0);
+	p.out.len--;
+	return sb_take(&p.out);
+}

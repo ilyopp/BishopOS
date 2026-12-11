@@ -143,6 +143,33 @@ pid_t getppid(void)
 	return syscall0(SYS_getppid);
 }
 
+int setpgid(pid_t pid, pid_t pgid)
+{
+	return syscall2(SYS_setpgid, pid, pgid);
+}
+
+pid_t getpgid(pid_t pid)
+{
+	return syscall1(SYS_getpgid, pid);
+}
+
+pid_t getpgrp(void)
+{
+	return getpgid(0);
+}
+
+pid_t tcgetpgrp(int fd)
+{
+	int pg;
+	return ioctl(fd, TIOCGPGRP, &pg) < 0 ? -1 : pg;
+}
+
+int tcsetpgrp(int fd, pid_t pg)
+{
+	int v = pg;
+	return ioctl(fd, TIOCSPGRP, &v);
+}
+
 int klogctl(int type, char *buf, int len)
 {
 	return syscall3(SYS_syslog, type, buf, len);

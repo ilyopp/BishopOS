@@ -1,0 +1,4 @@
+x=/usr/local/lib/a.b.c.tar.gz
+echo ${x#*/} ${x##*/} ${x%.*} ${x%%.*} ${x#/usr} ${x%gz} ${x%.?z} ${x//l/L} ${x/l/L} ${x//[a-c]/_} ${x/#\//R} ${x/%gz/GZ} ${x//\//} ${x#?} ${x%[xz]}
+y=aaa; echo ${y//a/b} ${y//aa/b} ${y#a} ${y##a} ${y%a} ${y//?/z} ${y/a} "${y//}" ${y//\*/s}
+z='a*b?c[d'; echo "${z//\*/S}" "${z//\?/Q}" "${z//[/B}" "${z#a\*}" "${z%\[d}"

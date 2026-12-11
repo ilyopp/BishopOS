@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <termios.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include "bsh.h"
@@ -16,9 +17,13 @@ struct func {
 
 struct job {
 	int id;
-	pid_t pid;
-	int done;
-	int st;
+	pid_t pgid;
+	pid_t *pids;
+	int *sts, *raws;
+	int npids;
+	int done, stopped, fg, notified, pipefail, have_tm;
+	char *cmd;
+	struct termios tm;
 };
 
 struct rsave {
@@ -35,6 +40,9 @@ struct rstack {
 int status;
 pid_t last_bg;
 pid_t shell_pid;
+int jc;
+long cmd_seq;
+static pid_t shell_pgid;
 int opt_errexit, opt_xtrace, opt_nounset, opt_noglob, opt_pipefail;
 int brk, cont, returning, loop_depth, func_depth, source_depth;
 int funcs_changed;
@@ -46,7 +54,7 @@ char *arg0 = "bsh";
 static struct func *funcs;
 static int nfuncs, fcap;
 static struct job *jobs;
-static int njobs, jcap;
+static int njobs, jcap, cur_job, prev_job;
 static struct arena *kept;
 static int nkept;
 
@@ -67,6 +75,12 @@ static int stopped(void)
 static void in_child(void)
 {
 	trap_reset_child();
+	if (jc) {
+		signal(SIGTSTP, SIG_DFL);
+		signal(SIGTTIN, SIG_DFL);
+		signal(SIGTTOU, SIG_DFL);
+		jc = 0;
+	}
 	interactive = 0;
 	njobs = 0;
 }
@@ -167,9 +181,35 @@ int call_function(struct node *body, int argc, char **argv, int flags)
 	return st;
 }
 
-static int add_job(pid_t pid)
+static int tty_fd = -1;
+static struct termios shell_tm;
+
+static void pick_current(int id)
+{
+	int i;
+	if (id)
+		cur_job = id;
+	prev_job = 0;
+	for (i = njobs - 1; i >= 0; i--)
+		if (jobs[i].id != cur_job && !jobs[i].done && !jobs[i].fg) {
+			prev_job = jobs[i].id;
+			break;
+		}
+}
+
+static int jidx(int id)
+{
+	int i;
+	for (i = 0; i < njobs; i++)
+		if (jobs[i].id == id)
+			return i;
+	return -1;
+}
+
+static int new_job(pid_t *pids, int k, pid_t pgid, char *cmd, int fg)
 {
 	int id = 1, i;
+	struct job *j;
 	for (i = 0; i < njobs; i++)
 		if (jobs[i].id >= id)
 			id = jobs[i].id + 1;
@@ -177,57 +217,154 @@ static int add_job(pid_t pid)
 		jcap = jcap ? jcap * 2 : 16;
 		jobs = xrealloc(jobs, jcap * sizeof *jobs);
 	}
-	jobs[njobs].id = id;
-	jobs[njobs].pid = pid;
-	jobs[njobs].done = 0;
-	jobs[njobs].st = 0;
-	njobs++;
+	j = &jobs[njobs++];
+	memset(j, 0, sizeof *j);
+	j->id = id;
+	j->pgid = pgid;
+	j->pids = xmalloc(k * sizeof *pids);
+	memcpy(j->pids, pids, k * sizeof *pids);
+	j->sts = xmalloc(k * sizeof *j->sts);
+	j->raws = xmalloc(k * sizeof *j->raws);
+	for (i = 0; i < k; i++)
+		j->sts[i] = pids[i] > 0 ? -1 : 1;
+	memset(j->raws, 0, k * sizeof *j->raws);
+	j->npids = k;
+	j->cmd = cmd;
+	j->fg = fg;
+	j->done = 1;
+	for (i = 0; i < k; i++)
+		if (j->sts[i] < 0)
+			j->done = 0;
+	if (!fg)
+		pick_current(id);
 	return id;
 }
 
 static void remove_job(int i)
 {
+	int id = jobs[i].id;
+	free(jobs[i].pids);
+	free(jobs[i].sts);
+	free(jobs[i].raws);
+	free(jobs[i].cmd);
 	memmove(&jobs[i], &jobs[i + 1], (njobs - i - 1) * sizeof *jobs);
 	njobs--;
+	if (id == cur_job) {
+		cur_job = prev_job;
+		pick_current(0);
+	} else if (id == prev_job) {
+		pick_current(0);
+	}
 }
 
-static void job_finished(pid_t pid, int st)
+static int job_result(struct job *j)
 {
-	int i;
+	int k, st = j->sts[j->npids - 1];
+	if (j->pipefail)
+		for (k = 0; k < j->npids; k++)
+			if (j->sts[k] > 0)
+				st = j->sts[k];
+	return st < 0 ? 0 : st;
+}
+
+static void job_status(pid_t pid, int st)
+{
+	int i, k;
 	for (i = 0; i < njobs; i++)
-		if (jobs[i].pid == pid) {
-			jobs[i].done = 1;
-			jobs[i].st = decode(st);
+		for (k = 0; k < jobs[i].npids; k++) {
+			if (jobs[i].pids[k] != pid || jobs[i].sts[k] >= 0)
+				continue;
+			if (WIFSTOPPED(st)) {
+				if (!jobs[i].stopped) {
+					jobs[i].stopped = WSTOPSIG(st);
+					jobs[i].notified = 0;
+					if (tty_fd >= 0)
+						tcgetattr(tty_fd, &jobs[i].tm);
+					jobs[i].have_tm = 1;
+				}
+			} else if (WIFCONTINUED(st)) {
+				jobs[i].stopped = 0;
+			} else {
+				int left = 0, m;
+				jobs[i].sts[k] = decode(st);
+				jobs[i].raws[k] = st;
+				for (m = 0; m < jobs[i].npids; m++)
+					if (jobs[i].sts[m] < 0)
+						left = 1;
+				if (!left)
+					jobs[i].done = 1;
+			}
+			return;
 		}
+}
+
+static const char *sig_text(int sig)
+{
+	static const char *const names[] = { "", "Hangup", "Interrupt", "Quit", "Illegal instruction",
+		"Trace/breakpoint trap", "Aborted", "Bus error", "Floating point exception", "Killed",
+		"User defined signal 1", "Segmentation fault", "User defined signal 2", "Broken pipe",
+		"Alarm clock", "Terminated" };
+	static char buf[24];
+	if (sig > 0 && sig < (int)(sizeof names / sizeof *names))
+		return names[sig];
+	snprintf(buf, sizeof buf, "Signal %d", sig);
+	return buf;
+}
+
+static void job_line(FILE *f, int i, int pids)
+{
+	char state[48], mark = jobs[i].id == cur_job ? '+' : jobs[i].id == prev_job ? '-' : ' ';
+	struct job *j = &jobs[i];
+	int raw = j->raws[j->npids - 1], st = job_result(j);
+	if (j->done && WIFSIGNALED(raw))
+		snprintf(state, sizeof state, "%s%s", sig_text(WTERMSIG(raw)), raw & 0x80 ? " (core dumped)" : "");
+	else if (j->done && st)
+		snprintf(state, sizeof state, "Exit %d", st);
+	else if (j->stopped)
+		snprintf(state, sizeof state, "%s", j->stopped == SIGTTIN ? "Stopped (tty input)" :
+			 j->stopped == SIGTTOU ? "Stopped (tty output)" : "Stopped");
+	else
+		snprintf(state, sizeof state, "%s", j->done ? "Done" : "Running");
+	if (pids)
+		fprintf(f, "[%d]%c %5d %-27s%s%s\n", j->id, mark, (int)j->pids[j->npids - 1], state, j->cmd,
+			!j->done && !j->stopped ? " &" : "");
+	else
+		fprintf(f, "[%d]%c  %-27s%s%s\n", j->id, mark, state, j->cmd, !j->done && !j->stopped ? " &" : "");
+	j->notified = 1;
 }
 
 void job_reap(void)
 {
 	pid_t pid;
 	int st, i;
-	while ((pid = waitpid(-1, &st, WNOHANG)) > 0)
-		job_finished(pid, st);
+	while ((pid = waitpid(-1, &st, WNOHANG | (jc ? WUNTRACED | WCONTINUED : 0))) > 0)
+		job_status(pid, st);
 	if (!interactive)
 		return;
 	for (i = 0; i < njobs;) {
-		if (!jobs[i].done) {
+		if (jobs[i].fg) {
 			i++;
-			continue;
+		} else if (jobs[i].done) {
+			job_line(stderr, i, 0);
+			remove_job(i);
+		} else {
+			if (jobs[i].stopped && !jobs[i].notified)
+				job_line(stderr, i, 0);
+			i++;
 		}
-		if (jobs[i].st)
-			dprintf(2, "[%d]  Exit %d\t\t%d\n", jobs[i].id, jobs[i].st, (int)jobs[i].pid);
-		else
-			dprintf(2, "[%d]  Done\t\t\t%d\n", jobs[i].id, (int)jobs[i].pid);
-		remove_job(i);
 	}
 }
 
-int jobs_list(void)
+int jobs_list(int pids)
 {
 	int i;
 	job_reap();
 	for (i = 0; i < njobs;) {
-		printf("[%d]  %s\t\t%d\n", jobs[i].id, jobs[i].done ? "Done" : "Running", (int)jobs[i].pid);
+		if (jobs[i].fg) {
+			i++;
+			continue;
+		}
+		job_line(stdout, i, pids);
 		if (jobs[i].done)
 			remove_job(i);
 		else
@@ -236,19 +373,36 @@ int jobs_list(void)
 	return 0;
 }
 
+static int all_digits(const char *s)
+{
+	if (!*s)
+		return 0;
+	for (; *s; s++)
+		if (*s < '0' || *s > '9')
+			return 0;
+	return 1;
+}
+
 static int find_job(const char *spec)
 {
 	int i, n;
+	if (!spec || !strcmp(spec, "%%") || !strcmp(spec, "%+") || !strcmp(spec, "%"))
+		return jidx(cur_job);
+	if (!strcmp(spec, "%-"))
+		return jidx(prev_job);
 	if (*spec == '%') {
-		n = spec[1] == '%' || spec[1] == '+' || !spec[1] ? (njobs ? jobs[njobs - 1].id : -1) : atoi(spec + 1);
-		for (i = 0; i < njobs; i++)
-			if (jobs[i].id == n)
+		if (all_digits(spec + 1))
+			return jidx(atoi(spec + 1));
+		for (i = njobs - 1; i >= 0; i--)
+			if (!jobs[i].fg && !strncmp(jobs[i].cmd, spec + 1, strlen(spec + 1)))
 				return i;
 		return -1;
 	}
+	if (!all_digits(spec))
+		return -1;
 	n = atoi(spec);
 	for (i = 0; i < njobs; i++)
-		if (jobs[i].pid == n)
+		if (!jobs[i].fg && n > 0 && (jobs[i].pids[jobs[i].npids - 1] == n || jobs[i].pgid == n))
 			return i;
 	return -1;
 }
@@ -256,71 +410,274 @@ static int find_job(const char *spec)
 pid_t job_pid(const char *spec)
 {
 	int i = find_job(spec);
-	return i < 0 ? -1 : jobs[i].pid;
+	if (i < 0)
+		return 0;
+	return jc && jobs[i].pgid ? -jobs[i].pgid : jobs[i].pids[jobs[i].npids - 1];
 }
 
-static int wait_pid(pid_t pid)
+static void report_signal(int st)
 {
-	int st = 0;
-	while (waitpid(pid, &st, 0) < 0) {
-		if (errno != EINTR)
-			return 127;
-		if (sigint && interactive)
-			return 130;
-		trap_check();
+	int sig;
+	if (!WIFSIGNALED(st))
+		return;
+	sig = WTERMSIG(st);
+	if (sig == SIGINT && interactive) {
+		write(2, "\n", 1);
+		sigint = 1;
+	} else if (sig == SIGSEGV) {
+		dprintf(2, "Segmentation fault\n");
+	} else if (sig == SIGKILL) {
+		dprintf(2, "Killed\n");
+	} else if (sig == SIGTERM && interactive) {
+		dprintf(2, "Terminated\n");
 	}
-	return decode(st);
+}
+
+static int wait_id(int id, int intr)
+{
+	int i, k, st;
+	pid_t pid;
+	for (;;) {
+		i = jidx(id);
+		if (i < 0)
+			return 127;
+		if (jobs[i].done)
+			return job_result(&jobs[i]);
+		if (jobs[i].stopped)
+			return 128 + jobs[i].stopped;
+		if (jc && jobs[i].pgid) {
+			pid = waitpid(-jobs[i].pgid, &st, WUNTRACED);
+		} else {
+			for (k = 0; jobs[i].sts[k] >= 0; k++)
+				;
+			pid = waitpid(jobs[i].pids[k], &st, WUNTRACED);
+		}
+		if (pid < 0) {
+			if (errno != EINTR) {
+				for (k = 0; k < jobs[i].npids; k++)
+					if (jobs[i].sts[k] < 0)
+						jobs[i].sts[k] = 127;
+				jobs[i].done = 1;
+				continue;
+			}
+			if (intr && sigint && interactive)
+				return 130;
+			if (intr)
+				trap_check();
+			continue;
+		}
+		job_status(pid, st);
+	}
 }
 
 int jobs_wait(int argc, char **argv)
 {
-	int i, j, st = 0;
+	int i, j, id, st = 0;
 	if (argc < 2) {
-		while (njobs) {
-			if (!jobs[0].done)
-				st = wait_pid(jobs[0].pid);
-			if (st == 130 && sigint)
-				return st;
-			remove_job(0);
+		for (i = 0; i < njobs; i++) {
+			if (jobs[i].fg || jobs[i].stopped || jobs[i].done)
+				continue;
+			id = jobs[i].id;
+			if (wait_id(id, 1) == 130 && sigint)
+				return 130;
+			i = -1;
 		}
+		for (i = 0; i < njobs;)
+			if (jobs[i].done && !jobs[i].fg)
+				remove_job(i);
+			else
+				i++;
 		return 0;
 	}
 	for (i = 1; i < argc; i++) {
 		j = find_job(argv[i]);
 		if (j < 0) {
-			sherr("wait: %s: no such job\n", argv[i]);
-			st = 127;
+			if (argv[i][0] == '%')
+				sherr("wait: %s: no such job\n", argv[i]);
+			else if (all_digits(argv[i]))
+				sherr("wait: pid %s is not a child of this shell\n", argv[i]);
+			else
+				sherr("wait: `%s': not a pid or valid job spec\n", argv[i]);
+			st = argv[i][0] == '%' || all_digits(argv[i]) ? 127 : 1;
 			continue;
 		}
-		st = jobs[j].done ? jobs[j].st : wait_pid(jobs[j].pid);
-		j = find_job(argv[i]);
-		if (j >= 0)
+		id = jobs[j].id;
+		st = wait_id(id, 1);
+		j = jidx(id);
+		if (j >= 0 && jobs[j].done)
 			remove_job(j);
 	}
 	return st;
 }
 
-static int wait_fg(pid_t pid)
+static void job_child(pid_t pgid, int fg)
 {
-	int st = 0, sig;
-	while (waitpid(pid, &st, 0) < 0) {
-		if (errno != EINTR)
-			return 127;
+	if (!jc)
+		return;
+	setpgid(0, pgid);
+	if (fg)
+		tcsetpgrp(tty_fd, getpgrp());
+}
+
+static void job_parent(pid_t pid, pid_t pgid)
+{
+	if (jc)
+		setpgid(pid, pgid ? pgid : pid);
+}
+
+static char *argv_line(char **argv)
+{
+	struct sbuf b = { 0 };
+	int i;
+	for (i = 0; argv && argv[i]; i++) {
+		if (i)
+			sb_putc(&b, ' ');
+		sb_puts(&b, argv[i]);
 	}
-	if (WIFSIGNALED(st)) {
-		sig = WTERMSIG(st);
-		if (sig == SIGINT && interactive) {
-			write(2, "\n", 1);
-			sigint = 1;
-		} else if (sig == SIGSEGV) {
-			dprintf(2, "Segmentation fault\n");
-		} else if (sig == SIGKILL) {
-			dprintf(2, "Killed\n");
-		} else if (sig == SIGTERM && interactive) {
-			dprintf(2, "Terminated\n");
+	sb_putc(&b, 0);
+	b.len--;
+	return sb_take(&b);
+}
+
+static int fg_wait(int id, int *sts)
+{
+	int i, st, k;
+	i = jidx(id);
+	if (jc)
+		tcsetpgrp(tty_fd, jobs[i].pgid);
+	st = wait_id(id, 0);
+	i = jidx(id);
+	if (jc) {
+		tcsetpgrp(tty_fd, shell_pgid);
+		if (jobs[i].stopped)
+			tcgetattr(tty_fd, &jobs[i].tm);
+		tcsetattr(tty_fd, TCSADRAIN, &shell_tm);
+	}
+	if (jobs[i].stopped) {
+		jobs[i].fg = 0;
+		pick_current(id);
+		write(2, "\n", 1);
+		job_line(stderr, i, 0);
+		for (k = 0; sts && k < jobs[i].npids; k++)
+			sts[k] = jobs[i].sts[k] >= 0 ? jobs[i].sts[k] : st;
+		return st;
+	}
+	report_signal(jobs[i].raws[jobs[i].npids - 1]);
+	for (k = 0; sts && k < jobs[i].npids; k++)
+		sts[k] = jobs[i].sts[k];
+	remove_job(i);
+	return st;
+}
+
+static int wait_group(pid_t *pids, int k, int *sts, struct node *n, char **argv)
+{
+	int id = new_job(pids, k, jc ? pids[0] : 0, n ? node_line(n) : argv_line(argv), 1);
+	jobs[jidx(id)].pipefail = opt_pipefail;
+	return fg_wait(id, sts);
+}
+
+static int wait_fg(pid_t pid, struct node *n, char **argv)
+{
+	return wait_group(&pid, 1, NULL, n, argv);
+}
+
+int jobs_stopped(void)
+{
+	int i;
+	job_reap();
+	for (i = 0; i < njobs; i++)
+		if (jobs[i].stopped && !jobs[i].done)
+			return 1;
+	return 0;
+}
+
+int exit_blocked(void)
+{
+	static long warned_at = -10;
+	if (!jc || !jobs_stopped() || cmd_seq == warned_at + 1)
+		return 0;
+	warned_at = cmd_seq;
+	dprintf(2, "There are stopped jobs.\n");
+	return 1;
+}
+
+int job_fg(int argc, char **argv, int bg)
+{
+	const char *who = bg ? "bg" : "fg";
+	char spec[32];
+	const char *s = argc > 1 ? argv[1] : NULL;
+	int j, id;
+	if (!jc) {
+		sherr("%s: no job control\n", who);
+		return 1;
+	}
+	if (s && all_digits(s) && strlen(s) < 20) {
+		snprintf(spec, sizeof spec, "%%%s", s);
+		s = spec;
+	}
+	j = find_job(s);
+	if (j < 0 || jobs[j].fg) {
+		sherr("%s: %s: no such job\n", who, argc > 1 ? argv[1] : "current");
+		return 1;
+	}
+	id = jobs[j].id;
+	if (jobs[j].done) {
+		sherr("%s: job has terminated\n", who);
+		remove_job(j);
+		return 1;
+	}
+	pick_current(id);
+	if (bg) {
+		if (!jobs[j].stopped) {
+			sherr("bg: job %d already in background\n", id);
+			return 0;
 		}
+		jobs[j].stopped = 0;
+		printf("[%d]+ %s &\n", id, jobs[j].cmd);
+		fflush(stdout);
+		kill(-jobs[j].pgid, SIGCONT);
+		return 0;
 	}
-	return decode(st);
+	printf("%s\n", jobs[j].cmd);
+	fflush(stdout);
+	jobs[j].fg = 1;
+	tcsetpgrp(tty_fd, jobs[j].pgid);
+	if (jobs[j].have_tm)
+		tcsetattr(tty_fd, TCSADRAIN, &jobs[j].tm);
+	if (jobs[j].stopped) {
+		jobs[j].stopped = 0;
+		kill(-jobs[j].pgid, SIGCONT);
+	}
+	return fg_wait(id, NULL);
+}
+
+void job_init(void)
+{
+	pid_t pg;
+	int fd;
+	if (!isatty(0))
+		return;
+	fd = fcntl(0, F_DUPFD_CLOEXEC, 255);
+	if (fd < 0)
+		return;
+	while ((pg = tcgetpgrp(fd)) >= 0 && pg != getpgrp())
+		kill(-getpgrp(), SIGTTIN);
+	signal(SIGTSTP, SIG_IGN);
+	signal(SIGTTIN, SIG_IGN);
+	signal(SIGTTOU, SIG_IGN);
+	shell_pgid = getpid();
+	if (getpgrp() != shell_pgid)
+		setpgid(0, shell_pgid);
+	if (tcsetpgrp(fd, shell_pgid) < 0) {
+		signal(SIGTSTP, SIG_DFL);
+		signal(SIGTTIN, SIG_DFL);
+		signal(SIGTTOU, SIG_DFL);
+		close(fd);
+		return;
+	}
+	tcgetattr(fd, &shell_tm);
+	tty_fd = fd;
+	jc = 1;
 }
 
 static int save_fd(struct rstack *s, int fd)
@@ -388,16 +745,6 @@ static int text_fd(const char *text)
 		return -1;
 	}
 	return p[0];
-}
-
-static int all_digits(const char *s)
-{
-	if (!*s)
-		return 0;
-	for (; *s; s++)
-		if (*s < '0' || *s > '9')
-			return 0;
-	return 1;
 }
 
 static int do_redir(struct redir *r, struct rstack *s)
@@ -715,10 +1062,12 @@ int run_external(char **argv)
 		return 1;
 	}
 	if (pid == 0) {
+		job_child(0, 1);
 		in_child();
 		exec_external(argv);
 	}
-	return wait_fg(pid);
+	job_parent(pid, 0);
+	return wait_fg(pid, NULL, argv);
 }
 
 static int exp_error(void)
@@ -806,6 +1155,8 @@ static int run_simple(struct node *n, int flags)
 		return 1;
 	}
 	if (pid == 0) {
+		if (!(flags & F_NOFORK))
+			job_child(0, 1);
 		in_child();
 		for (i = 0; i < n->nassigns; i++)
 			if (assign(n->assigns[i], 1, 0) < 0)
@@ -814,8 +1165,10 @@ static int run_simple(struct node *n, int flags)
 			_exit(1);
 		exec_external(argv.v);
 	}
+	job_parent(pid, 0);
+	st = wait_fg(pid, n, NULL);
 	strv_free(&argv);
-	return wait_fg(pid);
+	return st;
 }
 
 static int run_pipe(struct node *n, int flags)
@@ -823,7 +1176,7 @@ static int run_pipe(struct node *n, int flags)
 	struct node **el;
 	struct node *m;
 	pid_t *pids;
-	int k = 1, i, in = -1, p[2], st = 0, last = 0;
+	int k = 1, i, in = -1, p[2], st = 0, last = 0, *sts;
 
 	for (m = n; m->type == N_PIPE; m = m->a)
 		k++;
@@ -841,6 +1194,7 @@ static int run_pipe(struct node *n, int flags)
 		}
 		pids[i] = fork();
 		if (pids[i] == 0) {
+			job_child(i ? pids[0] : 0, 1);
 			in_child();
 			if (in >= 0) {
 				dup2(in, 0);
@@ -854,6 +1208,8 @@ static int run_pipe(struct node *n, int flags)
 			exec_node(el[i], (flags & ~F_COND) | F_NOFORK);
 			shell_exit(status);
 		}
+		if (pids[i] > 0)
+			job_parent(pids[i], pids[0]);
 		if (in >= 0)
 			close(in);
 		if (i < k - 1) {
@@ -869,11 +1225,14 @@ static int run_pipe(struct node *n, int flags)
 			break;
 		}
 	}
+	sts = xmalloc((k + 1) * sizeof *sts);
+	wait_group(pids, k, sts, n, NULL);
 	for (i = 0; i < k; i++) {
-		last = wait_fg(pids[i]);
+		last = sts[i];
 		if (opt_pipefail && last)
 			st = last;
 	}
+	free(sts);
 	if (!opt_pipefail && k)
 		st = last;
 	free(el);
@@ -890,10 +1249,13 @@ static int run_bg(struct node *n)
 		return 1;
 	}
 	if (pid == 0) {
-		int was = interactive;
+		int was = interactive, wasjc = jc;
+		job_child(0, 0);
 		in_child();
-		signal(SIGINT, SIG_IGN);
-		signal(SIGQUIT, SIG_IGN);
+		if (!wasjc) {
+			signal(SIGINT, SIG_IGN);
+			signal(SIGQUIT, SIG_IGN);
+		}
 		if (!was) {
 			fd = open("/dev/null", O_RDONLY);
 			if (fd > 0) {
@@ -905,7 +1267,8 @@ static int run_bg(struct node *n)
 		shell_exit(status);
 	}
 	last_bg = pid;
-	id = add_job(pid);
+	job_parent(pid, 0);
+	id = new_job(&pid, 1, jc ? pid : 0, node_line(n->a), 0);
 	if (interactive)
 		dprintf(2, "[%d] %d\n", id, (int)pid);
 	return 0;
@@ -919,14 +1282,17 @@ static int run_subshell(struct node *n, int flags)
 		return 1;
 	}
 	if (pid == 0) {
-		if (!(flags & F_NOFORK))
+		if (!(flags & F_NOFORK)) {
+			job_child(0, 1);
 			in_child();
+		}
 		if (apply_redirs(n->redirs, n->nredirs, NULL) < 0)
 			_exit(1);
 		exec_node(n->a, flags & ~F_NOFORK);
 		shell_exit(status);
 	}
-	return wait_fg(pid);
+	job_parent(pid, 0);
+	return wait_fg(pid, n, NULL);
 }
 
 static int loop_end(void)
@@ -1238,7 +1604,14 @@ void run_cmdsub(const char *src, struct sbuf *out)
 			dup2(p[1], 1);
 			close(p[1]);
 		}
-		in_child();
+		if (jc) {
+			in_child();
+			signal(SIGTSTP, SIG_IGN);
+			signal(SIGTTIN, SIG_IGN);
+			signal(SIGTTOU, SIG_IGN);
+		} else {
+			in_child();
+		}
 		opt_errexit = 0;
 		src_depth = 0;
 		run_source(src, NULL);
