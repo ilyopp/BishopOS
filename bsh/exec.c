@@ -119,11 +119,28 @@ int func_unset(const char *name)
 	return 1;
 }
 
-void func_list(void)
+void func_list(int bodies)
 {
-	int i;
+	int *order = xmalloc((nfuncs + 1) * sizeof *order), i, j, t;
+	char *s;
 	for (i = 0; i < nfuncs; i++)
-		printf("declare -f %s\n", funcs[i].name);
+		order[i] = i;
+	for (i = 1; i < nfuncs; i++) {
+		t = order[i];
+		for (j = i; j > 0 && strcmp(funcs[order[j - 1]].name, funcs[t].name) > 0; j--)
+			order[j] = order[j - 1];
+		order[j] = t;
+	}
+	for (i = 0; i < nfuncs; i++) {
+		if (!bodies) {
+			printf("declare -f %s\n", funcs[order[i]].name);
+			continue;
+		}
+		s = func_text(funcs[order[i]].name, funcs[order[i]].body);
+		fputs(s, stdout);
+		free(s);
+	}
+	free(order);
 }
 
 int call_function(struct node *body, int argc, char **argv, int flags)
@@ -552,7 +569,7 @@ static int expand_args(struct node *n, struct strv *argv)
 		if (decl && assignment_len(n->words[i])) {
 			const char *w = n->words[i], *v = w + assignment_len(w) + 1;
 			size_t vl;
-			if (*v == '=')
+			if (w[assignment_len(w)] == '+')
 				v++;
 			vl = strlen(v);
 			if (vl >= 2 && *v == '(' && v[vl - 1] == ')') {

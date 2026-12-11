@@ -1,0 +1,18 @@
+../arrfix.bsh: line 1: read: m: not an indexed array
+rc=1 1
+{a {b $a $b x1y x3y x5y x7y x9y
+8
+../arrfix.bsh: line 4: brace expansion: failed to allocate memory for 99999999999 elements
+17
+A B C D E F G H I J K L M N O P Q R S T U V W X Y Z [  ] ^ _ ` a b c d e f g h i j k l m n o p q r s t u v w x y z
+../arrfix.bsh: line 6: x: cannot convert associative to indexed array
+declare -ai n=([0]="1" [1]="2" [2]="5" [3]="5")
+declare -a a=([0]="7" [1]="8")
+=(x)
+3 1
+../arrfix.bsh: line 11: declare: x: cannot convert associative to indexed array
+rc=1
+../arrfix.bsh: line 12: x: cannot convert associative to indexed array
+../arrfix.bsh: line 13: declare: y: cannot convert indexed to associative array
+rc=1
+../arrfix.bsh: line 14: y: cannot convert indexed to associative array

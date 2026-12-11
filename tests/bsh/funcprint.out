@@ -1,0 +1,137 @@
+f () 
+{ 
+    echo a;
+    echo "b $x" | tr a b && true || false;
+    x=1 y=2 cmd > out 2>&1 < in
+}
+g () 
+{ 
+    if [ -n "$1" ]; then
+        echo yes;
+    else
+        if true; then
+            echo mid;
+            echo mid2;
+        else
+            echo no;
+        fi;
+    fi;
+    while read l; do
+        echo $l;
+    done < file;
+    until false; do
+        break;
+    done
+}
+h () 
+{ 
+    for i in 1 2 "3 4";
+    do
+        echo $i;
+    done;
+    for ((i=0; i<3; i++))
+    do
+        echo $i;
+    done;
+    for j in "$@";
+    do
+        :;
+    done;
+    case $1 in 
+        a | b)
+            echo ab
+        ;;
+        *)
+            echo other;
+            echo more
+        ;;
+    esac
+}
+k () 
+{ 
+    ( cd /tmp;
+    ls );
+    { 
+        echo grp;
+        echo grp2
+    } > /dev/null;
+    [[ -n $x && $y == z* ]];
+    (( i++ ));
+    ! true;
+    sleep 1 & echo $(date) `date`;
+    cat <<EOT
+body $x
+EOT
+
+}
+l () 
+{ 
+    local a=(1 2) b;
+    echo ${a[@]}
+}
+m () 
+{ 
+    ( echo subshell )
+}
+m is a function
+m () 
+{ 
+    ( echo subshell )
+}
+declare -f f
+declare -f g
+declare -f h
+declare -f k
+declare -f l
+declare -f m
+f () 
+{ 
+n () 
+{ 
+    x=1;
+    > empty;
+    echo a >> log 2> /dev/null;
+    cat <<-'X'
+t1
+X
+
+    echo after
+    function inner () 
+    { 
+        echo in
+    };
+    case a in 
+        *)
+
+        ;;
+        b)
+            echo
+        ;;
+    esac;
+    if a; then
+        :;
+    fi;
+    a & b & c
+}
+o () 
+{ 
+    :
+} > /dev/null
+p () 
+{ 
+    exec 3<&0 4>&-;
+    echo hi 1>&2 2>&1;
+    cat < x > y;
+    [[ ! -e f || ( a == b ) ]]
+}
+q () 
+{ 
+    while :; do
+        if true; then
+            for x in a;
+            do
+                echo;
+            done;
+        fi;
+    done
+}

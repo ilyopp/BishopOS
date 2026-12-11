@@ -1,0 +1,14 @@
+declare -A m; m[a]=1; m[b]=2; read -a m <<<"x y z"; echo "rc=$? ${m[a]}"
+echo {{a,b} \${a,b} x{1..10..02}y
+echo {9223372036854775800..9223372036854775807} | wc -w
+echo {1..99999999999} | wc -c
+echo {A..z}
+declare -A x=([a]=1); declare -a x=(1 2); declare -p x
+n=(1 2); declare -i n; n[2]="n[3]=5"; declare -p n
+f() { local a[1]; }; a=(7 8); f; declare -p a
+declare a==\(x\); echo "$a"
+b=(1 2 3); echo ${#b[@]} ${#b[1]}
+declare -A x=([a]=1); declare -a x; echo rc=$?
+declare -a x=(1); echo rc=$?
+declare -a y=(1); declare -A y; echo rc=$?
+declare -A y=([k]=1); echo rc=$?

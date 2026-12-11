@@ -676,6 +676,9 @@ static int b_printf(int argc, char **argv)
 			case 'X':
 				fmt_num(&o, *f, flags, width, prec, arg ? to_num(arg, &err) : 0);
 				break;
+			case 'f': case 'F': case 'e': case 'E': case 'g': case 'G':
+				fmt_float(&o, *f, flags, width, prec, arg, &err);
+				break;
 			default:
 				sherr("printf: `%c': invalid format character\n", *f);
 				err = 1;
@@ -997,18 +1000,26 @@ static int declare_one(const char *who, char *arg, int export, int ro, int local
 		local_declare(name);
 	if (integer)
 		var_set_integer(name, integer > 0);
-	if (kind && arr_kind(name) != kind && (!eq || !compound || app) && arr_make(name, kind) < 0)
+	if (kind && arr_kind(name) > 0 && arr_kind(name) != kind && (!eq || !compound || app)) {
+		sherr("%s: %s: cannot convert %s to %s array\n", who, name, kind == 1 ? "associative" : "indexed",
+			kind == 1 ? "indexed" : "associative");
 		r = -1;
+	} else if (kind && arr_kind(name) != kind && (!eq || !compound || app) && arr_make(name, kind) < 0) {
+		r = -1;
+	}
 	if (!r && eq) {
 		if (compound && !strchr(target, '[')) {
-			if (kind && arr_kind(name) != kind && !app)
+			if (kind && arr_kind(name) != kind && !app) {
 				r = arr_clear(name, kind);
+				if (r < 0 && arr_kind(name) > 0)
+					abort_line = 1;
+			}
 			if (!r)
 				r = expand_array_list(name, eq + 1, app);
 		} else {
 			r = ref_set(target, eq + 1, app);
 		}
-	} else if (!r && local && !kind) {
+	} else if (!r && local && !kind && !strchr(target, '[')) {
 		var_unset(name);
 	}
 	if (r == 0 && export)
@@ -1040,7 +1051,7 @@ static int b_declare(int argc, char **argv)
 			case 'x': export = argv[i][0] == '-' ? 1 : 2; break;
 			case 'r': ro = 1; break;
 			case 'g': global = 1; break;
-			case 'f':
+			case 'f': funcs = funcs ? funcs : 2; break;
 			case 'F': funcs = 1; break;
 			case 'p': print = 1; break;
 			case 'a': kind = 1; break;
@@ -1057,8 +1068,26 @@ static int b_declare(int argc, char **argv)
 		}
 	}
 	if (funcs) {
-		func_list();
-		return 0;
+		if (i == argc) {
+			func_list(funcs == 2);
+			return 0;
+		}
+		for (; i < argc; i++) {
+			struct node *fn = func_get(argv[i]);
+			char *t;
+			if (!fn) {
+				st = 1;
+				continue;
+			}
+			if (funcs == 1) {
+				printf("%s\n", argv[i]);
+				continue;
+			}
+			t = func_text(argv[i], fn);
+			fputs(t, stdout);
+			free(t);
+		}
+		return st;
 	}
 	if (i == argc) {
 		if (print && !export && !ro)
@@ -1229,7 +1258,10 @@ static int b_read(int argc, char **argv)
 #define IS_WS(x) (IS_IFS(x) && strchr(" \t\n", line.s[x]))
 	if (arr) {
 		long idx = 0;
-		if (arr_clear(arr, 1) < 0)
+		if (arr_kind(arr) == 2) {
+			sherr("read: %s: not an indexed array\n", arr);
+			st = 1;
+		} else if (arr_clear(arr, 1) < 0)
 			st = 1;
 		pos = 0;
 		while (!st && pos < line.len) {
@@ -1469,6 +1501,11 @@ static int describe(const char *name, int mode)
 	}
 	if (func_get(name) && mode != 'p') {
 		printf(mode == 't' ? "function\n" : mode == 'v' ? "%s\n" : "%s is a function\n", name);
+		if (!mode || mode == 'V') {
+			char *t = func_text(name, func_get(name));
+			fputs(t, stdout);
+			free(t);
+		}
 		return 0;
 	}
 	if (builtin_get(name) && mode != 'p') {

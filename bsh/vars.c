@@ -162,8 +162,10 @@ static int set_raw(const char *name, const char *value, int export)
 	int i = find(name);
 	char *v;
 	if (i >= 0 && vars[i].kind) {
-		struct elem *e = elem_find(&vars[i], 0, "0", 1);
+		struct elem *e;
 		v = int_value(&vars[i], value);
+		i = find(name);
+		e = elem_find(&vars[i], 0, "0", 1);
 		free(e->val);
 		e->val = v;
 		if (export)
@@ -530,6 +532,11 @@ int arr_clear(const char *name, int kind)
 		sherr("%s: readonly variable\n", name);
 		return -1;
 	}
+	if (i >= 0 && vars[i].kind && vars[i].kind != kind) {
+		sherr("%s: cannot convert %s to %s array\n", name, vars[i].kind == 1 ? "indexed" : "associative",
+			kind == 1 ? "indexed" : "associative");
+		return -1;
+	}
 	if (i >= 0 && vars[i].kind) {
 		clear_elems(&vars[i]);
 		return 0;
@@ -555,24 +562,52 @@ int arr_set(const char *name, long idx, const char *key, const char *val, int ap
 			return -1;
 		i = find(name);
 	}
-	e = elem_find(&vars[i], idx, vars[i].kind == 2 ? key : NULL, 1);
-	if (vars[i].integer && append) {
-		char buf[64];
-		long a = 0, b = 0;
-		arith_eval(e->val ? e->val : "0", &a);
-		arith_eval(val, &b);
-		snprintf(buf, sizeof buf, "%ld", a + b);
-		nv = xstrdup(buf);
-	} else if (append && e->val) {
-		nv = xmalloc(strlen(e->val) + strlen(val) + 1);
-		strcpy(nv, e->val);
-		strcat(nv, val);
-	} else {
-		nv = int_value(&vars[i], val);
+	{
+		char kbuf[32];
+		const char *k = key;
+		const char *old;
+		if (vars[i].kind == 2 && !k) {
+			snprintf(kbuf, sizeof kbuf, "%ld", idx);
+			k = kbuf;
+		}
+		e = elem_find(&vars[i], idx, vars[i].kind == 2 ? k : NULL, 0);
+		old = e ? e->val : NULL;
+		if (vars[i].integer && append) {
+			char buf[64];
+			long a = 0, b = 0;
+			char *o = xstrdup(old ? old : "0");
+			arith_eval(o, &a);
+			free(o);
+			arith_eval(val, &b);
+			snprintf(buf, sizeof buf, "%ld", a + b);
+			nv = xstrdup(buf);
+		} else if (append && old) {
+			nv = xmalloc(strlen(old) + strlen(val) + 1);
+			strcpy(nv, old);
+			strcat(nv, val);
+		} else {
+			nv = int_value(&vars[i], val);
+		}
+		i = find(name);
+		if (i < 0 || !vars[i].kind) {
+			free(nv);
+			return -1;
+		}
+		e = elem_find(&vars[i], idx, vars[i].kind == 2 ? k : NULL, 1);
+		free(e->val);
+		e->val = nv;
 	}
-	free(e->val);
-	e->val = nv;
 	return 0;
+}
+
+int arr_count(const char *name)
+{
+	int i = find(name);
+	if (i < 0)
+		return 0;
+	if (!vars[i].kind)
+		return vars[i].value != NULL;
+	return vars[i].nel;
 }
 
 const char *arr_get(const char *name, long idx, const char *key)

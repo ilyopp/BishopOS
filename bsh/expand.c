@@ -433,6 +433,13 @@ static void array_brace(struct ex *x, const char *name, int star, int indirect, 
 	long n, i, off, cnt, *idx;
 	int colon, use, indexed = arr_kind(name) != 2;
 	const char *q;
+	if (len_op && !indirect) {
+		if (op != end)
+			bad(p, end);
+		snprintf(buf, sizeof buf, "%d", arr_count(name));
+		put_str(x, buf, dq);
+		return;
+	}
 	n = arr_list(name, &vals, &keys);
 	idx = xmalloc((n + 1) * sizeof *idx);
 	for (i = 0; i < n; i++)
@@ -1115,7 +1122,7 @@ static int seq_num(const char *s, const char *e, long *v, int *width)
 		return 0;
 	*width = (p[0] == '0' && e - p > 1) ? (int)(e - s) : 0;
 	for (; p < e; p++) {
-		if (*p < '0' || *p > '9')
+		if (*p < '0' || *p > '9' || n > (0x7fffffffffffffffL - (*p - '0')) / 10)
 			return 0;
 		n = n * 10 + *p - '0';
 	}
@@ -1150,14 +1157,19 @@ static int brace_seq(const char *s, const char *e, struct strv *alts)
 	} else if (!seq_num(s, d1, &a, &wa) || !seq_num(d1 + 2, d2 ? d2 : e, &b, &wb)) {
 		return 0;
 	}
-	if (d2 && (!seq_num(d2 + 2, e, &step, &ws) || ws))
+	if (d2 && !seq_num(d2 + 2, e, &step, &ws))
 		return 0;
 	if (step < 0)
 		step = -step;
 	if (!step)
 		step = 1;
 	w = wa > wb ? wa : wb;
-	for (i = a; a <= b ? i <= b : i >= b; i += a <= b ? step : -step) {
+	if ((a <= b ? (unsigned long)b - (unsigned long)a : (unsigned long)a - (unsigned long)b) / (unsigned long)step >= 1ul << 24) {
+		sherr("brace expansion: failed to allocate memory for %lu elements\n",
+		      (a <= b ? (unsigned long)b - (unsigned long)a : (unsigned long)a - (unsigned long)b) / (unsigned long)step + 1);
+		return 0;
+	}
+	for (i = a;; i += a <= b ? step : -step) {
 		if (chars && i == '\\')
 			snprintf(buf, sizeof buf, "''");
 		else if (chars && i == '\'')
@@ -1169,6 +1181,9 @@ static int brace_seq(const char *s, const char *e, struct strv *alts)
 		else
 			snprintf(buf, sizeof buf, "%ld", i);
 		strv_push(alts, xstrdup(buf));
+		if (a <= b ? (unsigned long)b - (unsigned long)i < (unsigned long)step
+			   : (unsigned long)i - (unsigned long)b < (unsigned long)step)
+			break;
 	}
 	return 1;
 }
@@ -1180,7 +1195,11 @@ static void brace_expand(const char *w, struct strv *out)
 	struct sbuf b = { 0 };
 	int depth, i, comma;
 	for (p = w; p < end; p++) {
-		if (*p != '{' || (p > w && p[-1] == '$')) {
+		if (*p == '$' && p + 1 < end && p[1] == '{') {
+			p = brace_skip(p, end);
+			continue;
+		}
+		if (*p != '{') {
 			p = brace_skip(p, end);
 			continue;
 		}
@@ -1197,7 +1216,7 @@ static void brace_expand(const char *w, struct strv *out)
 				q = brace_skip(q, end);
 		}
 		if (q >= end)
-			break;
+			continue;
 		if (comma) {
 			depth = 0;
 			for (start = p + 1, q = p + 1;; q++) {
@@ -1426,19 +1445,26 @@ int subscript(const char *name, const char *sub, long *idx, char **key)
 		*key = expand_str(sub);
 		if (!**key) {
 			sherr("%s: bad array subscript\n", name);
+			if (!exp_failed)
+				exp_failed = 1;
 			free(*key);
 			*key = NULL;
 			return -1;
 		}
 		return exp_failed ? -1 : 0;
 	}
-	if (arith_text(sub, idx) < 0)
+	if (arith_text(sub, idx) < 0) {
+		if (!exp_failed)
+			exp_failed = 1;
 		return -1;
+	}
 	if (*idx < 0) {
 		max = arr_max(name);
 		*idx += max + 1;
 		if (*idx < 0) {
 			sherr("%s[%s]: bad array subscript\n", name, sub);
+			if (!exp_failed)
+				exp_failed = 1;
 			return -1;
 		}
 	}

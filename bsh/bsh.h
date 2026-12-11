@@ -134,6 +134,7 @@ int arr_set(const char *name, long idx, const char *key, const char *val, int ap
 const char *arr_get(const char *name, long idx, const char *key);
 int arr_unset(const char *name, long idx, const char *key);
 long arr_max(const char *name);
+int arr_count(const char *name);
 int arr_list(const char *name, char ***vals, char ***keys);
 void var_set_integer(const char *name, int on);
 int var_declared(const char *name);
@@ -175,7 +176,9 @@ char *find_in_path(const char *name);
 int run_external(char **argv);
 struct node *func_get(const char *name);
 int func_unset(const char *name);
-void func_list(void);
+void func_list(int bodies);
+char *func_text(const char *name, struct node *fn);
+void fmt_float(struct sbuf *o, char conv, const char *flags, int width, int prec, const char *arg, int *err);
 int jobs_list(void);
 int jobs_wait(int argc, char **argv);
 pid_t job_pid(const char *spec);
