@@ -1,0 +1,29 @@
+mkdir -p src/sub/deep src/empty
+echo hello > src/a.txt
+echo world > src/sub/b.txt
+: > src/sub/deep/zero
+ln -s a.txt src/link
+ln src/a.txt src/sub/hard
+chmod 751 src/sub
+tar -cf one.tar src
+tar -tf one.tar | sort
+tar -cf two.tar --owner=0 --group=0 --mtime=@0 src
+tar -cf three.tar --owner=0 --group=0 --mtime=@0 src
+cmp two.tar three.tar && echo reproducible
+mkdir out
+tar -xf one.tar -C out
+cat out/src/a.txt out/src/sub/b.txt out/src/link out/src/sub/hard
+set -- $(ls -l out/src | grep sub)
+echo "$1"
+tar -xf one.tar -C out --strip-components=2 src/sub/b.txt
+cat out/b.txt
+tar -tf one.tar src/sub/deep | sort
+tar -tf one.tar nothere; echo st=$?
+tar -xf missing.tar; echo st=$?
+tar -cf - src/a.txt | tar -tf -
+sha256sum src/a.txt src/sub/b.txt > sums
+sha256sum -c sums
+echo changed > src/a.txt
+sha256sum -c sums; echo st=$?
+sha256sum --status -c sums; echo st=$?
+echo abc | sha256sum

@@ -55,6 +55,8 @@ unsigned int getuid(void);
 void sync(void);
 int fsync(int);
 int fchown(int, unsigned int, unsigned int);
+int chown(const char *, unsigned int, unsigned int);
+int lchown(const char *, unsigned int, unsigned int);
 int sethostname(const char *, size_t);
 
 #endif

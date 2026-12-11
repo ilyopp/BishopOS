@@ -1,0 +1,33 @@
+src/
+src/a.txt
+src/empty/
+src/link
+src/sub/
+src/sub/b.txt
+src/sub/deep/
+src/sub/deep/zero
+src/sub/hard
+reproducible
+hello
+world
+hello
+hello
+drwxr-x--x
+world
+src/sub/deep/
+src/sub/deep/zero
+tar: nothere: Not found in archive
+tar: Exiting with failure status due to previous errors
+st=2
+tar: missing.tar: Cannot open: No such file or directory
+tar: Error is not recoverable: exiting now
+st=2
+src/a.txt
+src/a.txt: OK
+src/sub/b.txt: OK
+src/a.txt: FAILED
+src/sub/b.txt: OK
+sha256sum: WARNING: 1 computed checksum did NOT match
+st=1
+st=1
+edeaaff3f1774ad2888673770c6d64097e391bc362d7d6fb34982ddf0efd18cb  -

@@ -47,6 +47,16 @@ int fchown(int fd, unsigned int uid, unsigned int gid)
 	return syscall3(SYS_fchown, fd, uid, gid);
 }
 
+int chown(const char *path, unsigned int uid, unsigned int gid)
+{
+	return syscall3(SYS_chown, path, uid, gid);
+}
+
+int lchown(const char *path, unsigned int uid, unsigned int gid)
+{
+	return syscall3(SYS_lchown, path, uid, gid);
+}
+
 int access(const char *path, int mode)
 {
 	return syscall2(SYS_access, path, mode);

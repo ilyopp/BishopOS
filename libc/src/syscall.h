@@ -42,7 +42,9 @@
 #define SYS_readlink     89
 #define SYS_chmod        90
 #define SYS_fchmod       91
+#define SYS_chown        92
 #define SYS_fchown       93
+#define SYS_lchown       94
 #define SYS_umask        95
 #define SYS_sysinfo      99
 #define SYS_getuid       102

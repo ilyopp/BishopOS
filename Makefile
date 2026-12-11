@@ -8,7 +8,7 @@ CFLAGS := -Os -static -nostdlib -nostdinc -ffreestanding -fno-builtin \
 LDFLAGS := -Wl,--gc-sections -s
 
 LIBC_SRC := $(wildcard libc/src/*.c)
-LIBC_ASM := libc/arch/x86_64/sigrestore.S libc/arch/x86_64/setjmp.S libc/arch/x86_64/x87.S
+LIBC_ASM := libc/arch/x86_64/sigrestore.S libc/arch/x86_64/setjmp.S libc/arch/x86_64/x87.S libc/arch/x86_64/sha256ni.S
 LIBC_OBJ := $(LIBC_SRC:%.c=build/%.o) $(LIBC_ASM:%.S=build/%.o)
 LIBC_HDR := $(shell find libc -name '*.h')
 CRT0     := build/libc/arch/x86_64/crt0.o
