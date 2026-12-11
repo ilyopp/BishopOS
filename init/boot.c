@@ -2,6 +2,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
@@ -13,8 +14,9 @@
 #define INIT "/sbin/init"
 
 static const struct timespec forever = { 3600, 0 };
-static char *const init_argv[] = { "init", NULL };
-static char *const init_env[] = { "PATH=/bin:/sbin", "HOME=/root", "TERM=linux", NULL };
+static char init_path[256] = INIT;
+static char *init_argv[] = { init_path, NULL };
+static char *init_env[64];
 
 static void hang(void)
 {
@@ -85,13 +87,20 @@ static int flag(const char *cmdline, const char *key)
 	return arg(cmdline, key, v, sizeof v) == 1 && !*v;
 }
 
-static int mount_root(const char *dev, const char *type, int flags, int wait_ms)
+static int resolve(const char *spec, char *dev, size_t size);
+
+static int mount_root(const char *spec, char *dev, size_t size, const char *type, int flags, int wait_ms)
 {
-	struct timespec tick = { 0, 50000000 };
+	struct timespec tick = { 0, 20000000 };
 	int err = ENODEV;
 	struct stat st;
+	int scan = 0, by_id = !strncmp(spec, "LABEL=", 6) || !strncmp(spec, "UUID=", 5);
 	for (;;) {
-		if (stat(dev, &st) < 0)
+		if (by_id && scan++ % 10)
+			err = ENOENT;
+		else if (resolve(spec, dev, size) < 0)
+			err = ENOENT;
+		else if (stat(dev, &st) < 0)
 			err = errno;
 		else if (mount(dev, NEWROOT, type, flags, NULL) == 0)
 			return 0;
@@ -99,7 +108,7 @@ static int mount_root(const char *dev, const char *type, int flags, int wait_ms)
 			err = errno;
 		if (err != ENOENT && err != ENXIO && err != ENOTBLK)
 			break;
-		if (wait_ms >= 0 && (wait_ms -= 50) < 0)
+		if (wait_ms >= 0 && (wait_ms -= 20) < 0)
 			break;
 		nanosleep(&tick, NULL);
 	}
@@ -132,10 +141,86 @@ static void wipe(const char *dir, unsigned long root_dev)
 	closedir(d);
 }
 
+static void setup_env(char **envp)
+{
+	static const char *const defaults[] = { "PATH=/bin:/sbin", "HOME=/root", "TERM=linux" };
+	int n = 0, i, j, have;
+	for (i = 0; i < 3; i++) {
+		have = 0;
+		for (j = 0; envp && envp[j]; j++)
+			if (!strncmp(envp[j], defaults[i], strchr(defaults[i], '=') - defaults[i] + 1) &&
+			    strcmp(envp[j], "HOME=/"))
+				have = 1;
+		if (!have)
+			init_env[n++] = (char *)defaults[i];
+	}
+	for (j = 0; envp && envp[j] && n < 63; j++)
+		if (strcmp(envp[j], "HOME=/"))
+			init_env[n++] = envp[j];
+	init_env[n] = NULL;
+}
+
+static int ext_id(const char *dev, char *label, char *uuid)
+{
+	unsigned char sb[256];
+	int fd = open(dev, O_RDONLY), i;
+	ssize_t n = -1;
+	if (fd >= 0) {
+		if (lseek(fd, 1024, SEEK_SET) == 1024)
+			n = read(fd, sb, sizeof sb);
+		close(fd);
+	}
+	if (n < (ssize_t)sizeof sb || sb[0x38] != 0x53 || sb[0x39] != 0xef)
+		return -1;
+	memcpy(label, sb + 0x78, 16);
+	label[16] = 0;
+	for (i = 0; i < 16; i++)
+		snprintf(uuid + i * 2 + (i >= 4) + (i >= 6) + (i >= 8) + (i >= 10), 3, "%02x", sb[0x68 + i]);
+	uuid[8] = uuid[13] = uuid[18] = uuid[23] = '-';
+	uuid[36] = 0;
+	return 0;
+}
+
+static int same_uuid(const char *a, const char *b)
+{
+	for (; *a && *b; a++, b++)
+		if ((*a | 32) != (*b | 32))
+			return 0;
+	return *a == *b;
+}
+
+static int resolve(const char *spec, char *dev, size_t size)
+{
+	DIR *d;
+	struct dirent *e;
+	char path[300], label[17], uuid[37];
+	int bylabel = !strncmp(spec, "LABEL=", 6), byuuid = !strncmp(spec, "UUID=", 5), found = 0;
+	if (!bylabel && !byuuid) {
+		snprintf(dev, size, "%s", spec);
+		return 0;
+	}
+	d = opendir("/sys/class/block");
+	if (!d)
+		return -1;
+	while (!found && (e = readdir(d))) {
+		if (e->d_name[0] == '.')
+			continue;
+		snprintf(path, sizeof path, "/dev/%s", e->d_name);
+		if (ext_id(path, label, uuid) < 0)
+			continue;
+		if ((bylabel && !strcmp(label, spec + 6)) || (byuuid && same_uuid(uuid, spec + 5))) {
+			snprintf(dev, size, "%s", path);
+			found = 1;
+		}
+	}
+	closedir(d);
+	return found ? 0 : -1;
+}
+
 static void rescue(const char *why)
 {
 	dprintf(2, "init: %s\ninit: starting the rescue system from memory\n", why);
-	execve(INIT, init_argv, init_env);
+	execve(INIT, (char *[]){ "init", NULL }, init_env);
 	dprintf(2, "init: %s: %s\n", INIT, strerror(errno));
 	hang();
 }
@@ -153,8 +238,10 @@ static int check_newroot(char *msg, size_t size, const char *dev)
 	struct stat st;
 	char p[64];
 	int i;
-	if (stat(NEWROOT INIT, &st) < 0 || !S_ISREG(st.st_mode) || !(st.st_mode & 0111)) {
-		snprintf(msg, size, "%s has no executable %s", dev, INIT);
+	char ip[300];
+	snprintf(ip, sizeof ip, NEWROOT "%s", init_path);
+	if (lstat(ip, &st) < 0 || (!S_ISLNK(st.st_mode) && (!S_ISREG(st.st_mode) || !(st.st_mode & 0111)))) {
+		snprintf(msg, size, "%s has no executable %s", dev, init_path);
 		return -1;
 	}
 	for (i = 0; i < 3; i++) {
@@ -186,10 +273,13 @@ static int move_mounts(char *msg, size_t size)
 	return 0;
 }
 
-int main(void)
+int main(int argc, char **argv, char **envp)
 {
-	char cmdline[4096], root[256], type[32], msg[512];
+	char cmdline[4096], root[256], dev[300], type[32], msg[700], num[16];
 	int flags = MS_RDONLY, wait_ms = 5000, r;
+	(void)argc;
+	(void)argv;
+	setup_env(envp);
 	struct stat rootst;
 	struct statfs fs;
 
@@ -224,17 +314,31 @@ int main(void)
 		flags = MS_RDONLY;
 	if (flag(cmdline, "rootwait"))
 		wait_ms = -1;
+	else if (arg(cmdline, "rootwait", num, sizeof num) == 1) {
+		char *end;
+		long v = strtol(num, &end, 10);
+		if (*end || end == num || v < 0 || v > 3600)
+			rescue("rootwait= must be a number of seconds between 0 and 3600");
+		wait_ms = (int)v * 1000;
+	}
+	r = arg(cmdline, "init", init_path, sizeof init_path);
+	if (r < 0)
+		rescue("init= is too long");
+	if (!r || !*init_path)
+		snprintf(init_path, sizeof init_path, INIT);
+	else if (init_path[0] != '/')
+		rescue("init= must be an absolute path");
 
 	if (mkdir(NEWROOT, 0755) < 0 && errno != EEXIST)
 		rescue("cannot create " NEWROOT);
-	if (mount_root(root, type, flags, wait_ms) < 0) {
+	if (mount_root(root, dev, sizeof dev, type, flags, wait_ms) < 0) {
 		if (errno == ENOENT || errno == ENXIO)
 			snprintf(msg, sizeof msg, "root device %s not found", root);
 		else
 			snprintf(msg, sizeof msg, "cannot mount %s as %s: %s", root, type, strerror(errno));
 		rescue(msg);
 	}
-	if (check_newroot(msg, sizeof msg, root) < 0 || move_mounts(msg, sizeof msg) < 0) {
+	if (check_newroot(msg, sizeof msg, dev) < 0 || move_mounts(msg, sizeof msg) < 0) {
 		umount2(NEWROOT, 0);
 		rescue(msg);
 	}
@@ -245,7 +349,7 @@ int main(void)
 		fatal("cannot move the new root to /");
 	if (chroot(".") < 0 || chdir("/") < 0)
 		fatal("cannot change root");
-	execve(INIT, init_argv, init_env);
-	fatal("cannot start " INIT);
+	execve(init_path, init_argv, init_env);
+	fatal("cannot start the init program");
 	return 1;
 }

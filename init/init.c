@@ -1,6 +1,8 @@
 #include <errno.h>
 #include <fcntl.h>
+#include <signal.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
@@ -13,7 +15,9 @@
 #define SHELL "/bin/bsh"
 
 static char *const shell_argv[] = { "bsh", NULL };
-static char *const shell_env[] = { "PATH=/bin", "HOME=/", "TERM=linux", NULL };
+static char *shell_env[64];
+static volatile sig_atomic_t request;
+static const struct timespec forever = { 3600, 0 };
 
 static void console(void)
 {
@@ -27,13 +31,52 @@ static void console(void)
 		close(fd);
 }
 
-static void mnt(const char *type, const char *target, unsigned long flags)
+static int mounted(const char *target)
 {
 	struct stat root, t;
-	if (stat("/", &root) == 0 && stat(target, &t) == 0 && root.st_dev != t.st_dev)
+	return stat("/", &root) == 0 && stat(target, &t) == 0 && root.st_dev != t.st_dev;
+}
+
+static void mnt(const char *type, const char *target, unsigned long flags)
+{
+	if (mounted(target))
 		return;
 	if (mount(type, target, type, flags, NULL) < 0)
 		dprintf(2, "init: cannot mount %s: %s\n", target, strerror(errno));
+}
+
+static int wants_ro(void)
+{
+	char buf[4096];
+	ssize_t n = -1;
+	const char *p = buf, *e;
+	int fd = open("/proc/cmdline", O_RDONLY), ro = 0;
+	if (fd >= 0) {
+		n = read(fd, buf, sizeof buf - 1);
+		close(fd);
+	}
+	buf[n > 0 ? n : 0] = 0;
+	while (*p) {
+		while (*p == ' ' || *p == '\t' || *p == '\n')
+			p++;
+		e = p;
+		while (*e && *e != ' ' && *e != '\t' && *e != '\n')
+			e++;
+		if (e - p == 2 && !strncmp(p, "--", 2))
+			break;
+		if (e - p == 2 && (!strncmp(p, "ro", 2) || !strncmp(p, "rw", 2)))
+			ro = p[1] == 'o';
+		p = e;
+	}
+	return ro;
+}
+
+static void root_rw(void)
+{
+	if (wants_ro())
+		return;
+	if (mount(NULL, "/", NULL, MS_REMOUNT, NULL) < 0 && errno != EINVAL)
+		dprintf(2, "init: cannot remount / read-write: %s\n", strerror(errno));
 }
 
 static void console_path(char *buf, size_t size)
@@ -41,7 +84,6 @@ static void console_path(char *buf, size_t size)
 	char active[128], *name;
 	ssize_t n = -1;
 	int fd = open("/sys/class/tty/console/active", O_RDONLY);
-
 	if (fd >= 0) {
 		n = read(fd, active, sizeof active - 1);
 		close(fd);
@@ -57,14 +99,40 @@ static void console_path(char *buf, size_t size)
 	snprintf(buf, size, "/dev/%s", name ? name + 1 : active);
 }
 
+static void setup_env(char **envp)
+{
+	static const char *const defaults[] = { "PATH=/bin:/sbin", "HOME=/root", "TERM=linux" };
+	int n = 0, i, j, have;
+	for (i = 0; i < 3; i++) {
+		have = 0;
+		for (j = 0; envp && envp[j]; j++)
+			if (!strncmp(envp[j], defaults[i], strchr(defaults[i], '=') - defaults[i] + 1) &&
+			    strcmp(envp[j], "HOME=/"))
+				have = 1;
+		if (!have)
+			shell_env[n++] = (char *)defaults[i];
+	}
+	for (j = 0; envp && envp[j] && n < 63; j++)
+		if (strcmp(envp[j], "HOME=/") && strncmp(envp[j], "hostname=", 9))
+			shell_env[n++] = envp[j];
+	shell_env[n] = NULL;
+}
+
 static pid_t spawn(const char *tty)
 {
 	pid_t pid = fork();
+	sigset_t none;
 	int fd;
-
 	if (pid != 0)
 		return pid;
 	setsid();
+	signal(SIGTERM, SIG_DFL);
+	signal(SIGUSR1, SIG_DFL);
+	signal(SIGUSR2, SIG_DFL);
+	signal(SIGINT, SIG_DFL);
+	signal(SIGCHLD, SIG_DFL);
+	sigemptyset(&none);
+	sigprocmask(SIG_SETMASK, &none, NULL);
 	fd = open(tty, O_RDWR);
 	if (fd >= 0) {
 		ioctl(fd, TIOCSCTTY, 0);
@@ -79,45 +147,197 @@ static pid_t spawn(const char *tty)
 	_exit(127);
 }
 
-int main(void)
+static void on_signal(int sig)
+{
+	request = sig == SIGINT ? SIGTERM : sig;
+}
+
+static void on_child(int sig)
+{
+	(void)sig;
+}
+
+static void reap_all(int ms)
+{
+	struct timespec tick = { 0, 20000000 };
+	pid_t r;
+	for (; ms > 0; ms -= 20) {
+		while ((r = waitpid(-1, NULL, WNOHANG)) > 0)
+			;
+		if (r < 0 && errno == ECHILD)
+			return;
+		nanosleep(&tick, NULL);
+	}
+}
+
+static void unescape(char *s)
+{
+	char *o = s;
+	for (; *s; s++) {
+		if (*s == '\\' && s[1] >= '0' && s[1] <= '7' && s[2] >= '0' && s[2] <= '7' && s[3] >= '0' && s[3] <= '7') {
+			*o++ = (char)((s[1] - '0') * 64 + (s[2] - '0') * 8 + (s[3] - '0'));
+			s += 3;
+		} else {
+			*o++ = *s;
+		}
+	}
+	*o = 0;
+}
+
+static int skip_mount(const char *dir)
+{
+	static const char *const keep[] = { "/", "/dev", "/proc", "/sys" };
+	size_t i, n;
+	for (i = 0; i < 4; i++) {
+		n = strlen(keep[i]);
+		if (!strcmp(dir, keep[i]) || (i && !strncmp(dir, keep[i], n) && dir[n] == '/'))
+			return 1;
+	}
+	return 0;
+}
+
+static void unmount_all(void)
+{
+	static char buf[65536];
+	static char *dirs[2048];
+	size_t len = 0;
+	ssize_t r;
+	char *p, *e, *d;
+	int fd = open("/proc/mounts", O_RDONLY), n = 0, i;
+	if (fd < 0)
+		return;
+	while (len < sizeof buf - 1 && (r = read(fd, buf + len, sizeof buf - 1 - len)) > 0)
+		len += r;
+	close(fd);
+	buf[len] = 0;
+	for (p = buf; *p && n < 2048; p = e + 1) {
+		e = strchr(p, '\n');
+		if (!e)
+			break;
+		*e = 0;
+		d = strchr(p, ' ');
+		if (!d)
+			continue;
+		d++;
+		if (strchr(d, ' '))
+			*strchr(d, ' ') = 0;
+		unescape(d);
+		dirs[n++] = d;
+	}
+	for (i = n - 1; i >= 0; i--) {
+		if (skip_mount(dirs[i]))
+			continue;
+		if (umount2(dirs[i], 0) < 0)
+			umount2(dirs[i], MNT_DETACH);
+	}
+}
+
+static void shutdown_system(int sig)
+{
+	unsigned int cmd = sig == SIGTERM ? RB_AUTOBOOT : sig == SIGUSR1 ? RB_HALT_SYSTEM : RB_POWER_OFF;
+	printf("\ninit: stopping all processes\n");
+	kill(-1, SIGTERM);
+	kill(-1, SIGHUP);
+	kill(-1, SIGCONT);
+	reap_all(2000);
+	kill(-1, SIGKILL);
+	reap_all(1000);
+	sync();
+	unmount_all();
+	if (mount(NULL, "/", NULL, MS_REMOUNT | MS_RDONLY, NULL) < 0 && errno != EINVAL)
+		dprintf(2, "init: cannot remount / read-only: %s\n", strerror(errno));
+	sync();
+	printf("init: %s\n", cmd == RB_AUTOBOOT ? "rebooting" : cmd == RB_HALT_SYSTEM ? "halted" : "powering off");
+	reboot((int)cmd);
+	for (;;)
+		nanosleep(&forever, NULL);
+}
+
+static int ms_since(const struct timespec *t)
+{
+	struct timespec now;
+	clock_gettime(CLOCK_MONOTONIC, &now);
+	return (now.tv_sec - t->tv_sec) * 1000 + (now.tv_nsec - t->tv_nsec) / 1000000;
+}
+
+int main(int argc, char **argv, char **envp)
 {
 	struct stat st;
+	struct sigaction sa;
+	sigset_t block, none;
 	char tty[64];
-	struct timespec start, end, delay = { 1, 0 };
-	pid_t shell, pid;
-	int status;
+	const char *host = getenv("hostname");
+	struct timespec start = { 0, 0 }, pause_for;
+	pid_t shell = -1, pid;
+	int status, wait_ms = 0, warned = 0;
+
+	(void)argc;
+	(void)argv;
+	if (getpid() != 1) {
+		dprintf(2, "init: must run as process 1\n");
+		return 1;
+	}
 	setvbuf(stdout, NULL, _IONBF, 0);
+	sigemptyset(&none);
+	sigemptyset(&block);
+	sigaddset(&block, SIGTERM);
+	sigaddset(&block, SIGUSR1);
+	sigaddset(&block, SIGUSR2);
+	sigaddset(&block, SIGINT);
+	sigaddset(&block, SIGCHLD);
+	sigprocmask(SIG_BLOCK, &block, NULL);
+	memset(&sa, 0, sizeof sa);
+	sa.sa_handler = on_signal;
+	sigaction(SIGTERM, &sa, NULL);
+	sigaction(SIGUSR1, &sa, NULL);
+	sigaction(SIGUSR2, &sa, NULL);
+	sigaction(SIGINT, &sa, NULL);
+	sa.sa_handler = on_child;
+	sigaction(SIGCHLD, &sa, NULL);
+	reboot(RB_DISABLE_CAD);
 
 	mnt("devtmpfs", "/dev", MS_NOSUID);
 	console();
 	mnt("proc", "/proc", MS_NOSUID | MS_NODEV | MS_NOEXEC);
 	mnt("sysfs", "/sys", MS_NOSUID | MS_NODEV | MS_NOEXEC);
+	root_rw();
 	mnt("tmpfs", "/tmp", MS_NOSUID | MS_NODEV);
-	sethostname("bishop", 6);
+	if (host && *host)
+		sethostname(host, strlen(host));
+	setup_env(envp);
 	console_path(tty, sizeof tty);
 
 	printf("\n  Bishop OS\n\n");
 
-	if (stat(SHELL, &st) < 0) {
-		dprintf(2, "init: %s: %s\n", SHELL, strerror(errno));
-	} else {
-		for (;;) {
-			clock_gettime(CLOCK_MONOTONIC, &start);
-			shell = spawn(tty);
-			if (shell < 0) {
-				dprintf(2, "init: fork: %s\n", strerror(errno));
-				break;
+	for (;;) {
+		if (request)
+			shutdown_system(request);
+		while ((pid = waitpid(-1, &status, WNOHANG)) > 0)
+			if (pid == shell) {
+				shell = -1;
+				wait_ms = ms_since(&start) < 1000 ? 1000 : 0;
+				clock_gettime(CLOCK_MONOTONIC, &start);
 			}
-			do
-				pid = waitpid(-1, &status, 0);
-			while (pid != shell && !(pid < 0 && errno == ECHILD));
-			clock_gettime(CLOCK_MONOTONIC, &end);
-			if (end.tv_sec - start.tv_sec < 1)
-				nanosleep(&delay, NULL);
+		if (shell < 0 && (!wait_ms || ms_since(&start) >= wait_ms)) {
+			if (stat(SHELL, &st) < 0) {
+				if (!warned++)
+					dprintf(2, "init: %s: %s\n", SHELL, strerror(errno));
+			} else {
+				shell = spawn(tty);
+				if (shell < 0)
+					dprintf(2, "init: fork: %s\n", strerror(errno));
+			}
+			clock_gettime(CLOCK_MONOTONIC, &start);
+			wait_ms = shell < 0 ? 1000 : 0;
+		}
+		if (shell < 0) {
+			pause_for.tv_sec = 0;
+			pause_for.tv_nsec = 100000000;
+			sigprocmask(SIG_SETMASK, &none, NULL);
+			nanosleep(&pause_for, NULL);
+			sigprocmask(SIG_BLOCK, &block, NULL);
+		} else {
+			sigsuspend(&none);
 		}
 	}
-	sync();
-	reboot(RB_POWER_OFF);
-	for (;;)
-		;
 }

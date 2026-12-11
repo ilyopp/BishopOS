@@ -22,6 +22,13 @@
 #define SIGTTOU 22
 #define SIGWINCH 28
 
+typedef int sig_atomic_t;
+typedef unsigned long sigset_t;
+
+#define SIG_BLOCK   0
+#define SIG_UNBLOCK 1
+#define SIG_SETMASK 2
+
 #define SA_RESTART 0x10000000
 
 typedef void (*sighandler_t)(int);
@@ -39,5 +46,12 @@ struct sigaction {
 int sigaction(int, const struct sigaction *, struct sigaction *);
 sighandler_t signal(int, sighandler_t);
 int kill(pid_t, int);
+int sigemptyset(sigset_t *);
+int sigfillset(sigset_t *);
+int sigaddset(sigset_t *, int);
+int sigdelset(sigset_t *, int);
+int sigismember(const sigset_t *, int);
+int sigprocmask(int, const sigset_t *, sigset_t *);
+int sigsuspend(const sigset_t *);
 
 #endif

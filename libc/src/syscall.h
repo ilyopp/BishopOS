@@ -14,6 +14,8 @@
 #define SYS_mmap         9
 #define SYS_munmap       11
 #define SYS_rt_sigaction 13
+#define SYS_rt_sigprocmask 14
+#define SYS_rt_sigsuspend 130
 #define SYS_ioctl        16
 #define SYS_access       21
 #define SYS_pipe         22

@@ -1,3 +1,4 @@
+#include <errno.h>
 #include <signal.h>
 #include "syscall.h"
 
@@ -42,4 +43,51 @@ sighandler_t signal(int sig, sighandler_t handler)
 int kill(pid_t pid, int sig)
 {
 	return syscall2(SYS_kill, pid, sig);
+}
+
+int sigemptyset(sigset_t *set)
+{
+	*set = 0;
+	return 0;
+}
+
+int sigfillset(sigset_t *set)
+{
+	*set = ~0UL;
+	return 0;
+}
+
+int sigaddset(sigset_t *set, int sig)
+{
+	if (sig < 1 || sig > 64) {
+		errno = EINVAL;
+		return -1;
+	}
+	*set |= 1UL << (sig - 1);
+	return 0;
+}
+
+int sigdelset(sigset_t *set, int sig)
+{
+	if (sig < 1 || sig > 64) {
+		errno = EINVAL;
+		return -1;
+	}
+	*set &= ~(1UL << (sig - 1));
+	return 0;
+}
+
+int sigismember(const sigset_t *set, int sig)
+{
+	return sig >= 1 && sig <= 64 && (*set >> (sig - 1)) & 1;
+}
+
+int sigprocmask(int how, const sigset_t *set, sigset_t *old)
+{
+	return syscall4(SYS_rt_sigprocmask, how, set, old, 8);
+}
+
+int sigsuspend(const sigset_t *mask)
+{
+	return syscall2(SYS_rt_sigsuspend, mask, 8);
 }
