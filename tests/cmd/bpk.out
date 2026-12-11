@@ -1,0 +1,81 @@
+out/hello-1.0-1.bpk
+./
+.MANIFEST
+.PKGINFO
+etc/
+etc/hello.conf
+usr/
+usr/bin/
+usr/bin/hello
+usr/bin/hi
+usr/share/
+usr/share/hello/
+usr/share/hello/stamp
+installed hello 1.0-1
+hello 1.0-1
+name = hello
+version = 1.0
+release = 1
+desc = Says hello
+depends =
+makedepends =
+backup = etc/hello.conf
+size = 32
+files = 4
+/etc/
+/etc/hello.conf
+/usr/
+/usr/bin/
+/usr/bin/hello
+/usr/bin/hi
+/usr/share/
+/usr/share/hello/
+/usr/share/hello/stamp
+/usr/bin/hi is owned by hello 1.0-1
+bpk: /etc/nothing is not owned by any package
+st=1
+st=0
+out/hello-2.0-1.bpk
+bpk: root/etc/hello.conf kept, new version saved as root/etc/hello.conf.bpknew
+upgraded hello 1.0-1 -> 2.0-1
+greeting=custom
+greeting=hi
+hello v2
+hello: /usr/bin/hello: modified
+st=1
+out/clash-1-1.bpk
+bpk: root/usr/bin/hello: also owned by hello
+bpk: clash: not installed (1 problem, use -f to override)
+st=1
+out/needy-1-1.bpk
+bpk: needy needs missing, which is not installed
+bpk: needy: not installed (1 problem, use -f to override)
+st=1
+out/user-1-1.bpk
+installed user 1-1
+bpk: hello is needed by user (use -f to override)
+st=1
+bpk: finishing the interrupted installation of hello
+bpk: root/etc/hello.conf kept, new version saved as root/etc/hello.conf.bpknew
+hello 1.0-1
+user 1-1
+root/usr/share/hello:
+stamp
+
+root/var/lib/bpk/tmp:
+st=0
+removed user 1-1
+bpk: root/etc/hello.conf saved as root/etc/hello.conf.bpksave
+removed hello 1.0-1
+ls: root/usr: No such file or directory
+root:
+etc
+var
+
+root/etc:
+hello.conf.bpknew
+hello.conf.bpksave
+
+root/var/lib/bpk/installed:
+bpk: recipe: invalid or missing name
+st=1

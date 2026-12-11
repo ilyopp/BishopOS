@@ -1,0 +1,67 @@
+mkdir -p r/hello r/clash r/needy r/user out root
+echo 'echo hello v1' > r/hello/hello.sh
+write_recipe() {
+	echo "name=hello" > r/hello/recipe
+	echo "version=$1" >> r/hello/recipe
+	echo 'desc="Says hello"' >> r/hello/recipe
+	echo 'backup="etc/hello.conf"' >> r/hello/recipe
+	echo 'source="hello.sh"' >> r/hello/recipe
+	echo 'sha256sums="SKIP"' >> r/hello/recipe
+	echo 'build() { echo built > stamp; }' >> r/hello/recipe
+	echo 'package() {' >> r/hello/recipe
+	echo '	mkdir -p "$PKG/usr/bin" "$PKG/etc" "$PKG/usr/share/hello"' >> r/hello/recipe
+	echo '	cp hello.sh "$PKG/usr/bin/hello"' >> r/hello/recipe
+	echo '	chmod 755 "$PKG/usr/bin/hello"' >> r/hello/recipe
+	echo '	echo greeting=hi > "$PKG/etc/hello.conf"' >> r/hello/recipe
+	echo '	ln -s hello "$PKG/usr/bin/hi"' >> r/hello/recipe
+	[ "$1" = 1.0 ] && echo '	cp stamp "$PKG/usr/share/hello/stamp"' >> r/hello/recipe
+	echo '}' >> r/hello/recipe
+}
+write_recipe 1.0
+bpk build -o out r/hello
+tar -tf out/hello-1.0-1.bpk | sort
+bpk -r root install out/hello-1.0-1.bpk
+bpk -r root list
+bpk -r root info hello
+bpk -r root files hello
+bpk -r root owner /usr/bin/hi /etc/nothing; echo st=$?
+bpk -r root check; echo st=$?
+echo greeting=custom > root/etc/hello.conf
+echo 'echo hello v2' > r/hello/hello.sh
+write_recipe 2.0
+bpk build -o out r/hello
+bpk -r root install out/hello-2.0-1.bpk
+cat root/etc/hello.conf root/etc/hello.conf.bpknew
+ls root/usr/share/hello
+sh root/usr/bin/hello
+echo tampered >> root/usr/bin/hello
+bpk -r root check; echo st=$?
+echo 'name=clash' > r/clash/recipe
+echo 'version=1' >> r/clash/recipe
+echo 'package() { mkdir -p "$PKG/usr/bin"; echo x > "$PKG/usr/bin/hello"; }' >> r/clash/recipe
+bpk build -o out r/clash
+bpk -r root install out/clash-1-1.bpk; echo st=$?
+ls root/var/lib/bpk/tmp
+echo 'name=needy' > r/needy/recipe
+echo 'version=1' >> r/needy/recipe
+echo 'depends=missing' >> r/needy/recipe
+bpk build -o out r/needy
+bpk -r root install out/needy-1-1.bpk; echo st=$?
+echo 'name=user' > r/user/recipe
+echo 'version=1' >> r/user/recipe
+echo 'depends=hello' >> r/user/recipe
+echo 'package() { mkdir -p "$PKG/usr/bin"; echo x > "$PKG/usr/bin/user"; }' >> r/user/recipe
+bpk build -o out r/user
+bpk -r root install out/user-1-1.bpk
+bpk -r root remove hello; echo st=$?
+mkdir root/var/lib/bpk/tmp/crash
+tar -xf out/hello-1.0-1.bpk -C root/var/lib/bpk/tmp/crash
+echo "install $PWD/root/var/lib/bpk/tmp/crash" > root/var/lib/bpk/journal
+bpk -r root list
+ls root/usr/share/hello root/var/lib/bpk/tmp
+bpk -r root check; echo st=$?
+bpk -r root remove user hello
+ls root root/etc root/usr root/var/lib/bpk/installed
+echo 'name=Bad' > r/needy/recipe
+echo 'version=1' >> r/needy/recipe
+bpk build -o out r/needy; echo st=$?

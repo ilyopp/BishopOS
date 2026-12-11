@@ -118,6 +118,7 @@ $(TB)/libc.a: $(TB_OBJ)
 
 test-tcc: sysroot $(TB)/libc.a $(TB)/libc/arch/x86_64/crt0.o
 	mkdir -p $(TB)/bin $(TB)/sbin
+	ln -sf bsh $(TB)/bin/sh
 	cp $(TB)/libc/arch/x86_64/crt0.o $(TB)/crt0.o
 	build/tcc-cross -nostdlib -Ilibc/include $(TB)/crt0.o $(BSH_SRC) $(TB)/libc.a $(SYSROOT)/usr/lib/tcc/libtcc1.a -o $(TB)/bin/bsh
 	for c in $(CMDS); do build/tcc-cross -nostdlib -Ilibc/include $(TB)/crt0.o cmd/$$c.c $(TB)/libc.a $(SYSROOT)/usr/lib/tcc/libtcc1.a -o $(TB)/bin/$$c || exit 1; done

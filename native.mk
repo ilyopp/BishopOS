@@ -13,7 +13,10 @@ LIBS     = $(O)/libc.a $(RT)
 
 .PHONY: all test
 
-all: $(O)/bin/bsh $(CMDS:%=$(O)/bin/%) $(O)/sbin/init $(O)/init $(O)/tcc
+all: $(O)/bin/bsh $(O)/bin/sh $(CMDS:%=$(O)/bin/%) $(O)/sbin/init $(O)/init $(O)/tcc
+
+$(O)/bin/sh: $(O)/bin/bsh
+	ln -sf bsh $@
 
 $(O)/%.o: %.c $(wildcard libc/include/*.h libc/include/*/*.h)
 	@mkdir -p $(@D)
