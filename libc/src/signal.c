@@ -1,3 +1,4 @@
+#include <unistd.h>
 #include <errno.h>
 #include <signal.h>
 #include "syscall.h"
@@ -90,4 +91,9 @@ int sigprocmask(int how, const sigset_t *set, sigset_t *old)
 int sigsuspend(const sigset_t *mask)
 {
 	return syscall2(SYS_rt_sigsuspend, mask, 8);
+}
+
+int raise(int sig)
+{
+	return kill(getpid(), sig);
 }

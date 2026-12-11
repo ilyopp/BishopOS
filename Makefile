@@ -15,9 +15,13 @@ CRT0     := build/libc/arch/x86_64/crt0.o
 BSH_SRC  := $(wildcard bsh/*.c)
 CMDS     := $(basename $(notdir $(wildcard cmd/*.c)))
 BINS     := build/rootfs/init build/rootfs/sbin/init build/rootfs/bin/bsh $(CMDS:%=build/rootfs/bin/%)
+TCC_SRC  := $(wildcard tcc/*.c tcc/*.h) tcc/config.h
+SYSROOT  := $(CURDIR)/build/sysroot
+TCCDEFS  := -DONE_SOURCE=1 -w -fno-strict-aliasing
+TCC_RT   := libtcc1 alloca va_list builtin atomic stdatomic dsohandle runmain
 LINK      = mkdir -p $(dir $@) && $(CC) $(CFLAGS) $(LDFLAGS) $(CRT0) $< out/libc.a -lgcc -o $@
 
-.PHONY: all kernel run test clean distclean disk disk-update disk-reset
+.PHONY: all kernel run test clean distclean disk disk-update disk-reset sysroot
 
 all: out/bzImage out/initramfs.cpio
 
@@ -65,6 +69,38 @@ build/rootfs/bin/bsh: $(BSH_SRC) bsh/bsh.h $(CRT0) out/libc.a $(LIBC_HDR)
 
 build/rootfs/bin/%: cmd/%.c $(CRT0) out/libc.a $(LIBC_HDR)
 	$(LINK)
+
+build/crt/%.o: libc/arch/x86_64/%.S
+	mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+build/tcc-cross: $(TCC_SRC) $(CRT0) out/libc.a
+	$(CC) $(CFLAGS) $(TCCDEFS) -DCONFIG_SYSROOT='"$(SYSROOT)"' -DCONFIG_TCCDIR='"$(SYSROOT)/usr/lib/tcc"' \
+		$(LDFLAGS) $(CRT0) tcc/tcc.c out/libc.a -lgcc -o $@
+
+build/rootfs/usr/bin/tcc: $(TCC_SRC) $(CRT0) out/libc.a
+	mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) $(TCCDEFS) $(LDFLAGS) $(CRT0) tcc/tcc.c out/libc.a -lgcc -o $@
+
+$(SYSROOT)/.stamp: out/libc.a $(CRT0) build/crt/crti.o build/crt/crtn.o $(LIBC_HDR) $(wildcard tcc/include/*.h)
+	rm -rf $(SYSROOT)
+	mkdir -p $(SYSROOT)/usr/lib/tcc
+	cp -r libc/include $(SYSROOT)/usr/include
+	cp -r tcc/include $(SYSROOT)/usr/lib/tcc/include
+	cp out/libc.a build/crt/crti.o build/crt/crtn.o $(SYSROOT)/usr/lib/
+	cp $(CRT0) $(SYSROOT)/usr/lib/crt1.o
+	touch $@
+
+$(SYSROOT)/usr/lib/tcc/libtcc1.a: build/tcc-cross $(SYSROOT)/.stamp $(wildcard tcc/lib/*)
+	rm -rf build/tccrt && mkdir -p build/tccrt
+	for f in $(TCC_RT); do \
+		src=tcc/lib/$$f.c; [ -f $$src ] || src=tcc/lib/$$f.S; \
+		build/tcc-cross -c $$src -o build/tccrt/$$f.o || exit 1; \
+	done
+	mv build/tccrt/runmain.o $(SYSROOT)/usr/lib/tcc/runmain.o
+	build/tcc-cross -ar rcs $@ build/tccrt/*.o
+
+sysroot: $(SYSROOT)/usr/lib/tcc/libtcc1.a
 
 out/initramfs.cpio: $(BINS)
 	mkdir -p build/rootfs/dev build/rootfs/proc build/rootfs/sys build/rootfs/tmp build/rootfs/newroot out

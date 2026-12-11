@@ -1,3 +1,5 @@
+#include <stdlib.h>
+#include <wchar.h>
 #include <errno.h>
 #include <string.h>
 
@@ -167,6 +169,15 @@ char *strcat(char *d, const char *s)
 	return d;
 }
 
+char *strncat(char *d, const char *s, size_t n)
+{
+	char *p = d + strlen(d);
+	while (n-- && *s)
+		*p++ = *s++;
+	*p = 0;
+	return d;
+}
+
 char *strpbrk(const char *s, const char *accept)
 {
 	for (; *s; s++)
@@ -182,4 +193,68 @@ void *memchr(const void *s, int c, size_t n)
 		if (*p == (unsigned char)c)
 			return (void *)p;
 	return NULL;
+}
+
+char *strdup(const char *s)
+{
+	size_t n = strlen(s) + 1;
+	char *d = malloc(n);
+	return d ? memcpy(d, s, n) : NULL;
+}
+
+char *strndup(const char *s, size_t n)
+{
+	size_t l = 0;
+	char *d;
+	while (l < n && s[l])
+		l++;
+	d = malloc(l + 1);
+	if (!d)
+		return NULL;
+	memcpy(d, s, l);
+	d[l] = 0;
+	return d;
+}
+
+char *strncpy(char *d, const char *s, size_t n)
+{
+	size_t i = 0;
+	for (; i < n && s[i]; i++)
+		d[i] = s[i];
+	for (; i < n; i++)
+		d[i] = 0;
+	return d;
+}
+
+size_t wcslen(const wchar_t *s)
+{
+	const wchar_t *p = s;
+	while (*p)
+		p++;
+	return p - s;
+}
+
+int wcscmp(const wchar_t *a, const wchar_t *b)
+{
+	while (*a && *a == *b)
+		a++, b++;
+	return *a < *b ? -1 : *a > *b;
+}
+
+wchar_t *wcscpy(wchar_t *d, const wchar_t *s)
+{
+	wchar_t *r = d;
+	while ((*d++ = *s++))
+		;
+	return r;
+}
+
+wchar_t *wcschr(const wchar_t *s, wchar_t c)
+{
+	for (;; s++) {
+		if (*s == c)
+			return (wchar_t *)s;
+		if (!*s)
+			return NULL;
+	}
 }

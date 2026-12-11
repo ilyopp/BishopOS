@@ -12,8 +12,17 @@ int dprintf(int, const char *, ...) __printf(2, 3);
 int snprintf(char *, size_t, const char *, ...) __printf(3, 4);
 int vdprintf(int, const char *, va_list);
 int vsnprintf(char *, size_t, const char *, va_list);
+int sprintf(char *, const char *, ...) __printf(2, 3);
+int vsprintf(char *, const char *, va_list);
+int remove(const char *);
+void perror(const char *);
 int rename(const char *, const char *);
 #define EOF (-1)
+#ifndef SEEK_SET
+#define SEEK_SET 0
+#define SEEK_CUR 1
+#define SEEK_END 2
+#endif
 #define BUFSIZ 4096
 #define _IOFBF 0
 #define _IOLBF 1
@@ -46,5 +55,9 @@ int puts(const char *);
 int fprintf(FILE *, const char *, ...) __printf(2, 3);
 int vfprintf(FILE *, const char *, va_list);
 int vprintf(const char *, va_list);
+int fseek(FILE *, long, int);
+long ftell(FILE *);
+void rewind(FILE *);
+FILE *freopen(const char *, const char *, FILE *);
 
 #endif

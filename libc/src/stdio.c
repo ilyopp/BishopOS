@@ -1,5 +1,6 @@
 #include <errno.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
@@ -57,61 +58,39 @@ static size_t utoa(char *end, unsigned long u, int base)
 	return end - p;
 }
 
-static size_t ftoa(char *buf, double v, int prec)
-{
-	unsigned long ip, fr, scale = 1;
-	size_t n = 0, len;
-	char tmp[24];
-	int i;
-	if (v != v)
-		return (size_t)(memcpy(buf, "nan", 3), 3);
-	if (v > 1.8e19)
-		return (size_t)(memcpy(buf, "inf", 3), 3);
-	if (prec > 17)
-		prec = 17;
-	for (i = 0; i < prec; i++)
-		scale *= 10;
-	ip = (unsigned long)v;
-	fr = (unsigned long)((v - (double)ip) * scale + 0.5);
-	if (fr >= scale) {
-		ip++;
-		fr -= scale;
-	}
-	len = utoa(tmp + sizeof tmp, ip, 10);
-	memcpy(buf, tmp + sizeof tmp - len, len);
-	n = len;
-	if (prec) {
-		buf[n++] = '.';
-		for (i = prec - 1; i >= 0; i--) {
-			buf[n + i] = '0' + fr % 10;
-			fr /= 10;
-		}
-		n += prec;
-	}
-	return n;
-}
+char *__fmt_fp(long double, char, int, int);
 
 static void format(struct out *o, const char *f, va_list ap)
 {
-	char num[48];
-	const char *s;
+	char num[72], *fp;
+	const char *s, *pre;
 	unsigned long u;
 	size_t len, i;
-	int left, zero, width, lng, neg, base, fill, prec;
+	int left, zero, plus, space, alt, width, lng, sign, base, fill, prec, upper, zeros;
 
 	for (; *f; f++) {
 		if (*f != '%') {
 			emit(o, *f);
 			continue;
 		}
-		left = zero = width = lng = neg = 0;
+		left = zero = plus = space = alt = width = lng = sign = upper = zeros = 0;
 		prec = -1;
 		base = 10;
-		for (f++; *f == '-' || *f == '0'; f++) {
+		pre = "";
+		fp = NULL;
+		for (f++;; f++) {
 			if (*f == '-')
 				left = 1;
-			else
+			else if (*f == '0')
 				zero = 1;
+			else if (*f == '+')
+				plus = 1;
+			else if (*f == ' ')
+				space = 1;
+			else if (*f == '#')
+				alt = 1;
+			else
+				break;
 		}
 		if (*f == '*') {
 			width = va_arg(ap, int);
@@ -132,8 +111,18 @@ static void format(struct out *o, const char *f, va_list ap)
 			for (; *f >= '0' && *f <= '9'; f++)
 				prec = prec * 10 + *f - '0';
 		}
-		for (; *f == 'l' || *f == 'z'; f++)
-			lng = 1;
+		for (;; f++) {
+			if (*f == 'l' || *f == 'z' || *f == 'j' || *f == 't')
+				lng = 1;
+			else if (*f == 'L')
+				lng = 2;
+			else if (*f == 'h')
+				lng = lng < 0 ? -2 : -1;
+			else
+				break;
+		}
+		if (left)
+			zero = 0;
 		switch (*f) {
 		case '\0':
 			return;
@@ -141,6 +130,7 @@ static void format(struct out *o, const char *f, va_list ap)
 			num[0] = (char)va_arg(ap, int);
 			s = num;
 			len = 1;
+			zero = 0;
 			break;
 		case 's':
 			s = va_arg(ap, const char *);
@@ -148,29 +138,43 @@ static void format(struct out *o, const char *f, va_list ap)
 				s = "(null)";
 			for (len = 0; s[len] && (prec < 0 || len < (size_t)prec); len++)
 				;
+			zero = 0;
 			break;
 		case 'd':
 		case 'i': {
-			long v = lng ? va_arg(ap, long) : va_arg(ap, int);
-			neg = v < 0;
-			u = neg ? -(unsigned long)v : (unsigned long)v;
+			long v = lng > 0 ? va_arg(ap, long) : va_arg(ap, int);
+			if (lng == -1)
+				v = (short)v;
+			else if (lng == -2)
+				v = (signed char)v;
+			sign = v < 0 ? '-' : plus ? '+' : space ? ' ' : 0;
+			u = v < 0 ? -(unsigned long)v : (unsigned long)v;
 			goto number;
 		}
 		case 'f':
-		case 'F': {
-			double v = va_arg(ap, double);
-			neg = v < 0;
-			len = ftoa(num, neg ? -v : v, prec < 0 ? 6 : prec);
-			s = num;
+		case 'F':
+		case 'e':
+		case 'E':
+		case 'g':
+		case 'G': {
+			long double v = lng == 2 ? va_arg(ap, long double) : va_arg(ap, double);
+			int neg = v < 0 || (v == 0 && 1 / v < 0);
+			sign = neg ? '-' : plus ? '+' : space ? ' ' : 0;
+			fp = __fmt_fp(v, *f, prec, alt);
+			s = fp ? fp : "";
+			len = strlen(s);
+			if (v != v || v - v != 0)
+				zero = 0;
 			break;
 		}
 		case 'p':
-			emit(o, '0');
-			emit(o, 'x');
 			u = (unsigned long)va_arg(ap, void *);
 			base = 16;
+			pre = "0x";
 			goto number;
+		case 'X':
 		case 'x':
+			upper = *f == 'X';
 			base = 16;
 			goto unsigned_arg;
 		case 'o':
@@ -178,26 +182,49 @@ static void format(struct out *o, const char *f, va_list ap)
 			goto unsigned_arg;
 		case 'u':
 		unsigned_arg:
-			u = lng ? va_arg(ap, unsigned long) : va_arg(ap, unsigned int);
+			u = lng > 0 ? va_arg(ap, unsigned long) : va_arg(ap, unsigned int);
+			if (lng == -1)
+				u = (unsigned short)u;
+			else if (lng == -2)
+				u = (unsigned char)u;
+			if (alt && u && base == 16)
+				pre = upper ? "0X" : "0x";
 		number:
 			len = utoa(num + sizeof num, u, base);
 			s = num + sizeof num - len;
+			if (upper)
+				for (i = 0; i < len; i++)
+					if (num[sizeof num - len + i] >= 'a')
+						num[sizeof num - len + i] -= 32;
+			if (alt && base == 8 && *s != '0')
+				zeros = 1;
+			if (prec >= 0) {
+				zero = 0;
+				if (!prec && !u)
+					len = 0;
+				if ((size_t)prec > len)
+					zeros = prec - (int)len;
+			}
 			break;
 		default:
 			emit(o, *f);
 			continue;
 		}
-		fill = width - (int)len - neg;
+		fill = width - (int)len - zeros - (sign != 0) - (int)strlen(pre);
 		if (!left && !zero)
 			pad(o, fill, ' ');
-		if (neg)
-			emit(o, '-');
+		if (sign)
+			emit(o, sign);
+		for (i = 0; pre[i]; i++)
+			emit(o, pre[i]);
 		if (!left && zero)
 			pad(o, fill, '0');
+		pad(o, zeros, '0');
 		for (i = 0; i < len; i++)
 			emit(o, s[i]);
 		if (left)
 			pad(o, fill, ' ');
+		free(fp);
 	}
 }
 
@@ -272,4 +299,27 @@ int snprintf(char *buf, size_t size, const char *fmt, ...)
 	r = vsnprintf(buf, size, fmt, ap);
 	va_end(ap);
 	return r;
+}
+
+int vsprintf(char *buf, const char *fmt, va_list ap)
+{
+	return vsnprintf(buf, 0x7fffffff, fmt, ap);
+}
+
+int sprintf(char *buf, const char *fmt, ...)
+{
+	va_list ap;
+	int n;
+	va_start(ap, fmt);
+	n = vsnprintf(buf, 0x7fffffff, fmt, ap);
+	va_end(ap);
+	return n;
+}
+
+void perror(const char *s)
+{
+	if (s && *s)
+		dprintf(2, "%s: %s\n", s, strerror(errno));
+	else
+		dprintf(2, "%s\n", strerror(errno));
 }

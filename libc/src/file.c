@@ -385,3 +385,67 @@ int puts(const char *s)
 		return EOF;
 	return 0;
 }
+
+int fseek(FILE *f, long off, int whence)
+{
+	int ug = f->unget != EOF;
+	if (flush_one(f))
+		return -1;
+	if (whence == SEEK_CUR)
+		off -= ug;
+	if (lseek(f->fd, off, whence) < 0)
+		return -1;
+	f->pos = f->len = 0;
+	f->unget = EOF;
+	f->flags &= ~(F_EOF | F_READ);
+	return 0;
+}
+
+long ftell(FILE *f)
+{
+	off_t cur = lseek(f->fd, 0, SEEK_CUR);
+	if (cur < 0)
+		return -1;
+	if (f->flags & F_WRITE)
+		return cur + (long)f->len;
+	if (f->flags & F_READ)
+		cur -= (off_t)(f->len - f->pos);
+	return cur - (f->unget != EOF);
+}
+
+void rewind(FILE *f)
+{
+	fseek(f, 0, SEEK_SET);
+	f->flags &= ~F_ERR;
+}
+
+FILE *freopen(const char *path, const char *mode, FILE *f)
+{
+	FILE *n;
+	flush_one(f);
+	if (!path) {
+		errno = EINVAL;
+		return NULL;
+	}
+	n = fopen(path, mode);
+	if (!n)
+		return NULL;
+	if (dup2(n->fd, f->fd) < 0) {
+		fclose(n);
+		return NULL;
+	}
+	fclose(n);
+	f->pos = f->len = 0;
+	f->unget = EOF;
+	f->flags &= ~(F_EOF | F_ERR | F_READ | F_WRITE);
+	return f;
+}
+
+int remove(const char *path)
+{
+	if (unlink(path) == 0)
+		return 0;
+	if (errno == EISDIR || errno == EPERM)
+		return rmdir(path);
+	return -1;
+}

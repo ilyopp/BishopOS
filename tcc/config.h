@@ -6,6 +6,7 @@
 #define CONFIG_TCC_BACKTRACE 0
 #define CONFIG_TCC_BCHECK 0
 #define CONFIG_TCC_ELFINTERP "-"
+#define CONFIG_RUNMEM_LOW 1
 #ifndef CONFIG_TCCDIR
 #define CONFIG_TCCDIR "/usr/lib/tcc"
 #endif

@@ -134,6 +134,12 @@ static int rt_mem(TCCState *s1, int size)
     ptr_diff = (char*)prw - (char*)ptr; /* = size; */
     //printf("map %p %p %p\n", ptr, prw, (void*)ptr_diff);
     size *= 2;
+#elif defined CONFIG_RUNMEM_LOW
+    size += PAGESIZE;
+    size = PAGEALIGN(size);
+    ptr = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_32BIT, -1, 0);
+    if (ptr == MAP_FAILED)
+        return tcc_error_noabort("tccrun: could not map memory");
 #elif CONFIG_RUNMEM_VIRTUALALLOC
     /* always page-aligned */
     ptr = VirtualAlloc(NULL, size, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
@@ -198,7 +204,7 @@ ST_FUNC void tcc_run_free(TCCState *s1)
     win64_del_function_table(s1->run_function_table);
 #endif
     size = s1->run_size;
-#ifdef CONFIG_SELINUX
+#if defined CONFIG_SELINUX || defined CONFIG_RUNMEM_LOW
     munmap(ptr, size);
 #elif CONFIG_RUNMEM_VIRTUALALLOC
     VirtualFree(ptr, size, MEM_RELEASE);

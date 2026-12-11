@@ -6,6 +6,7 @@
 #include <fcntl.h>
 #include <stdarg.h>
 #include <sys/ioctl.h>
+#include <sys/mman.h>
 #include <sys/reboot.h>
 #include <sys/utsname.h>
 #include <sys/wait.h>
@@ -200,4 +201,24 @@ int execvp(const char *file, char *const argv[])
 	}
 	errno = saw_eacces ? EACCES : ENOENT;
 	return -1;
+}
+
+void *mmap(void *addr, size_t len, int prot, int flags, int fd, off_t off)
+{
+	long r = __syscall(SYS_mmap, (long)addr, len, prot, flags, fd, off);
+	if (r < 0 && r > -4096) {
+		errno = -r;
+		return MAP_FAILED;
+	}
+	return (void *)r;
+}
+
+int munmap(void *addr, size_t len)
+{
+	return syscall2(SYS_munmap, addr, len);
+}
+
+int mprotect(void *addr, size_t len, int prot)
+{
+	return syscall3(SYS_mprotect, addr, len, prot);
 }

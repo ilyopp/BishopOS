@@ -7,6 +7,11 @@
 #define SIGHUP  1
 #define SIGINT  2
 #define SIGQUIT 3
+#define SIGILL  4
+#define SIGTRAP 5
+#define SIGABRT 6
+#define SIGBUS  7
+#define SIGFPE  8
 #define SIGKILL 9
 #define SIGUSR1 10
 #define SIGSEGV 11
@@ -20,6 +25,11 @@
 #define SIGTSTP 20
 #define SIGTTIN 21
 #define SIGTTOU 22
+#define SIGURG  23
+#define SIGXCPU 24
+#define SIGXFSZ 25
+#define SIGVTALRM 26
+#define SIGPROF 27
 #define SIGWINCH 28
 
 typedef int sig_atomic_t;
@@ -46,6 +56,7 @@ struct sigaction {
 int sigaction(int, const struct sigaction *, struct sigaction *);
 sighandler_t signal(int, sighandler_t);
 int kill(pid_t, int);
+int raise(int);
 int sigemptyset(sigset_t *);
 int sigfillset(sigset_t *);
 int sigaddset(sigset_t *, int);
