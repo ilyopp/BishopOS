@@ -58,9 +58,11 @@ mkdir root/var/lib/bpk/tmp/crash
 tar -xf out/hello-1.0-1.bpk -C root/var/lib/bpk/tmp/crash
 echo "install $PWD/root/var/lib/bpk/tmp/crash" > root/var/lib/bpk/journal
 bpk -r root list
+bpk -r root remove user
+bpk -r root list
 ls root/usr/share/hello root/var/lib/bpk/tmp
 bpk -r root check; echo st=$?
-bpk -r root remove user hello
+bpk -r root remove hello hello
 ls root root/etc root/usr root/var/lib/bpk/installed
 echo 'name=Bad' > r/needy/recipe
 echo 'version=1' >> r/needy/recipe

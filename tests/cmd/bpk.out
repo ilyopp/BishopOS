@@ -55,16 +55,18 @@ out/user-1-1.bpk
 installed user 1-1
 bpk: hello is needed by user (use -f to override)
 st=1
+bpk: an operation was interrupted; the next install, remove or upgrade will complete it
+hello 2.0-1
+user 1-1
 bpk: finishing the interrupted installation of hello
 bpk: root/etc/hello.conf kept, new version saved as root/etc/hello.conf.bpknew
+removed user 1-1
 hello 1.0-1
-user 1-1
 root/usr/share/hello:
 stamp
 
 root/var/lib/bpk/tmp:
 st=0
-removed user 1-1
 bpk: root/etc/hello.conf saved as root/etc/hello.conf.bpksave
 removed hello 1.0-1
 ls: root/usr: No such file or directory

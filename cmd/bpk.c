@@ -9,6 +9,7 @@
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
+#include <sys/file.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 
@@ -36,7 +37,7 @@ struct buf {
 };
 
 static const char *root = "";
-static int force, verbose;
+static int force, verbose, recovering;
 static unsigned tmp_counter;
 
 static void die(const char *fmt, ...)
@@ -48,6 +49,9 @@ static void die(const char *fmt, ...)
 	va_end(ap);
 	fflush(stdout);
 	dprintf(2, "bpk: %s\n", msg);
+	if (recovering)
+		dprintf(2, "bpk: an interrupted operation could not be completed; fix the cause and run bpk again, "
+			   "or delete %s/" DB_DIR "/journal to abandon it\n", root);
 	exit(1);
 }
 
@@ -178,7 +182,8 @@ static void fsync_dir(const char *path)
 
 static void write_atomic(const char *path, const char *data, size_t len)
 {
-	char *tmp = fmt("%s.tmp", path);
+	const char *base = strrchr(path, '/');
+	char *tmp = base ? fmt("%.*s/.%s.tmp", (int)(base - path), path, base + 1) : fmt(".%s.tmp", path);
 	int fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_CLOEXEC, 0644);
 	size_t off = 0;
 	if (fd < 0)
@@ -521,7 +526,8 @@ static char **db_names(int *n)
 		return NULL;
 	while ((e = readdir(d))) {
 		size_t l = strlen(e->d_name);
-		if (e->d_name[0] == '.' || (l > 4 && !strcmp(e->d_name + l - 4, ".tmp")))
+		(void)l;
+		if (e->d_name[0] == '.')
 			continue;
 		v = xrealloc(v, (*n + 2) * sizeof *v);
 		v[(*n)++] = xstrdup(e->d_name);
@@ -706,7 +712,21 @@ static int owned_by_other(char **names, int n, struct pkg **all, const char *who
 	return -1;
 }
 
-static void apply(const char *staging, struct pkg *p, struct pkg *old)
+static void mkdir_parents(const char *path)
+{
+	char *d = xstrdup(path), *slash = strrchr(d, '/');
+	struct stat st;
+	if (slash && slash != d) {
+		*slash = 0;
+		if (lstat(d, &st) < 0)
+			mkdir_p(d, 0755);
+		else if (!S_ISDIR(st.st_mode))
+			die("%s: not a directory", d);
+	}
+	free(d);
+}
+
+static void apply(const char *staging, struct pkg *p, struct pkg *old, char **names, int n, struct pkg **all)
 {
 	size_t i;
 	for (i = 0; i < p->nent; i++) {
@@ -714,14 +734,19 @@ static void apply(const char *staging, struct pkg *p, struct pkg *old)
 		char *dst = rp(e->path);
 		struct stat st;
 		if (e->type == 'd') {
+			if (lstat(dst, &st) == 0 && !S_ISDIR(st.st_mode)) {
+				const struct entry *oe = find_entry(old, e->path);
+				if (!oe || oe->type == 'd' || unlink(dst) < 0)
+					die("%s: exists and is not a directory", dst);
+			}
 			if (lstat(dst, &st) < 0) {
-				if (mkdir(dst, e->mode) < 0 && errno != EEXIST)
+				mkdir_parents(dst);
+				if (mkdir(dst, 0700) < 0)
 					die("%s: %s", dst, strerror(errno));
 				if (!getuid())
 					lchown(dst, 0, 0);
-			}
-			if (lstat(dst, &st) == 0 && S_ISDIR(st.st_mode))
 				chmod(dst, e->mode);
+			}
 		}
 		free(dst);
 	}
@@ -735,7 +760,9 @@ static void apply(const char *staging, struct pkg *p, struct pkg *old)
 		dst = rp(e->path);
 		if (lstat(src, &st) == 0) {
 			struct stat dt;
-			if (is_backup(p, e->path) && lstat(dst, &dt) == 0 && (!old || user_modified(old, e->path))) {
+			mkdir_parents(dst);
+			if (is_backup(p, e->path) && lstat(dst, &dt) == 0 && !S_ISDIR(dt.st_mode) &&
+			    (!old || user_modified(old, e->path))) {
 				char *alt = fmt("%s.bpknew", dst);
 				struct stat at;
 				if (lstat(alt, &at) == 0 && S_ISDIR(at.st_mode))
@@ -745,7 +772,7 @@ static void apply(const char *staging, struct pkg *p, struct pkg *old)
 				free(alt);
 			} else {
 				if (lstat(dst, &dt) == 0 && S_ISDIR(dt.st_mode) && rmdir(dst) < 0)
-					die("%s: %s", dst, strerror(errno));
+					die("%s: cannot replace this directory: %s", dst, strerror(errno));
 				move_into(src, dst);
 			}
 		}
@@ -757,7 +784,7 @@ static void apply(const char *staging, struct pkg *p, struct pkg *old)
 		while (i--) {
 			struct entry *e = &old->ent[i];
 			char *dst;
-			if (find_entry(p, e->path))
+			if (find_entry(p, e->path) || owned_by_other(names, n, all, p->name, e->path, 0) >= 0)
 				continue;
 			dst = rp(e->path);
 			if (e->type == 'd') {
@@ -777,8 +804,13 @@ static void apply(const char *staging, struct pkg *p, struct pkg *old)
 static struct pkg *load_staged(const char *staging)
 {
 	char *ip = fmt("%s/.PKGINFO", staging), *mp = fmt("%s/.MANIFEST", staging);
-	char *info = read_file(ip), *man = read_file(mp);
+	char *info, *man;
 	struct pkg *p;
+	struct stat a, b;
+	if (lstat(ip, &a) < 0 || lstat(mp, &b) < 0 || !S_ISREG(a.st_mode) || !S_ISREG(b.st_mode))
+		die("%s: not a bpk package", staging);
+	info = read_file(ip);
+	man = read_file(mp);
 	if (!info || !man)
 		die("%s: not a bpk package", staging);
 	p = parse_pkg(info, 0, man);
@@ -805,7 +837,7 @@ static int path_ok(const char *path)
 		if (*s)
 			s++;
 	}
-	return !strchr(path, '\t') && !strchr(path, '\n');
+	return path[strlen(path) - 1] != '/' && !strchr(path, '\t') && !strchr(path, '\n');
 }
 
 static void verify_staged(const char *staging, const struct pkg *p)
@@ -818,8 +850,19 @@ static void verify_staged(const char *staging, const struct pkg *p)
 		if (!path_ok(e->path) || !strcmp(e->path, ".PKGINFO") || !strcmp(e->path, ".MANIFEST"))
 			die("package contains an unsafe path: %s", e->path);
 		src = fmt("%s/%s", staging, e->path);
+		{
+			char *q = src + strlen(staging) + 1;
+			for (; (q = strchr(q, '/')); q++) {
+				*q = 0;
+				if (lstat(src, &st) < 0 || !S_ISDIR(st.st_mode))
+					die("package path %s goes through something that is not a directory", e->path);
+				*q = '/';
+			}
+		}
 		if (lstat(src, &st) < 0)
 			die("package is missing %s", e->path);
+		if (e->type == 'f' && (st.st_mode & 07777) != e->mode)
+			die("package entry %s has a different mode than its manifest", e->path);
 		if ((e->type == 'f' && !S_ISREG(st.st_mode)) || (e->type == 'd' && !S_ISDIR(st.st_mode)) ||
 		    (e->type == 'l' && !S_ISLNK(st.st_mode)))
 			die("package entry %s has the wrong type", e->path);
@@ -835,12 +878,17 @@ static void verify_staged(const char *staging, const struct pkg *p)
 	}
 }
 
+static void load_all(char ***names, int *n, struct pkg ***all);
+static void free_all(char **names, int n, struct pkg **all);
+static void remove_files(struct pkg *p, char **names, int n, struct pkg **all);
+
 static void recover(void)
 {
 	char *j = journal_path(), *text = read_file(j);
 	free(j);
 	if (!text)
 		return;
+	recovering = 1;
 	if (!strncmp(text, "install ", 8)) {
 		char *staging = text + 8, *nl = strchr(staging, '\n'), *ip;
 		struct stat st;
@@ -848,13 +896,19 @@ static void recover(void)
 			*nl = 0;
 		ip = fmt("%s/.PKGINFO", staging);
 		if (lstat(ip, &st) == 0) {
-			struct pkg *p = load_staged(staging), *old = db_load(p->name);
+			struct pkg *p = load_staged(staging), *old = db_load(p->name), **all;
+			char **names;
+			int n;
 			warn("finishing the interrupted installation of %s", p->name);
-			apply(staging, p, old);
+			load_all(&names, &n, &all);
+			apply(staging, p, old, names, n, all);
 			sync();
 			db_write(p);
+			free_all(names, n, all);
 			free_pkg(p);
 			free_pkg(old);
+		} else {
+			warn("an interrupted installation left no files to resume from (%s)", staging);
 		}
 		free(ip);
 		journal_clear();
@@ -865,15 +919,52 @@ static void recover(void)
 		if (nl)
 			*nl = 0;
 		p = db_load(name);
-		journal_clear();
 		if (p) {
-			warn("an interrupted removal of %s was found, run 'bpk remove %s' again", name, name);
+			struct pkg **all;
+			char **names, *db;
+			int n, i;
+			warn("finishing the interrupted removal of %s", name);
+			load_all(&names, &n, &all);
+			for (i = 0; i < n; i++)
+				if (all[i] && !strcmp(names[i], name)) {
+					free_pkg(all[i]);
+					all[i] = NULL;
+				}
+			remove_files(p, names, n, all);
+			db = db_path(name);
+			unlink(db);
+			fsync_dir(db);
+			free(db);
+			free_all(names, n, all);
 			free_pkg(p);
 		}
+		journal_clear();
 	} else {
 		journal_clear();
 	}
+	recovering = 0;
 	free(text);
+}
+
+static int lock_fd = -1;
+
+static void lock_db(void)
+{
+	char *path;
+	setup_db();
+	path = fmt("%s/" DB_DIR "/lock", root);
+	lock_fd = open(path, O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0644);
+	if (lock_fd < 0)
+		die("%s: %s", path, strerror(errno));
+	if (flock(lock_fd, LOCK_EX | LOCK_NB) < 0 && errno != ENOSYS) {
+		if (errno != EAGAIN)
+			die("%s: %s", path, strerror(errno));
+		warn("waiting for another bpk to finish");
+		if (flock(lock_fd, LOCK_EX) < 0)
+			die("%s: %s", path, strerror(errno));
+	}
+	free(path);
+	recover();
 }
 
 static void load_all(char ***names, int *n, struct pkg ***all)
@@ -906,7 +997,7 @@ static int running_bishop(void)
 
 static int install_one(const char *file, const char *want_sha, char **batch, int nbatch)
 {
-	char *abs = realpath(file, NULL), *tmpbase, *staging, *jtext;
+	char *abs = realpath(file, NULL), *tmpbase, *staging, *jtext, *copy;
 	char *argv[] = { "tar", "-xf", NULL, "-C", NULL, NULL };
 	struct pkg *p, *old, **all;
 	char **names;
@@ -914,19 +1005,27 @@ static int install_one(const char *file, const char *want_sha, char **batch, int
 	size_t k;
 	if (!abs)
 		die("%s: %s", file, strerror(errno));
-	if (want_sha) {
-		char hex[65];
-		if (hash_file(abs, hex) < 0 || strcmp(hex, want_sha))
-			die("%s: checksum does not match the repository index", file);
-	}
 	tmpbase = fmt("%s/" DB_DIR "/tmp", root);
 	staging = make_temp_dir(tmpbase);
-	argv[2] = abs;
+	copy = fmt("%s.bpk", staging);
+	copy_file(abs, copy);
+	if (want_sha) {
+		char hex[65];
+		if (hash_file(copy, hex) < 0 || strcmp(hex, want_sha)) {
+			unlink(copy);
+			rm_rf(staging);
+			die("%s: checksum does not match the repository index", file);
+		}
+	}
+	argv[2] = copy;
 	argv[4] = staging;
 	if (run(argv, NULL)) {
+		unlink(copy);
 		rm_rf(staging);
 		die("%s: cannot extract", file);
 	}
+	unlink(copy);
+	free(copy);
 	p = load_staged(staging);
 	verify_staged(staging, p);
 	old = db_load(p->name);
@@ -945,14 +1044,17 @@ static int install_one(const char *file, const char *want_sha, char **batch, int
 		struct stat st;
 		if (lstat(dst, &st) == 0) {
 			int other = owned_by_other(names, n, all, p->name, e->path, e->type == 'd' ? 'd' : 0);
+			const struct entry *oe = find_entry(old, e->path);
 			if (e->type == 'd') {
-				if (!S_ISDIR(st.st_mode)) {
+				if (!S_ISDIR(st.st_mode) && !(oe && oe->type != 'd')) {
 					warn("%s: exists and is not a directory", dst);
 					problems++;
 				}
 			} else if (S_ISDIR(st.st_mode)) {
-				warn("%s: is a directory in the filesystem", dst);
-				problems++;
+				if (!(oe && oe->type == 'd')) {
+					warn("%s: is a directory in the filesystem", dst);
+					problems++;
+				}
 			} else if (other >= 0 && strcmp(names[other], p->name)) {
 				if (!force) {
 					warn("%s: also owned by %s", dst, names[other]);
@@ -965,16 +1067,23 @@ static int install_one(const char *file, const char *want_sha, char **batch, int
 		}
 		free(dst);
 	}
-	free_all(names, n, all);
 	if (problems) {
 		rm_rf(staging);
 		die("%s: not installed (%d problem%s, use -f to override)", p->name, problems, problems > 1 ? "s" : "");
 	}
-	jtext = fmt("install %s\n", staging);
+	sync();
+	{
+		char *full = realpath(staging, NULL);
+		if (!full)
+			die("%s: %s", staging, strerror(errno));
+		jtext = fmt("install %s\n", full);
+		free(full);
+	}
 	journal_set(jtext);
-	apply(staging, p, old);
+	apply(staging, p, old, names, n, all);
 	sync();
 	db_write(p);
+	free_all(names, n, all);
 	journal_clear();
 	rm_rf(staging);
 	if (!*root && find_entry(p, "sbin/init") && running_bishop() && kill(1, SIGHUP) < 0 && errno != EPERM)
@@ -1217,30 +1326,74 @@ static void resolve(struct plan *pl, const char *name, int explicit)
 	pl->v[pl->n++] = rp;
 }
 
+static struct pkg *peek_info(const char *file)
+{
+	const char *tmpdir = getenv("TMPDIR");
+	char *tmp = make_temp_dir(tmpdir && *tmpdir ? tmpdir : "/tmp"), *ip = fmt("%s/.PKGINFO", tmp), *text;
+	char *a[] = { "tar", "-xf", (char *)file, "-C", tmp, ".PKGINFO", NULL };
+	struct pkg *p = NULL;
+	struct stat st;
+	if (!run(a, NULL) && lstat(ip, &st) == 0 && S_ISREG(st.st_mode) && (text = read_file(ip))) {
+		p = parse_pkg(text, 0, NULL);
+		free(text);
+	}
+	rm_rf(tmp);
+	free(ip);
+	free(tmp);
+	if (!p || !valid_name(p->name))
+		die("%s: not a bpk package", file);
+	return p;
+}
+
 static int run_plan(struct plan *pl, char **files, int nfiles)
 {
 	char **batch = xmalloc((pl->n + nfiles + 1) * sizeof *batch);
+	struct pkg **info = xmalloc((nfiles + 1) * sizeof *info);
+	char *done = calloc(nfiles + 1, 1);
 	size_t i;
-	int k;
+	int k, left = nfiles;
+	if (!done)
+		die("out of memory");
 	for (i = 0; i < pl->n; i++)
 		batch[i] = xstrdup(pl->v[i]->name);
 	for (k = 0; k < nfiles; k++) {
-		const char *b = strrchr(files[k], '/');
-		char *s = xstrdup(b ? b + 1 : files[k]), *dash;
-		dash = strrchr(s, '-');
-		if (dash)
-			*dash = 0;
-		dash = strrchr(s, '-');
-		if (dash)
-			*dash = 0;
-		batch[pl->n + k] = s;
+		info[k] = peek_info(files[k]);
+		batch[pl->n + k] = xstrdup(info[k]->name);
 	}
 	for (i = 0; i < pl->n; i++)
 		install_one(pl->v[i]->file, pl->v[i]->sha, batch, pl->n + nfiles);
-	for (k = 0; k < nfiles; k++)
-		install_one(files[k], NULL, batch, pl->n + nfiles);
+	while (left) {
+		int progress = 0;
+		for (k = 0; k < nfiles; k++) {
+			int d, ready = 1, m;
+			if (done[k])
+				continue;
+			for (d = 0; d < info[k]->ndepends && ready; d++)
+				for (m = 0; m < nfiles; m++)
+					if (!done[m] && m != k && !strcmp(info[m]->name, info[k]->depends[d]))
+						ready = 0;
+			if (!ready)
+				continue;
+			install_one(files[k], NULL, batch, pl->n + nfiles);
+			done[k] = 1;
+			left--;
+			progress = 1;
+		}
+		if (!progress)
+			for (k = 0; k < nfiles; k++)
+				if (!done[k]) {
+					install_one(files[k], NULL, batch, pl->n + nfiles);
+					done[k] = 1;
+					left--;
+					break;
+				}
+	}
 	for (i = 0; i < pl->n + nfiles; i++)
 		free(batch[i]);
+	for (k = 0; k < nfiles; k++)
+		free_pkg(info[k]);
+	free(info);
+	free(done);
 	free(batch);
 	return 0;
 }
@@ -1258,8 +1411,7 @@ static int cmd_install(int argc, char **argv)
 	int i, nfiles = 0, names = 0;
 	if (!argc)
 		die("install: no package given");
-	setup_db();
-	recover();
+	lock_db();
 	for (i = 0; i < argc; i++) {
 		if (is_file_arg(argv[i]))
 			files[nfiles++] = argv[i];
@@ -1290,8 +1442,7 @@ static int cmd_upgrade(void)
 	struct plan pl = { 0 };
 	int n, i;
 	char **names;
-	setup_db();
-	recover();
+	lock_db();
 	load_repos();
 	names = db_names(&n);
 	for (i = 0; i < n; i++)
@@ -1427,8 +1578,7 @@ static int cmd_remove(int argc, char **argv)
 	int n, i, j, k;
 	if (!argc)
 		die("remove: no package given");
-	setup_db();
-	recover();
+	lock_db();
 	load_all(&names, &n, &all);
 	for (k = 0; k < argc; k++) {
 		int found = 0;
@@ -1448,11 +1598,19 @@ static int cmd_remove(int argc, char **argv)
 	for (k = 0; k < argc; k++) {
 		struct pkg *p = NULL;
 		char *jtext, *db;
+		int dup = 0;
+		for (j = 0; j < k; j++)
+			if (!strcmp(argv[j], argv[k]))
+				dup = 1;
+		if (dup)
+			continue;
 		for (i = 0; i < n; i++)
 			if (!strcmp(names[i], argv[k])) {
 				p = all[i];
 				all[i] = NULL;
 			}
+		if (!p)
+			die("%s: the database entry cannot be read", argv[k]);
 		jtext = fmt("remove %s\n", p->name);
 		journal_set(jtext);
 		remove_files(p, names, n, all);
@@ -1922,13 +2080,12 @@ int main(int argc, char **argv)
 	argc -= i;
 	argv += i;
 	umask(022);
-	if (strcmp(cmd, "build")) {
+	if (strcmp(cmd, "build") && strcmp(cmd, "install") && strcmp(cmd, "remove") && strcmp(cmd, "upgrade") &&
+	    strcmp(cmd, "index")) {
 		char *j = journal_path();
 		struct stat st;
-		if (lstat(j, &st) == 0) {
-			setup_db();
-			recover();
-		}
+		if (lstat(j, &st) == 0)
+			warn("an operation was interrupted; the next install, remove or upgrade will complete it");
 		free(j);
 	}
 	if (!strcmp(cmd, "build"))

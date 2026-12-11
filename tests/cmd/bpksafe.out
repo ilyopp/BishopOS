@@ -1,0 +1,17 @@
+bpk: package path bin/known goes through something that is not a directory
+st=1
+victim:
+known
+
+root/bin:
+bpk: package contains an unsafe path: lib/
+st=1
+bpk: package entry bin/x has a different mode than its manifest
+st=1
+installed a 1-1
+installed b 1-1
+upgraded a 1-1 -> 2-1
+b
+st=0
+removed b 1-1
+a 2-1

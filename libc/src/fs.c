@@ -32,6 +32,11 @@ int rename(const char *from, const char *to)
 	return syscall2(SYS_rename, from, to);
 }
 
+int flock(int fd, int op)
+{
+	return syscall2(SYS_flock, fd, op);
+}
+
 int fsync(int fd)
 {
 	return syscall1(SYS_fsync, fd);

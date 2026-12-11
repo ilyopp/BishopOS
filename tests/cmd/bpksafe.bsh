@@ -1,0 +1,47 @@
+mkdir -p victim root/bin root/var evil/bin
+echo secret > victim/known
+sum=$(sha256sum victim/known)
+sum=${sum%% *}
+pack() {
+	printf 'name = %s\nversion = 1\nrelease = 1\n' "$1" > evil/.PKGINFO
+	tar -cf "$1.bpk" -C evil .
+}
+rm -r evil/bin
+ln -s "$PWD/victim" evil/bin
+printf 'f\t0644\t%s\tbin/known\n' "$sum" > evil/.MANIFEST
+pack linkparent
+bpk -r root install linkparent.bpk; echo st=$?
+ls victim root/bin
+rm evil/bin
+mkdir evil/lib
+printf 'd\t0700\t-\tlib/\n' > evil/.MANIFEST
+pack slash
+bpk -r root install slash.bpk; echo st=$?
+rm -r evil/lib
+mkdir evil/bin
+echo x > evil/bin/x
+chmod 4755 evil/bin/x
+x=$(sha256sum evil/bin/x)
+printf 'f\t0755\t%s\tbin/x\n' "${x%% *}" > evil/.MANIFEST
+pack mode
+bpk -r root install mode.bpk; echo st=$?
+mkdir -p r/a1 r/a2 r/b out
+echo 'name=a' > r/a1/recipe
+echo 'version=1' >> r/a1/recipe
+echo 'package() { mkdir -p "$PKG/usr/bin"; echo a > "$PKG/usr/bin/x"; echo a > "$PKG/usr/bin/a"; }' >> r/a1/recipe
+echo 'name=a' > r/a2/recipe
+echo 'version=2' >> r/a2/recipe
+echo 'package() { mkdir -p "$PKG/usr/bin"; echo a > "$PKG/usr/bin/a"; }' >> r/a2/recipe
+echo 'name=b' > r/b/recipe
+echo 'version=1' >> r/b/recipe
+echo 'package() { mkdir -p "$PKG/usr/bin"; echo b > "$PKG/usr/bin/x"; }' >> r/b/recipe
+bpk build -o out r/a1 > /dev/null
+bpk build -o out r/a2 > /dev/null
+bpk build -o out r/b > /dev/null
+bpk -r root install out/a-1-1.bpk
+bpk -r root -f install out/b-1-1.bpk
+bpk -r root install out/a-2-1.bpk
+cat root/usr/bin/x
+bpk -r root check; echo st=$?
+bpk -r root remove b b
+bpk -r root list

@@ -156,6 +156,7 @@ $(STAGE)/.stamp: $(BINS) build/usr/bin/tcc $(SYSROOT)/usr/lib/tcc/libtcc1.a $(SR
 
 $(PKGDIR)/INDEX: $(STAGE)/.stamp
 	ln -sf bsh build/rootfs/bin/sh
+	rm -rf $(PKGDIR)
 	BISHOP_TREE=$(CURDIR)/$(STAGE) $(OURPATH) bsh recipes/build-all.sh $(PKGDIR)
 
 packages: $(PKGDIR)/INDEX
@@ -176,10 +177,10 @@ $(DISK): | $(DISKROOT).tar
 disk: $(DISK)
 
 disk-update: $(DISKROOT).tar $(DISK)
-	{ cd $(DISKROOT) && for d in $$(find bin sbin usr etc var -type d); do \
+	{ cd $(DISKROOT) && for d in $$(find bin sbin usr var/cache -type d); do \
 		debugfs -R "stat /$$d" $(CURDIR)/$(DISK) 2>/dev/null | grep -q 'Type: directory' || echo "mkdir /$$d"; \
 		echo "sif /$$d uid 0"; echo "sif /$$d gid 0"; echo "sif /$$d mode 0x$$(stat -c %f $$d)"; \
-	done; for f in $$(find bin sbin usr etc var ! -type d); do \
+	done; for f in $$(find bin sbin usr var/cache ! -type d); do \
 		echo "rm /$$f"; \
 		if [ -L $$f ]; then echo "symlink /$$f $$(readlink $$f)"; \
 		else echo "write $$f /$$f"; echo "sif /$$f mode 0x$$(stat -c %f $$f)"; fi; \
