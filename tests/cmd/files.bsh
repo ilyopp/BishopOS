@@ -4,9 +4,15 @@ st() { for f; do
 	[ -d "$f" ] && t=dir
 	[ -L "$f" ] && t="link->$(readlink "$f" 2>/dev/null || echo ?)"
 	p=
-	[ -r "$f" ] && p=${p}r
-	[ -w "$f" ] && p=${p}w
-	[ -x "$f" ] && p=${p}x
+	if [ "$t" = file ]; then
+		set -- $(ls -l "$(readlink -f "$f")")
+		p=${1:1:3}
+		p=${p//-/}
+	else
+		[ -r "$f" ] && p=${p}r
+		[ -w "$f" ] && p=${p}w
+		[ -x "$f" ] && p=${p}x
+	fi
 	echo "$f: $t $p"
 done; }
 echo hello > a

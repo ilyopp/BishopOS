@@ -1,0 +1,40 @@
+echo a > one
+echo b >> one
+echo c >> one
+echo a > two
+echo c >> two
+echo d >> two
+echo a > same
+echo b >> same
+echo c >> same
+echo -n x > nonl
+: > empty
+diff one two; echo st=$?
+diff -u one two | grep -v -e '^--- ' -e '^+++ '; echo st=$?
+diff -U0 one two | grep -v -e '^--- ' -e '^+++ '
+diff one same; echo st=$?
+diff -q one two; echo st=$?
+diff one nonl; echo st=$?
+diff -u empty one | grep -v -e '^--- ' -e '^+++ '
+diff one missing; echo st=$?
+diff - two < one | grep -c .
+diff -u one two | grep -c '^--- one'
+cmp one two; echo st=$?
+cmp one same; echo st=$?
+cmp -s one two; echo st=$?
+cmp one empty; echo st=$?
+cmp -l one two
+for p in / // a a/ a/b /a/b// ./x x/// ''; do dirname "$p"; basename "$p"; done
+dirname -- a/b c
+basename a/b.c .c
+basename -s .c a.c b/c.c
+basename -a x/y z/
+t=$(mktemp)
+set -- $(ls -l "$t")
+echo "$1"
+d=$(mktemp -d -p . x.XXXXXX)
+set -- $(ls -l | grep "x\.")
+echo "$1"
+case $d in ./x.??????) echo ok ;; esac
+case $(mktemp -u --suffix=.c qXXXX) in q????.c) echo ok ;; esac
+mktemp -u XX 2>/dev/null; echo st=$?

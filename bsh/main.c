@@ -221,7 +221,7 @@ int main(int argc, char **argv)
 
 	shell_pid = getpid();
 	var_init(environ);
-	arg0 = argv[0];
+	arg0 = shell_name = argv[0];
 	for (; i < argc && (argv[i][0] == '-' || argv[i][0] == '+') && argv[i][1]; i++) {
 		if (!strcmp(argv[i], "--")) {
 			i++;

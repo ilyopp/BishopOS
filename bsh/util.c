@@ -202,7 +202,7 @@ void sherr(const char *fmt, ...)
 	else if (err_name)
 		n = snprintf(buf, sizeof buf, "%s: line %d: ", err_name, err_line);
 	else
-		n = snprintf(buf, sizeof buf, "bsh: line %d: ", err_line);
+		n = snprintf(buf, sizeof buf, "%s: line %d: ", shell_name, err_line);
 	va_start(ap, fmt);
 	vsnprintf(buf + n, sizeof buf - n, fmt, ap);
 	va_end(ap);

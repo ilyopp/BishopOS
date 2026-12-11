@@ -112,7 +112,7 @@ static void report(struct parser *p, const char *fmt, const char *arg)
 	if (p->name)
 		dprintf(2, "%s: line %d: %s\n", p->name, p->line, msg);
 	else if (!interactive)
-		dprintf(2, "bsh: %sline %d: %s\n", dash_c ? "-c: " : "", p->line, msg);
+		dprintf(2, "%s: %sline %d: %s\n", shell_name, dash_c ? "-c: " : "", p->line, msg);
 	else
 		dprintf(2, "bsh: %s\n", msg);
 }
@@ -132,7 +132,7 @@ static void offending(struct parser *p)
 	if (p->name)
 		dprintf(2, "%s: line %d: `%.*s'\n", p->name, p->line, (int)(e - start), s + start);
 	else
-		dprintf(2, "bsh: %sline %d: `%.*s'\n", dash_c ? "-c: " : "", p->line, (int)(e - start), s + start);
+		dprintf(2, "%s: %sline %d: `%.*s'\n", shell_name, dash_c ? "-c: " : "", p->line, (int)(e - start), s + start);
 }
 
 static void syntax(struct parser *p)
@@ -513,7 +513,7 @@ static int heredoc_eof(struct parser *p, struct redir *r, int start)
 		if (p->name)
 			dprintf(2, "%s: line %d: ", p->name, line);
 		else
-			dprintf(2, "bsh: line %d: ", line);
+			dprintf(2, "%s: line %d: ", shell_name, line);
 		dprintf(2, "warning: here-document at line %d delimited by end-of-file (wanted `%s')\n", start, r->word);
 	}
 	return 1;

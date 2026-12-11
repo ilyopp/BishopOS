@@ -1,0 +1,58 @@
+CC       = tcc
+CFLAGS   = -Ilibc/include
+O        = out
+LIBC_SRC = $(wildcard libc/src/*.c)
+LIBC_ASM = libc/arch/x86_64/sigrestore.S libc/arch/x86_64/setjmp.S libc/arch/x86_64/x87.S
+LIBC_OBJ = $(patsubst %,$(O)/%.o,$(basename $(LIBC_SRC) $(LIBC_ASM)))
+CMDS     = $(basename $(notdir $(wildcard cmd/*.c)))
+CRT0     = $(O)/crt0.o
+RT       = $(O)/libtcc1.a
+TCC_RT   = libtcc1 alloca va_list builtin atomic stdatomic dsohandle
+LINK     = $(CC) -nostdlib $(CFLAGS) $(CRT0)
+LIBS     = $(O)/libc.a $(RT)
+
+.PHONY: all test
+
+all: $(O)/bin/bsh $(CMDS:%=$(O)/bin/%) $(O)/sbin/init $(O)/init $(O)/tcc
+
+$(O)/%.o: %.c $(wildcard libc/include/*.h libc/include/*/*.h)
+	@mkdir -p $(@D)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(O)/%.o: %.S
+	@mkdir -p $(@D)
+	$(CC) -c $< -o $@
+
+$(O)/libc.a: $(LIBC_OBJ)
+	$(CC) -ar rcs $@ $^
+
+$(CRT0): libc/arch/x86_64/crt0.S
+	@mkdir -p $(@D)
+	$(CC) -c $< -o $@
+
+$(RT): $(foreach f,$(TCC_RT),$(wildcard tcc/lib/$(f).c tcc/lib/$(f).S))
+	@mkdir -p $(O)/rt
+	for f in $^; do $(CC) -c $$f -o $(O)/rt/$$(basename $$f).o || exit 1; done
+	$(CC) -ar rcs $@ $(O)/rt/*.o
+
+$(O)/bin/bsh: $(wildcard bsh/*.c) bsh/bsh.h $(CRT0) $(LIBS)
+	@mkdir -p $(@D)
+	$(LINK) $(wildcard bsh/*.c) $(LIBS) -o $@
+
+$(O)/bin/%: cmd/%.c $(CRT0) $(LIBS)
+	@mkdir -p $(@D)
+	$(LINK) $< $(LIBS) -o $@
+
+$(O)/sbin/init: init/init.c $(CRT0) $(LIBS)
+	@mkdir -p $(@D)
+	$(LINK) $< $(LIBS) -o $@
+
+$(O)/init: init/boot.c $(CRT0) $(LIBS)
+	$(LINK) $< $(LIBS) -o $@
+
+$(O)/tcc: $(wildcard tcc/*.c tcc/*.h tcc/*.def) $(CRT0) $(LIBS)
+	$(LINK) -DONE_SOURCE=1 -w -fno-strict-aliasing tcc/tcc.c $(LIBS) -o $@
+
+test: all
+	LIBC_CC="$(CC) -nostdlib -w -I$(CURDIR)/libc/include $(CURDIR)/$(CRT0)" \
+	LIBC_LIBS="$(addprefix $(CURDIR)/,$(LIBS))" BIN=$(CURDIR)/$(O)/bin sh tests/run.sh

@@ -123,7 +123,8 @@ test-tcc: sysroot $(TB)/libc.a $(TB)/libc/arch/x86_64/crt0.o
 	for c in $(CMDS); do build/tcc-cross -nostdlib -Ilibc/include $(TB)/crt0.o cmd/$$c.c $(TB)/libc.a $(SYSROOT)/usr/lib/tcc/libtcc1.a -o $(TB)/bin/$$c || exit 1; done
 	build/tcc-cross -nostdlib -Ilibc/include $(TB)/crt0.o init/init.c $(TB)/libc.a $(SYSROOT)/usr/lib/tcc/libtcc1.a -o $(TB)/sbin/init
 	build/tcc-cross -nostdlib -Ilibc/include $(TB)/crt0.o init/boot.c $(TB)/libc.a $(SYSROOT)/usr/lib/tcc/libtcc1.a -o $(TB)/init
-	BIN=$(CURDIR)/$(TB)/bin sh tests/run.sh
+	LIBC_CC="$(CURDIR)/build/tcc-cross -nostdlib -w -I$(CURDIR)/libc/include $(CURDIR)/$(TB)/crt0.o" \
+	LIBC_LIBS="$(CURDIR)/$(TB)/libc.a $(SYSROOT)/usr/lib/tcc/libtcc1.a" BIN=$(CURDIR)/$(TB)/bin sh tests/run.sh
 
 out/initramfs.cpio: $(BINS)
 	mkdir -p build/rootfs/dev build/rootfs/proc build/rootfs/sys build/rootfs/tmp build/rootfs/newroot out
@@ -134,7 +135,9 @@ DISK      := out/disk.img
 DISK_SIZE := 256M
 DISKROOT  := build/diskroot
 
-$(DISKROOT).tar: $(BINS) build/usr/bin/tcc $(SYSROOT)/usr/lib/tcc/libtcc1.a
+SRC_TREE  := $(sort $(shell find libc bsh cmd init tests tcc/lib tcc/include -type f) $(TCC_SRC) $(wildcard tcc/*.def) native.mk)
+
+$(DISKROOT).tar: $(BINS) build/usr/bin/tcc $(SYSROOT)/usr/lib/tcc/libtcc1.a $(SRC_TREE)
 	rm -rf build/diskroot
 	mkdir -p $(DISKROOT)/sbin $(DISKROOT)/dev $(DISKROOT)/proc $(DISKROOT)/sys $(DISKROOT)/tmp $(DISKROOT)/root
 	cp -a build/rootfs/bin $(DISKROOT)/
@@ -144,6 +147,8 @@ $(DISKROOT).tar: $(BINS) build/usr/bin/tcc $(SYSROOT)/usr/lib/tcc/libtcc1.a
 	mkdir -p $(DISKROOT)/usr/bin
 	cp build/usr/bin/tcc $(DISKROOT)/usr/bin/tcc
 	ln -sf tcc $(DISKROOT)/usr/bin/cc
+	mkdir -p $(DISKROOT)/usr/src/bishop
+	cp --parents $(SRC_TREE) $(DISKROOT)/usr/src/bishop/
 	tar --owner=0 --group=0 --numeric-owner -cf $@ -C $(DISKROOT) .
 
 $(DISK): | $(DISKROOT).tar

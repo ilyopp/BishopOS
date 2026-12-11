@@ -50,6 +50,7 @@ int cmdsub_status = -1;
 int abort_line;
 static int src_depth;
 char *arg0 = "bsh";
+char *shell_name = "bsh";
 
 static struct func *funcs;
 static int nfuncs, fcap;

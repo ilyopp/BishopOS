@@ -88,6 +88,7 @@ extern int funcs_changed;
 extern int cmdsub_status;
 extern int exp_failed;
 extern char *arg0;
+extern char *shell_name;
 extern const char *err_name;
 extern int err_line;
 extern int abort_line;

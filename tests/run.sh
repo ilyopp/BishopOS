@@ -21,8 +21,8 @@ done
 for t in "$root"/tests/libc/*.c; do
 	name=$(basename "$t" .c)
 	work=$(mktemp -d)
-	if ${CC:-gcc} -O0 -w -static -nostdlib -nostdinc -ffreestanding -fno-builtin -fno-stack-protector -fno-pie -no-pie \
-		-I"$root/libc/include" "$t" "$root/build/libc/arch/x86_64/crt0.o" "$root/out/libc.a" -lgcc -o "$work/t" &&
+	if ${LIBC_CC:-gcc -O0 -w -static -nostdlib -nostdinc -ffreestanding -fno-builtin -fno-stack-protector -fno-pie -no-pie
+		-I$root/libc/include $root/build/libc/arch/x86_64/crt0.o} "$t" ${LIBC_LIBS:-$root/out/libc.a -lgcc} -o "$work/t" &&
 		"$work/t" > "$work/out" 2>&1 && diff -u "${t%.c}.out" "$work/out" > "$work/diff"; then
 		pass=$((pass + 1))
 	else
