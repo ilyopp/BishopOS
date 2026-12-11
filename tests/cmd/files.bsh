@@ -1,0 +1,74 @@
+st() { for f; do
+	t=none
+	[ -e "$f" ] && t=file
+	[ -d "$f" ] && t=dir
+	[ -L "$f" ] && t="link->$(readlink "$f" 2>/dev/null || echo ?)"
+	p=
+	[ -r "$f" ] && p=${p}r
+	[ -w "$f" ] && p=${p}w
+	[ -x "$f" ] && p=${p}x
+	echo "$f: $t $p"
+done; }
+echo hello > a
+echo world > b
+mkdir d d2
+echo deep > d/x
+mkdir d/sub
+echo deeper > d/sub/y
+cp a c; echo "cp=$?"; cat c
+cp a b d2; echo "cp multi=$?"; cat d2/a d2/b
+cp a; echo "cp one=$?"
+cp; echo "cp none=$?"
+cp nope e; echo "cp missing=$?"
+cp d e; echo "cp dir=$?"
+cp -r d e; echo "cp -r=$?"; cat e/x e/sub/y
+cp -r d e; echo "cp -r again=$?"; cat e/d/sub/y
+cp a a; echo "cp same=$?"
+cp a b c; echo "cp notdir=$?"
+cp -v a f
+cp -n b f; cat f
+cp -r d d/sub; echo "cp into self=$?"
+cp -z a b; echo "cp badopt=$?"
+ln -s a sl; echo "ln -s=$?"; st sl; cat sl
+ln -s a sl; echo "ln -s exists=$?"
+ln -sf b sl; st sl
+ln a hl; echo "ln=$?"; cat hl
+ln nope hl2; echo "ln missing=$?"
+ln -s ../a d2; st d2/a
+ln -sv x d2/y
+cd d2; ln -s ../b; st b; cd ..
+cp -r sl d2/sl2; st d2/sl2
+cp sl d2/sl3; st d2/sl3
+cp -a d g; st g g/sub g/sub/y
+mv c m; echo "mv=$?"; st c m
+mv m d2; st d2/m
+mv nope x; echo "mv missing=$?"
+mv d d/sub; echo "mv self=$?"
+mv -v d2/m mm
+mv a b mm; echo "mv notdir=$?"
+mv e d; echo "mv dir over dir=$?"; st d/e
+mv mm d; st d/mm
+mv d2 g/sub/y; echo "mv dir over file=$?"
+touch t1; echo "touch=$?"; st t1
+touch -c t2; echo "touch -c=$?"; st t2
+touch nodir/x; echo "touch nodir=$?"
+touch; echo "touch none=$?"
+touch -r a t3; st t3
+chmod 000 t1; st t1
+chmod u+rw t1; st t1
+chmod a+x,u-w t1; st t1
+chmod =r t1; st t1
+chmod u=rwx,go= t1; st t1
+chmod go=u t1; st t1
+chmod -v 644 t1
+chmod -c 644 t1
+chmod -c 755 t1
+chmod -w t1; st t1
+chmod +w t1; st t1
+chmod 9 t1; echo "chmod bad=$?"
+chmod zz t1; echo "chmod bad2=$?"
+chmod; echo "chmod none=$?"
+chmod 644; echo "chmod nofile=$?"
+chmod 644 nope; echo "chmod missing=$?"
+chmod -R a-x,u+x g; st g/sub g/sub/y
+chmod -R 755 g; st g/sub/y

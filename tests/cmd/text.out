@@ -1,0 +1,124 @@
+line 9
+line 10
+line 1
+line 2
+line 3
+line 1
+line 2
+line 3
+line 1
+line 2
+line 3
+line 1
+line 9
+line 10
+line 11
+li==> n <==
+line 1
+line 2
+
+==> w <==
+a b  c
+
+line 1
+a b  c
+==> n <==
+line 1
+head: cannot open 'nope' for reading: No such file or directory
+head missing=1
+head: invalid number of lines: 'x'
+head bad=1
+==> 'standard input' <==
+hi
+line 28
+line 29
+line 30
+line 28
+line 29
+line 30
+line 28
+line 29
+line 30
+ine 30
+line 27
+line 28
+line 29
+line 30
+a b  c
+
+d	e f
+no newlineno newline
+==> n <==
+line 29
+line 30
+
+==> w <==
+d	e f
+no newlinetail: cannot open 'nope' for reading: No such file or directory
+tail missing=1
+b
+c
+zero
+ 30  60 231 n
+30 n
+8 w
+24 w
+24 w
+ 30  60 231 n
+  3   8  24 w
+ 33  68 255 total
+ 30 n
+  3 w
+ 33 total
+wc: nope: No such file or directory
+wc missing=1
+     30      60     231
+30
+ 3  8 24
+x
+y
+Y
+y
+z
+      2 x
+      1 y
+      1 Y
+      1 y
+      3 z
+x
+z
+y
+Y
+y
+x
+y
+z
+      2 x
+      3 y
+      3 z
+a 1
+c 2
+      2 xa
+      1 zb
+x
+y
+Y
+y
+z
+uniq: nope: No such file or directory
+uniq missing=1
+q
+==> 'standard input' <==
+hi
+==> 'standard input' <==
+hi
+
+==> n <==
+line 30
+==> 'standard input' <==
+hi
+
+==> n <==
+line 1
+head: write error: No space left on device
+full=1

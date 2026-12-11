@@ -1,0 +1,61 @@
+printf 'apple pie\nBanana split\ncherry tart\napple-juice\npineapple\n\nfoo bar baz\nthe end\n' > f
+printf 'one\ntwo apple\nthree\n' > g
+mkdir -p d/e; echo "deep apple" > d/e/x; echo "nothing" > d/y
+grep apple f
+grep -i banana f
+grep -v apple f
+grep -c apple f
+grep -n apple f
+grep -w apple f
+grep -x 'the end' f
+grep -o 'ap*le' f
+grep -E 'cherry|foo' f
+grep -E '^(apple|pine)' f
+grep 'a\{2\}' f; echo "none=$?"
+grep -F 'a.p' f; echo "F=$?"
+grep -F -e '-juice' f
+grep -e pie -e tart f
+grep apple f g
+grep -h apple f g
+grep -H apple g
+grep -l apple f g d/y
+grep -L apple f g d/y
+grep -q apple f; echo "q=$?"
+grep -q zzz f; echo "q2=$?"
+grep zzz f; echo "none=$?"
+grep apple nope; echo "missing=$?"
+grep -s apple nope; echo "silent=$?"
+grep apple d; echo "dir=$?"
+grep -r apple d
+grep -rh apple d
+grep -m 1 apple f
+grep -A 1 cherry f
+grep -B 2 pine f
+grep -C 1 -n split f
+grep -n -A1 apple f
+grep '' g
+grep -c '' f
+grep -ow 'apple' f
+grep -n -o 'p' g
+echo 'x.y' | grep -F .
+printf 'a\nb\n' > pats; grep -f pats g f
+grep; echo "noargs=$?"
+grep -j x f; echo "badopt=$?"
+printf "a\0b\0" | grep -zc b
+echo hello | grep -c l
+echo hello | grep -H l
+cd d && grep -r apple; cd ..
+grep -i 'APPLE PIE' f
+grep '[[:upper:]]' f
+grep '\<the\>' f; echo "wordb=$?"
+grep -E 'p{2}' f
+grep -ic APPLE f g
+grep -o 'x*$' f; echo "oe=$?"
+grep -o '$' g; echo "oe2=$?"
+grep -A1 -m1 apple f
+grep -B1 apple f g
+grep -vc apple f
+grep -xF 'the end' f
+grep -2 cherry f
+grep --bogus x f; echo "long=$?"
+grep -l apple f g f

@@ -4,6 +4,7 @@
 #include <unistd.h>
 
 struct out {
+	FILE *f;
 	int fd;
 	char *s;
 	size_t cap;
@@ -28,7 +29,9 @@ static void flush(struct out *o)
 
 static void emit(struct out *o, char c)
 {
-	if (o->fd >= 0) {
+	if (o->f) {
+		fputc(c, o->f);
+	} else if (o->fd >= 0) {
 		if (o->t == sizeof o->tmp)
 			flush(o);
 		o->tmp[o->t++] = c;
@@ -54,9 +57,43 @@ static size_t utoa(char *end, unsigned long u, int base)
 	return end - p;
 }
 
+static size_t ftoa(char *buf, double v, int prec)
+{
+	unsigned long ip, fr, scale = 1;
+	size_t n = 0, len;
+	char tmp[24];
+	int i;
+	if (v != v)
+		return (size_t)(memcpy(buf, "nan", 3), 3);
+	if (v > 1.8e19)
+		return (size_t)(memcpy(buf, "inf", 3), 3);
+	if (prec > 17)
+		prec = 17;
+	for (i = 0; i < prec; i++)
+		scale *= 10;
+	ip = (unsigned long)v;
+	fr = (unsigned long)((v - (double)ip) * scale + 0.5);
+	if (fr >= scale) {
+		ip++;
+		fr -= scale;
+	}
+	len = utoa(tmp + sizeof tmp, ip, 10);
+	memcpy(buf, tmp + sizeof tmp - len, len);
+	n = len;
+	if (prec) {
+		buf[n++] = '.';
+		for (i = prec - 1; i >= 0; i--) {
+			buf[n + i] = '0' + fr % 10;
+			fr /= 10;
+		}
+		n += prec;
+	}
+	return n;
+}
+
 static void format(struct out *o, const char *f, va_list ap)
 {
-	char num[24];
+	char num[48];
 	const char *s;
 	unsigned long u;
 	size_t len, i;
@@ -118,6 +155,14 @@ static void format(struct out *o, const char *f, va_list ap)
 			neg = v < 0;
 			u = neg ? -(unsigned long)v : (unsigned long)v;
 			goto number;
+		}
+		case 'f':
+		case 'F': {
+			double v = va_arg(ap, double);
+			neg = v < 0;
+			len = ftoa(num, neg ? -v : v, prec < 0 ? 6 : prec);
+			s = num;
+			break;
 		}
 		case 'p':
 			emit(o, '0');
@@ -183,12 +228,38 @@ int dprintf(int fd, const char *fmt, ...)
 	return r;
 }
 
+int __fbuffered(FILE *);
+
+int vfprintf(FILE *f, const char *fmt, va_list ap)
+{
+	struct out o = { .f = f, .fd = -1 };
+	if (!__fbuffered(f))
+		return vdprintf(fileno(f), fmt, ap);
+	format(&o, fmt, ap);
+	return ferror(f) ? -1 : (int)o.n;
+}
+
+int vprintf(const char *fmt, va_list ap)
+{
+	return vfprintf(stdout, fmt, ap);
+}
+
+int fprintf(FILE *f, const char *fmt, ...)
+{
+	va_list ap;
+	int r;
+	va_start(ap, fmt);
+	r = vfprintf(f, fmt, ap);
+	va_end(ap);
+	return r;
+}
+
 int printf(const char *fmt, ...)
 {
 	va_list ap;
 	int r;
 	va_start(ap, fmt);
-	r = vdprintf(1, fmt, ap);
+	r = vfprintf(stdout, fmt, ap);
 	va_end(ap);
 	return r;
 }

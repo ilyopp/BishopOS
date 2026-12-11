@@ -46,6 +46,13 @@ int lstat(const char *, struct stat *);
 int fstat(int, struct stat *);
 int mkdir(const char *, mode_t);
 int fchmod(int, mode_t);
+int chmod(const char *, mode_t);
+struct timespec;
+int utimensat(int, const char *, const struct timespec *, int);
+#define AT_FDCWD (-100)
+#define AT_SYMLINK_NOFOLLOW 0x100
+#define UTIME_NOW  ((1l << 30) - 1l)
+#define UTIME_OMIT ((1l << 30) - 2l)
 mode_t umask(mode_t);
 
 #endif

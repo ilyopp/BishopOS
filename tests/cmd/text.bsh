@@ -1,0 +1,52 @@
+i=1; while [ $i -le 30 ]; do echo "line $i"; i=$((i+1)); done > n
+printf 'a b  c\n\nd\te f\nno newline' > w
+printf 'x\nx\ny\nY\ny\nz\nz\nz\n' > u
+head n | tail -n 2
+head -n 3 n
+head -3 n
+head -n -27 n
+head -c 12 n
+head -c -150 n | tail -c 20
+head -n 2 n w
+head -q -n 1 n w
+head -v -n 1 n
+head nope; echo "head missing=$?"
+head -n x n; echo "head bad=$?"
+echo hi | head -v -n1
+tail -n 3 n
+tail -3 n
+tail -n +28 n
+tail -c 7 n
+tail -c +200 n
+tail w
+tail -n 1 w; echo
+tail -n 2 n w
+tail nope; echo "tail missing=$?"
+printf 'a\nb\nc' | tail -n 2; echo
+tail -n 0 n; echo "zero"
+wc n
+wc -l n
+wc -w w
+wc -c w
+wc -m w
+wc n w
+wc -l n w
+wc nope; echo "wc missing=$?"
+cat n | wc
+cat n | wc -l
+wc < w
+uniq u
+uniq -c u
+uniq -d u
+uniq -u u
+uniq -i u
+uniq -ic u
+printf 'a 1\nb 1\nc 2\n' | uniq -f 1
+printf 'xa\nya\nzb\n' | uniq -s 1 -c
+uniq u out; cat out
+uniq nope; echo "uniq missing=$?"
+printf 'q\nq' | uniq
+echo hi | tail -v -n1
+echo hi | tail -n1 - n
+echo hi | head -n1 - n
+head -n 1 n > /dev/full; echo "full=$?"

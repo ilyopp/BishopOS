@@ -2,7 +2,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { N_CHAR, N_ANY, N_SET, N_BOL, N_EOL, N_GROUP };
+enum { N_CHAR, N_ANY, N_SET, N_BOL, N_EOL, N_GROUP, N_WSTART, N_WEND, N_WB, N_NWB };
 
 struct node {
 	int type;
@@ -38,7 +38,14 @@ struct cont {
 struct ctx {
 	const char *begin;
 	int icase;
+	int flags;
+	const char *end;
 };
+
+static int word(int c)
+{
+	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_';
+}
 
 static int lower(int c)
 {
@@ -230,6 +237,14 @@ static struct node *atom(struct parse *p, int at_start)
 		c = (unsigned char)*p->p++;
 		if (strchr("wWsSdD", c))
 			return escape_set(p, c);
+		if (c == '<')
+			return mk(p, N_WSTART);
+		if (c == '>')
+			return mk(p, N_WEND);
+		if (c == 'b')
+			return mk(p, N_WB);
+		if (c == 'B')
+			return mk(p, N_NWB);
 		if (c == 'n')
 			c = '\n';
 		else if (c == 't')
@@ -301,7 +316,7 @@ static struct node *sequence(struct parse *p)
 		if (!n)
 			goto fail;
 		while (quantifier(p, &min, &max)) {
-			if (n->type == N_BOL || n->type == N_EOL)
+			if (n->type == N_BOL || n->type == N_EOL || n->type >= N_WSTART)
 				continue;
 			if (n->min != 1 || n->max != 1) {
 				g = mk(p, N_GROUP);
@@ -411,8 +426,15 @@ static int match(struct ctx *x, struct node *n, const char *s, struct cont *k)
 {
 	int i, count;
 	if (!n) {
-		if (!k)
-			return 1;
+		if (!k) {
+			if ((x->flags & RX_LINE) && *s)
+				return 0;
+			if ((x->flags & RX_WORD) && word((unsigned char)*s))
+				return 0;
+			if (!x->end || s > x->end)
+				x->end = s;
+			return !(x->flags & RX_LONGEST);
+		}
 		if (k->count > k->g->min && s == k->start)
 			return 0;
 		return group(x, k->g, s, k->count, k->up);
@@ -424,6 +446,14 @@ static int match(struct ctx *x, struct node *n, const char *s, struct cont *k)
 		return !*s && match(x, n->next, s, k);
 	case N_GROUP:
 		return group(x, n, s, 0, k);
+	case N_WSTART: case N_WEND: case N_WB: case N_NWB: {
+		int before = s > x->begin && word((unsigned char)s[-1]);
+		int after = word((unsigned char)*s);
+		int ok = n->type == N_WSTART ? !before && after :
+			n->type == N_WEND ? before && !after :
+			n->type == N_WB ? before != after : before == after;
+		return ok && match(x, n->next, s, k);
+	}
 	}
 	for (count = 0; (n->max < 0 || count < n->max) && one(x, n, s + count); count++)
 		;
@@ -433,17 +463,31 @@ static int match(struct ctx *x, struct node *n, const char *s, struct cont *k)
 	return 0;
 }
 
-int rx_exec(const struct regex *re, const char *s)
+int rx_search(const struct regex *re, const char *line, const char *from, int flags, const char **start, const char **end)
 {
-	struct ctx x = { s, re->icase };
-	const char *t = s;
+	struct ctx x = { line, re->icase, flags, NULL };
+	const char *t = from;
 	for (;;) {
-		if (group(&x, re->root, t, 0, NULL))
-			return 1;
-		if (!*t)
+		if (!(flags & RX_WORD) || t == line || !word((unsigned char)t[-1])) {
+			x.end = NULL;
+			group(&x, re->root, t, 0, NULL);
+			if (x.end) {
+				if (start)
+					*start = t;
+				if (end)
+					*end = x.end;
+				return 1;
+			}
+		}
+		if (!*t || (flags & RX_LINE))
 			return 0;
 		t++;
 	}
+}
+
+int rx_exec(const struct regex *re, const char *s)
+{
+	return rx_search(re, s, s, 0, NULL, NULL);
 }
 
 void rx_free(struct regex *re)

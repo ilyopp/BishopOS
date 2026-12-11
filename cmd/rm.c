@@ -5,11 +5,11 @@
 #include <unistd.h>
 #include <sys/stat.h>
 
-static int recursive, force;
+static int recursive, force, rmdirs, verbose;
 
 static int fail(const char *path)
 {
-	dprintf(2, "rm: %s: %s\n", path, strerror(errno));
+	dprintf(2, "rm: cannot remove '%s': %s\n", path, strerror(errno));
 	return 1;
 }
 
@@ -23,10 +23,22 @@ static int rm(const char *path)
 
 	if (lstat(path, &st) < 0)
 		return force && errno == ENOENT ? 0 : fail(path);
-	if (!S_ISDIR(st.st_mode))
-		return unlink(path) < 0 ? fail(path) : 0;
+	if (!S_ISDIR(st.st_mode)) {
+		if (unlink(path) < 0)
+			return fail(path);
+		if (verbose)
+			printf("removed '%s'\n", path);
+		return 0;
+	}
+	if (!recursive && rmdirs) {
+		if (rmdir(path) < 0)
+			return fail(path);
+		if (verbose)
+			printf("removed directory '%s'\n", path);
+		return 0;
+	}
 	if (!recursive) {
-		dprintf(2, "rm: %s: is a directory\n", path);
+		dprintf(2, "rm: cannot remove '%s': Is a directory\n", path);
 		return 1;
 	}
 	do {
@@ -49,8 +61,12 @@ static int rm(const char *path)
 		}
 		closedir(d);
 	} while (removed && !ret);
+	if (ret)
+		return ret;
 	if (rmdir(path) < 0)
 		return fail(path);
+	if (verbose)
+		printf("removed directory '%s'\n", path);
 	return ret;
 }
 
@@ -70,26 +86,26 @@ static int protected(const char *path)
 
 int main(int argc, char **argv)
 {
-	int i, j, ret = 0;
-	for (i = 1; i < argc && argv[i][0] == '-' && argv[i][1]; i++) {
-		for (j = 1; argv[i][j]; j++) {
-			if (argv[i][j] == 'r' || argv[i][j] == 'R')
-				recursive = 1;
-			else if (argv[i][j] == 'f')
-				force = 1;
-			else {
-				dprintf(2, "rm: unknown option -%c\n", argv[i][j]);
-				return 2;
-			}
+	int c, i, ret = 0;
+	argv[0] = "rm";
+	while ((c = getopt(argc, argv, "rRfdv")) != -1) {
+		switch (c) {
+		case 'r': case 'R': recursive = 1; break;
+		case 'f': force = 1; break;
+		case 'd': rmdirs = 1; break;
+		case 'v': verbose = 1; break;
+		default:
+			dprintf(2, "Try 'rm --help' for more information.\n");
+			return 1;
 		}
 	}
-	if (i == argc && !force) {
-		dprintf(2, "usage: rm [-rf] FILE...\n");
-		return 2;
+	if (optind == argc && !force) {
+		dprintf(2, "rm: missing operand\nTry 'rm --help' for more information.\n");
+		return 1;
 	}
-	for (; i < argc; i++) {
-		if (protected(argv[i])) {
-			dprintf(2, "rm: refusing to remove '%s'\n", argv[i]);
+	for (i = optind; i < argc; i++) {
+		if (protected(argv[i]) && recursive) {
+			dprintf(2, "rm: refusing to remove '.' or '..' directory: skipping '%s'\n", argv[i]);
 			ret = 1;
 			continue;
 		}

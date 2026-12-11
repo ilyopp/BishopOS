@@ -915,6 +915,7 @@ static void raw_mode(void)
 
 int main(int argc, char **argv)
 {
+	setvbuf(stdout, NULL, _IONBF, 0);
 	if (argc > 2) {
 		dprintf(2, "usage: bedit [FILE]\n");
 		return 2;

@@ -1,0 +1,104 @@
+cp=0
+hello
+cp multi=0
+hello
+world
+cp: missing destination file operand after 'a'
+Try 'cp --help' for more information.
+cp one=1
+cp: missing file operand
+Try 'cp --help' for more information.
+cp none=1
+cp: cannot stat 'nope': No such file or directory
+cp missing=1
+cp: -r not specified; omitting directory 'd'
+cp dir=1
+cp -r=0
+deep
+deeper
+cp -r again=0
+deeper
+cp: 'a' and 'a' are the same file
+cp same=1
+cp: target 'c': Not a directory
+cp notdir=1
+'a' -> 'f'
+hello
+cp: cannot copy a directory, 'd', into itself, 'd/sub/d'
+cp into self=1
+cp: invalid option -- 'z'
+Try 'cp --help' for more information.
+cp badopt=1
+ln -s=0
+sl: link->a rw
+hello
+ln: failed to create symbolic link 'sl': File exists
+ln -s exists=1
+sl: link->b rw
+ln=0
+hello
+ln: failed to access 'nope': No such file or directory
+ln missing=1
+ln: failed to create symbolic link 'd2/a': File exists
+d2/a: file rw
+'d2/y' -> 'x'
+ln: failed to create symbolic link './b': File exists
+b: file rw
+d2/sl2: link->b rw
+d2/sl3: file rw
+g: dir rwx
+g/sub: dir rwx
+g/sub/y: file rw
+mv=0
+c: none 
+m: file rw
+d2/m: file rw
+mv: cannot stat 'nope': No such file or directory
+mv missing=1
+mv: cannot move 'd' to a subdirectory of itself, 'd/sub/d'
+mv self=1
+renamed 'd2/m' -> 'mm'
+mv: target 'mm': Not a directory
+mv notdir=1
+mv dir over dir=0
+d/e: dir rwx
+d/mm: file rw
+mv: cannot overwrite non-directory 'g/sub/y' with directory 'd2'
+mv dir over file=1
+touch=0
+t1: file rw
+touch -c=0
+t2: none 
+touch: cannot touch 'nodir/x': No such file or directory
+touch nodir=1
+touch: missing file operand
+Try 'touch --help' for more information.
+touch none=1
+t3: file rw
+t1: file 
+t1: file rw
+t1: file rx
+t1: file r
+t1: file rwx
+t1: file rwx
+mode of 't1' changed from 0777 (rwxrwxrwx) to 0644 (rw-r--r--)
+mode of 't1' changed from 0644 (rw-r--r--) to 0755 (rwxr-xr-x)
+t1: file rx
+t1: file rwx
+chmod: invalid mode: '9'
+Try 'chmod --help' for more information.
+chmod bad=1
+chmod: invalid mode: 'zz'
+Try 'chmod --help' for more information.
+chmod bad2=1
+chmod: missing operand
+Try 'chmod --help' for more information.
+chmod none=1
+chmod: missing operand after '644'
+Try 'chmod --help' for more information.
+chmod nofile=1
+chmod: cannot access 'nope': No such file or directory
+chmod missing=1
+g/sub: dir rwx
+g/sub/y: file rwx
+g/sub/y: file rwx

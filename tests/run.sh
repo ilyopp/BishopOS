@@ -3,7 +3,7 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 bin=$root/build/rootfs/bin
 pass=0
 fail=0
-for t in "$root"/tests/bsh/*.bsh; do
+for t in "$root"/tests/bsh/*.bsh "$root"/tests/cmd/*.bsh; do
 	name=$(basename "$t" .bsh)
 	work=$(mktemp -d)
 	mkdir "$work/w"

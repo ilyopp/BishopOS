@@ -1,0 +1,34 @@
+mkdir a b r
+echo 1 > a/f
+cp -r a a; echo "cp self=$?"; [ -e a/a ] && echo created
+echo x > h
+ln -f h h; echo "ln same=$?"; cat h
+ln h h2; ln -f h h2; echo "ln same2=$?"; cat h
+ln a a2; echo "ln dir=$?"
+ln -s nowhere dang; ln dang dang2; echo "ln dangling=$?"
+touch t -c; echo "touch late opt=$?"; [ -e -c ] && echo bad
+cp h r/ -v
+mv r/h r/g -v
+x=$(readlink -f r/../r/g); echo "P${x#$PWD}"
+readlink -f r/nope/x; echo "rf=$?"
+x=$(readlink -m r/nope/x); echo "P${x#$PWD}"
+readlink -e r/nope; echo "re=$?"
+ln -s ../r/g r/lnk
+x=$(readlink -f r/lnk); echo "P${x#$PWD}"
+readlink r/lnk
+chmod 2755 b; chmod 755 b; [ -g b ] && echo setgid kept
+chmod a+X h; [ -x h ] && echo x on file
+chmod a+X b; [ -x b ] && echo x on dir
+chmod u=rwx,g=u,o-w h; [ -x h ] && echo ok
+cp -- -n 2>&1; echo "cp dashdash=$?"
+mkdir rd; touch rd/f rf
+rm rd; echo "rm dir=$?"
+rm -d rd; echo "rm -d nonempty=$?"
+rm nope; echo "rm missing=$?"
+rm -f nope; echo "rm -f=$?"
+rm -v rf
+rm -rv rd
+rm; echo "rm none=$?"
+rm -- -x; echo "rm dashdash=$?"
+rm .; echo "rm dot=$?"
+rm -r .; echo "rm -r dot=$?"

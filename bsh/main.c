@@ -213,6 +213,7 @@ int main(int argc, char **argv)
 	const char *cmd = NULL, *file = NULL;
 	char *text;
 	int i = 1, login = argv[0][0] == '-', force_i = 0, read_stdin = 0;
+	setvbuf(stdout, NULL, _IONBF, 0);
 
 	shell_pid = getpid();
 	var_init(environ);

@@ -1,0 +1,151 @@
+
+ b
+-3
+10
+2.5
+9
+Cherry
+apple
+apple
+banana
+banana
+apple
+apple
+Cherry
+9
+2.5
+10
+-3
+ b
+
+-3
+
+ b
+Cherry
+apple
+apple
+banana
+2.5
+9
+10
+10
+9
+2.5
+banana
+apple
+apple
+Cherry
+ b
+
+-3
+
+ b
+-3
+10
+2.5
+9
+Cherry
+apple
+banana
+
+ b
+-3
+10
+2.5
+9
+apple
+apple
+banana
+Cherry
+
+-3
+10
+2.5
+9
+Cherry
+apple
+apple
+ b
+banana
+y 1 a
+w 10 a
+v 2 a
+z 2 b
+x 3 c
+y 1 a
+v 2 a
+z 2 b
+x 3 c
+w 10 a
+y 1 a
+v 2 a
+z 2 b
+x 3 c
+w 10 a
+w 10 a
+v 2 a
+y 1 a
+z 2 b
+x 3 c
+b:1
+c:2
+a:3
+a:3
+c:2
+b:1
+512
+1K
+1k
+2M
+3G
+y 1 a
+w 10 a
+v 2 a
+z 2 b
+x 3 c
+sort: f:2: disorder: apple
+c=1
+c2=0
+C=1
+
+ b
+-3
+
+ b
+sort: cannot read: nope: No such file or directory
+missing=2
+a
+b
+-1.5
+-0
+0
+00
+abc
+.25
+0.5
+AB
+Ab
+aB
+ab
+aB
+1
+sort: invalid number at field start: invalid count at start of 'x'
+badkey2=2
+1 b
+2 c
+3 a
+a.c.b
+x.y.z
+c 1
+b 2
+sort: field number is zero: invalid field specification '0'
+badkey=2
+2 a
+10 c
+1 b
+10 c
+1 b
+2 a
+ 2
+ 3
+1

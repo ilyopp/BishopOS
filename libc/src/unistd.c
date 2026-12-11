@@ -1,3 +1,7 @@
+#include <errno.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include <unistd.h>
 #include <fcntl.h>
 #include <stdarg.h>
@@ -132,4 +136,41 @@ int uname(struct utsname *u)
 int reboot(int cmd)
 {
 	return syscall4(SYS_reboot, 0xfee1dead, 672274793, cmd, 0);
+}
+
+pid_t getppid(void)
+{
+	return syscall0(SYS_getppid);
+}
+
+int klogctl(int type, char *buf, int len)
+{
+	return syscall3(SYS_syslog, type, buf, len);
+}
+
+int execvp(const char *file, char *const argv[])
+{
+	const char *path = getenv("PATH"), *p, *e;
+	char buf[4096];
+	int saw_eacces = 0;
+	size_t len;
+	if (strchr(file, '/'))
+		return execve(file, argv, environ);
+	if (!path)
+		path = "/bin:/usr/bin";
+	for (p = path;; p = e + 1) {
+		e = strchr(p, ':');
+		len = e ? (size_t)(e - p) : strlen(p);
+		if (snprintf(buf, sizeof buf, "%.*s%s%s", (int)len, p, len ? "/" : "", file) < (int)sizeof buf) {
+			execve(buf, argv, environ);
+			if (errno == EACCES)
+				saw_eacces = 1;
+			else if (errno != ENOENT && errno != ENOTDIR)
+				return -1;
+		}
+		if (!e)
+			break;
+	}
+	errno = saw_eacces ? EACCES : ENOENT;
+	return -1;
 }

@@ -83,6 +83,7 @@ int main(void)
 	struct timespec start, end, delay = { 1, 0 };
 	pid_t shell, pid;
 	int status;
+	setvbuf(stdout, NULL, _IONBF, 0);
 
 	mnt("devtmpfs", "/dev", MS_NOSUID);
 	console();

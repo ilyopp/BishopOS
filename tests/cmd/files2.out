@@ -1,0 +1,45 @@
+cp: cannot copy a directory, 'a', into itself, 'a/a'
+cp self=1
+created
+ln: 'h' and 'h' are the same file
+ln same=1
+x
+ln same2=0
+x
+ln: a: hard link not allowed for directory
+ln dir=1
+ln dangling=0
+touch late opt=0
+'h' -> 'r/h'
+renamed 'r/h' -> 'r/g'
+P/r/g
+rf=1
+P/r/nope/x
+re=1
+P/r/g
+../r/g
+setgid kept
+x on dir
+ok
+cp: missing destination file operand after '-n'
+Try 'cp --help' for more information.
+cp dashdash=1
+rm: cannot remove 'rd': Is a directory
+rm dir=1
+rm: cannot remove 'rd': Directory not empty
+rm -d nonempty=1
+rm: cannot remove 'nope': No such file or directory
+rm missing=1
+rm -f=0
+removed 'rf'
+removed 'rd/f'
+removed directory 'rd'
+rm: missing operand
+Try 'rm --help' for more information.
+rm none=1
+rm: cannot remove '-x': No such file or directory
+rm dashdash=1
+rm: cannot remove '.': Is a directory
+rm dot=1
+rm: refusing to remove '.' or '..' directory: skipping '.'
+rm -r dot=1

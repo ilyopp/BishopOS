@@ -3,6 +3,7 @@
 #include <unistd.h>
 #include <sys/mount.h>
 #include <sys/stat.h>
+#include <time.h>
 #include "syscall.h"
 
 int stat(const char *path, struct stat *st)
@@ -94,4 +95,29 @@ int umount2(const char *target, int flags)
 int umount(const char *target)
 {
 	return umount2(target, 0);
+}
+
+int link(const char *from, const char *to)
+{
+	return syscall2(SYS_link, from, to);
+}
+
+int symlink(const char *target, const char *path)
+{
+	return syscall2(SYS_symlink, target, path);
+}
+
+int chmod(const char *path, mode_t mode)
+{
+	return syscall2(SYS_chmod, path, mode);
+}
+
+int utimensat(int dirfd, const char *path, const struct timespec *ts, int flags)
+{
+	return syscall4(SYS_utimensat, dirfd, path, ts, flags);
+}
+
+off_t lseek(int fd, off_t off, int whence)
+{
+	return syscall3(SYS_lseek, fd, off, whence);
 }

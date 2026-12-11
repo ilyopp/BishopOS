@@ -12,6 +12,9 @@
 #define X_OK 1
 #define W_OK 2
 #define R_OK 4
+#define SEEK_SET 0
+#define SEEK_CUR 1
+#define SEEK_END 2
 
 extern char **environ;
 
@@ -25,11 +28,20 @@ pid_t fork(void);
 int execve(const char *, char *const[], char *const[]);
 void _exit(int) __attribute__((noreturn));
 pid_t getpid(void);
+pid_t getppid(void);
+int execvp(const char *, char *const[]);
+int klogctl(int, char *, int);
 pid_t setsid(void);
 int chdir(const char *);
 char *getcwd(char *, size_t);
 int rmdir(const char *);
 int unlink(const char *);
+int link(const char *, const char *);
+int symlink(const char *, const char *);
+off_t lseek(int, off_t, int);
+int getopt(int, char *const[], const char *);
+extern char *optarg;
+extern int optind, opterr, optopt;
 ssize_t readlink(const char *, char *, size_t);
 int isatty(int);
 int access(const char *, int);

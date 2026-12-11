@@ -1,0 +1,128 @@
+apple pie
+apple-juice
+pineapple
+Banana split
+Banana split
+cherry tart
+
+foo bar baz
+the end
+3
+1:apple pie
+4:apple-juice
+5:pineapple
+apple pie
+apple-juice
+the end
+apple
+apple
+apple
+cherry tart
+foo bar baz
+apple pie
+apple-juice
+pineapple
+none=1
+F=1
+apple-juice
+apple pie
+cherry tart
+f:apple pie
+f:apple-juice
+f:pineapple
+g:two apple
+apple pie
+apple-juice
+pineapple
+two apple
+g:two apple
+f
+g
+d/y
+q=0
+q2=1
+none=1
+grep: nope: No such file or directory
+missing=2
+silent=2
+grep: d: Is a directory
+dir=2
+d/e/x:deep apple
+deep apple
+apple pie
+cherry tart
+apple-juice
+cherry tart
+apple-juice
+pineapple
+1-apple pie
+2:Banana split
+3-cherry tart
+1:apple pie
+2-Banana split
+--
+4:apple-juice
+5:pineapple
+6-
+one
+two apple
+three
+8
+apple
+apple
+2:p
+2:p
+x.y
+g:two apple
+f:apple pie
+f:Banana split
+f:cherry tart
+f:apple-juice
+f:pineapple
+f:foo bar baz
+Usage: grep [OPTION]... PATTERNS [FILE]...
+Try 'grep --help' for more information.
+noargs=2
+grep: invalid option -- 'j'
+Usage: grep [OPTION]... PATTERNS [FILE]...
+Try 'grep --help' for more information.
+badopt=2
+1
+1
+(standard input):hello
+e/x:deep apple
+apple pie
+Banana split
+the end
+wordb=0
+apple pie
+apple-juice
+pineapple
+f:3
+g:1
+oe=0
+oe2=0
+apple pie
+Banana split
+f:apple pie
+--
+f-cherry tart
+f:apple-juice
+f:pineapple
+--
+g-one
+g:two apple
+5
+the end
+apple pie
+Banana split
+cherry tart
+apple-juice
+pineapple
+grep: unrecognized option '--bogus'
+Usage: grep [OPTION]... PATTERNS [FILE]...
+Try 'grep --help' for more information.
+long=2
+f
+g
+f
