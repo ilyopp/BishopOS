@@ -14,7 +14,7 @@ LIBC_HDR := $(shell find libc -name '*.h')
 CRT0     := build/libc/arch/x86_64/crt0.o
 BSH_SRC  := $(wildcard bsh/*.c)
 CMDS     := $(basename $(notdir $(wildcard cmd/*.c)))
-BINS     := build/rootfs/init build/rootfs/sbin/init build/rootfs/bin/bsh $(CMDS:%=build/rootfs/bin/%)
+BINS     := build/rootfs/init build/rootfs/sbin/init build/rootfs/bin/bsh $(CMDS:%=build/rootfs/bin/%) build/rootfs/bin/gunzip build/rootfs/bin/zcat
 TCC_SRC  := $(wildcard tcc/*.c tcc/*.h) tcc/config.h
 SYSROOT  := $(CURDIR)/build/sysroot
 TCCDEFS  := -DONE_SOURCE=1 -w -fno-strict-aliasing
@@ -66,6 +66,9 @@ build/rootfs/sbin/init: init/init.c $(CRT0) out/libc.a $(LIBC_HDR)
 build/rootfs/bin/bsh: $(BSH_SRC) bsh/bsh.h $(CRT0) out/libc.a $(LIBC_HDR)
 	mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) $(LDFLAGS) $(CRT0) $(BSH_SRC) out/libc.a -lgcc -o $@
+
+build/rootfs/bin/gunzip build/rootfs/bin/zcat: build/rootfs/bin/gzip
+	ln -sf gzip $@
 
 build/rootfs/bin/%: cmd/%.c $(CRT0) out/libc.a $(LIBC_HDR)
 	$(LINK)
@@ -122,6 +125,8 @@ test-tcc: sysroot $(TB)/libc.a $(TB)/libc/arch/x86_64/crt0.o
 	cp $(TB)/libc/arch/x86_64/crt0.o $(TB)/crt0.o
 	build/tcc-cross -nostdlib -Ilibc/include $(TB)/crt0.o $(BSH_SRC) $(TB)/libc.a $(SYSROOT)/usr/lib/tcc/libtcc1.a -o $(TB)/bin/bsh
 	for c in $(CMDS); do build/tcc-cross -nostdlib -Ilibc/include $(TB)/crt0.o cmd/$$c.c $(TB)/libc.a $(SYSROOT)/usr/lib/tcc/libtcc1.a -o $(TB)/bin/$$c || exit 1; done
+	ln -sf gzip $(TB)/bin/gunzip
+	ln -sf gzip $(TB)/bin/zcat
 	build/tcc-cross -nostdlib -Ilibc/include $(TB)/crt0.o init/init.c $(TB)/libc.a $(SYSROOT)/usr/lib/tcc/libtcc1.a -o $(TB)/sbin/init
 	build/tcc-cross -nostdlib -Ilibc/include $(TB)/crt0.o init/boot.c $(TB)/libc.a $(SYSROOT)/usr/lib/tcc/libtcc1.a -o $(TB)/init
 	LIBC_CC="$(CURDIR)/build/tcc-cross -nostdlib -w -I$(CURDIR)/libc/include $(CURDIR)/$(TB)/crt0.o" \

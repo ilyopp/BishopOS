@@ -1,0 +1,35 @@
+cp "$TESTDATA"/*.gz .
+printf 'hello world\n' > a
+chmod 640 a
+gzip a
+ls a*
+gzip -d a.gz
+cat a
+gzip -k a
+ls a*
+gzip a; echo st=$?
+gzip a.gz; echo st=$?
+gzip -f a
+ls a*
+gunzip a
+zcat < /dev/null; echo st=$?
+mkdir d
+gzip d; echo st=$?
+echo plain > n
+gzip -d n; echo st=$?
+gzip -dc n; echo st=$?
+gzip -dc "fields.gz"
+gzip -dc "multi.gz" | wc -l
+gzip -t "multi.gz"; echo st=$?
+gzip -t "badcrc.gz"; echo st=$?
+gzip -dc "truncated.gz" > /dev/null; echo st=$?
+gzip -dc "garbage.gz"; echo st=$?
+cat "$TESTDATA"/*.tar > big
+for l in 1 2 3 4 5 6 7 8 9; do
+	gzip -$l -c big | gzip -dc | cmp - big && echo level $l ok
+done
+printf '' | gzip | gzip -d | wc -c
+cp big b2
+gzip -9 b2
+gzip -d b2.gz
+cmp big b2 && echo roundtrip ok

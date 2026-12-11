@@ -1,0 +1,43 @@
+a.gz
+hello world
+a
+a.gz
+gzip: a.gz already exists;	not overwritten
+st=2
+gzip: a.gz already has .gz suffix -- unchanged
+st=0
+a.gz
+
+gzip: stdin: unexpected end of file
+st=1
+gzip: d is a directory -- ignored
+st=2
+gzip: n: unknown suffix -- ignored
+st=2
+
+gzip: n: not in gzip format
+st=1
+all header fields
+2002
+st=0
+
+gzip: badcrc.gz: invalid compressed data--crc error
+st=1
+
+gzip: truncated.gz: unexpected end of file
+st=1
+payload
+
+gzip: garbage.gz: decompression OK, trailing garbage ignored
+st=2
+level 1 ok
+level 2 ok
+level 3 ok
+level 4 ok
+level 5 ok
+level 6 ok
+level 7 ok
+level 8 ok
+level 9 ok
+0
+roundtrip ok
