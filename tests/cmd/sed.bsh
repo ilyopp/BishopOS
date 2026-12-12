@@ -1,0 +1,32 @@
+printf 'one two  three\nfoo bar\n\nalpha=1\nbeta=22\nlast line\n' > in.txt
+sed 's/o/0/g;s/ \+/ /g' in.txt
+sed -E -n 's/([a-z]+)=([0-9]+)/\2:\1/p' in.txt
+sed -n '/foo/,/beta/{/^$/!p}' in.txt
+sed ':a;N;$!ba;s/\n/,/g' in.txt
+sed '1!G;h;$!d' in.txt
+sed -n '$=' in.txt
+sed 's/x*/-/g' in.txt | head -1
+sed '2i\
+inserted
+$a end' in.txt | tail -3
+sed 'y/abc/XYZ/;3c changed' in.txt | head -4
+cp in.txt edit.txt
+sed -i.bak '/alpha/d;s/last/LAST/' edit.txt
+cat edit.txt
+cmp in.txt edit.txt.bak && echo backup kept
+printf 'a\nb\n' > two.txt
+sed -s -n '$p' two.txt in.txt
+sed 's/[[:digit:]]\+/<&>/g;s/\(.\)\(.\)/\2\1/' in.txt
+echo no-newline | tr -d '\n' | sed 's/$/!/'
+echo
+sed 2q in.txt
+sed -n l in.txt | head -2
+sed 'k' in.txt
+sed 's/a/b' in.txt
+echo "Hello World" | tr a-z A-Z
+echo "a  b   c" | tr -s ' '
+echo "x1y2z3" | tr -d '[:digit:]'
+echo "abc" | tr -cd 'a\n'
+printf 'a\tb\n' | tr '\t' ,
+id -u | grep -c '^[0-9][0-9]*$'
+id | grep -c '^uid=[0-9][0-9]*.* gid=[0-9][0-9]*'

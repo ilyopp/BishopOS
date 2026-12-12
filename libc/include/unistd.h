@@ -55,6 +55,7 @@ unsigned int getuid(void);
 unsigned int geteuid(void);
 unsigned int getgid(void);
 unsigned int getegid(void);
+int getgroups(int, gid_t *);
 void sync(void);
 int fsync(int);
 int fchown(int, unsigned int, unsigned int);

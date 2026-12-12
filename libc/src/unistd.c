@@ -125,6 +125,16 @@ unsigned int getegid(void)
 	return __syscall(108, 0, 0, 0, 0, 0, 0);
 }
 
+int getgroups(int size, gid_t *list)
+{
+	long r = __syscall(115, size, (long)list, 0, 0, 0, 0);
+	if (r < 0) {
+		errno = -r;
+		return -1;
+	}
+	return r;
+}
+
 pid_t getpid(void)
 {
 	return syscall0(SYS_getpid);

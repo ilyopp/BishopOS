@@ -4,7 +4,7 @@ wait %1; echo rc=$?
 fg; echo $?
 true | false & wait $!; echo $?
 kill %1 2>&1; echo $?
-sleep 0.2 & jobs; jobs -l > jl; sed "s/[0-9]\{3,\}/PID/" jl; kill %1; sleep 0.1; jobs; false & sleep 0.1; jobs
+sleep 0.2 & jobs; jobs -l > jl; sed "s/ *[0-9]\{3,\}/ PID/" jl; kill %1; sleep 0.1; jobs; false & sleep 0.1; jobs
 sleep 0 & wait abc; echo $?
 wait 99999; echo $?
 false & wait; echo $?

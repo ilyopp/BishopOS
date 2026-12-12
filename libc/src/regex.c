@@ -13,11 +13,13 @@ struct node {
 	struct node *next;
 	struct node **alts;
 	int nalts;
+	int cap;
 };
 
 struct regex {
 	struct node *root;
 	int icase;
+	int ncap;
 };
 
 struct parse {
@@ -26,6 +28,7 @@ struct parse {
 	int ext;
 	int icase;
 	int err;
+	int ncap;
 };
 
 struct cont {
@@ -40,6 +43,9 @@ struct ctx {
 	int icase;
 	int flags;
 	const char *end;
+	const char **cap;
+	const char **best;
+	int ncap;
 };
 
 static int word(int c)
@@ -213,9 +219,11 @@ static struct node *atom(struct parse *p, int at_start)
 
 	if ((p->ext && c == '(') || (!p->ext && c == '\\' && p->p[1] == '(')) {
 		p->p += p->ext ? 1 : 2;
+		int c = ++p->ncap;
 		n = alternation(p);
 		if (!n)
 			return NULL;
+		n->cap = c;
 		if (!is_close(p)) {
 			p->err = 1;
 			free_node(n);
@@ -375,7 +383,7 @@ static struct node *alternation(struct parse *p)
 
 struct regex *rx_compile(const char *pattern, int flags)
 {
-	struct parse p = { pattern, pattern, flags & RX_EXTENDED, (flags & RX_ICASE) != 0, 0 };
+	struct parse p = { pattern, pattern, flags & RX_EXTENDED, (flags & RX_ICASE) != 0, 0, 0 };
 	struct regex *re;
 	struct node *root = alternation(&p);
 	if (!root || p.err || *p.p) {
@@ -389,6 +397,7 @@ struct regex *rx_compile(const char *pattern, int flags)
 	}
 	re->root = root;
 	re->icase = p.icase;
+	re->ncap = p.ncap;
 	return re;
 }
 
@@ -431,12 +440,25 @@ static int match(struct ctx *x, struct node *n, const char *s, struct cont *k)
 				return 0;
 			if ((x->flags & RX_WORD) && word((unsigned char)*s))
 				return 0;
-			if (!x->end || s > x->end)
+			if (!x->end || s > x->end) {
 				x->end = s;
+				if (x->best)
+					memcpy(x->best, x->cap, 2 * (x->ncap + 1) * sizeof *x->cap);
+			}
 			return !(x->flags & RX_LONGEST);
 		}
 		if (k->count > k->g->min && s == k->start)
 			return 0;
+		if (k->g->cap && x->cap) {
+			const char **c = x->cap + 2 * k->g->cap, *a = c[0], *b = c[1];
+			c[0] = k->start;
+			c[1] = s;
+			if (group(x, k->g, s, k->count, k->up))
+				return 1;
+			c[0] = a;
+			c[1] = b;
+			return 0;
+		}
 		return group(x, k->g, s, k->count, k->up);
 	}
 	switch (n->type) {
@@ -465,7 +487,7 @@ static int match(struct ctx *x, struct node *n, const char *s, struct cont *k)
 
 int rx_search(const struct regex *re, const char *line, const char *from, int flags, const char **start, const char **end)
 {
-	struct ctx x = { line, re->icase, flags, NULL };
+	struct ctx x = { line, re->icase, flags, NULL, NULL, NULL, 0 };
 	const char *t = from;
 	for (;;) {
 		if (!(flags & RX_WORD) || t == line || !word((unsigned char)t[-1])) {
@@ -488,6 +510,37 @@ int rx_search(const struct regex *re, const char *line, const char *from, int fl
 int rx_exec(const struct regex *re, const char *s)
 {
 	return rx_search(re, s, s, 0, NULL, NULL);
+}
+
+int rx_groups(const struct regex *re)
+{
+	return re->ncap;
+}
+
+int rx_match(const struct regex *re, const char *line, const char *from, const char **sub)
+{
+	size_t n = 2 * (re->ncap + 1);
+	const char **cap = calloc(n, sizeof *cap);
+	struct ctx x = { line, re->icase, RX_LONGEST, NULL, cap, sub, re->ncap };
+	const char *t = from;
+	if (!cap)
+		return -1;
+	memset(sub, 0, n * sizeof *sub);
+	for (;; t++) {
+		x.end = NULL;
+		memset(cap, 0, n * sizeof *cap);
+		group(&x, re->root, t, 0, NULL);
+		if (x.end) {
+			sub[0] = t;
+			sub[1] = x.end;
+			free(cap);
+			return 1;
+		}
+		if (!*t)
+			break;
+	}
+	free(cap);
+	return 0;
 }
 
 void rx_free(struct regex *re)

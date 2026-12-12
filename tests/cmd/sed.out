@@ -1,0 +1,55 @@
+0ne tw0 three
+f00 bar
+
+alpha=1
+beta=22
+last line
+1:alpha
+22:beta
+foo bar
+alpha=1
+beta=22
+one two  three,foo bar,,alpha=1,beta=22,last line
+last line
+beta=22
+alpha=1
+
+foo bar
+one two  three
+6
+-o-n-e- -t-w-o- - -t-h-r-e-e-
+beta=22
+last line
+end
+one two  three
+foo YXr
+changed
+XlphX=1
+one two  three
+foo bar
+
+beta=22
+LAST line
+backup kept
+b
+last line
+noe two  three
+ofo bar
+
+lapha=<1>
+ebta=<22>
+alst line
+no-newline!
+one two  three
+foo bar
+one two  three$
+foo bar$
+sed: unknown command: `k'
+sed: unterminated `s' command
+HELLO WORLD
+a b c
+xyz
+a
+a,b
+1
+1
