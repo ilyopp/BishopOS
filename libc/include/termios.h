@@ -28,6 +28,7 @@ struct termios {
 #define ISIG   0000001
 #define ICANON 0000002
 #define ECHO   0000010
+#define ECHONL 0000100
 #define IEXTEN 0100000
 
 #define TCSANOW   0

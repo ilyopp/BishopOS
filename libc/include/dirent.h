@@ -23,6 +23,7 @@ struct dirent {
 typedef struct __dir DIR;
 
 DIR *opendir(const char *);
+DIR *fdopendir(int);
 struct dirent *readdir(DIR *);
 int closedir(DIR *);
 

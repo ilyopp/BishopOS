@@ -27,6 +27,12 @@ static void mode_str(unsigned int m, char *s)
 	s[0] = "?pc?d?b?-?l?s???"[(m >> 12) & 15];
 	for (i = 0; i < 9; i++)
 		s[i + 1] = m & (0400 >> i) ? "rwx"[i % 3] : '-';
+	if (m & 04000)
+		s[3] = s[3] == 'x' ? 's' : 'S';
+	if (m & 02000)
+		s[6] = s[6] == 'x' ? 's' : 'S';
+	if (m & 01000)
+		s[9] = s[9] == 'x' ? 't' : 'T';
 	s[10] = 0;
 }
 

@@ -16,9 +16,25 @@ struct __dir {
 static struct __dir pool[DIR_MAX];
 static char used[DIR_MAX];
 
+DIR *fdopendir(int fd)
+{
+	int i;
+	for (i = 0; i < DIR_MAX && used[i]; i++)
+		;
+	if (i == DIR_MAX) {
+		errno = EMFILE;
+		return NULL;
+	}
+	used[i] = 1;
+	pool[i].fd = fd;
+	pool[i].pos = pool[i].len = 0;
+	return &pool[i];
+}
+
 DIR *opendir(const char *path)
 {
 	int i, fd;
+	DIR *d;
 	for (i = 0; i < DIR_MAX && used[i]; i++)
 		;
 	if (i == DIR_MAX) {
@@ -28,11 +44,12 @@ DIR *opendir(const char *path)
 	fd = open(path, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
 	if (fd < 0)
 		return NULL;
-	used[i] = 1;
-	pool[i].fd = fd;
-	pool[i].pos = pool[i].len = 0;
-	return &pool[i];
+	if ((d = fdopendir(fd)))
+		return d;
+	close(fd);
+	return NULL;
 }
+
 
 struct dirent *readdir(DIR *d)
 {

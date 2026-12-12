@@ -3,6 +3,8 @@
 
 Each line of the script is sent once the shell prompt is back. A line "@N"
 lets the next command run for up to N seconds instead of the default 60.
+A line starting with "?" answers a question: the next line is sent as soon
+as a prompt ending in ": " shows up. The boot logs in as root.
 """
 import os
 import shlex
@@ -31,12 +33,18 @@ def main():
         cwd=root, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     buf = b""
 
-    def wait(limit):
+    def wait(limit, ask=False, boot=False):
         nonlocal buf
         end = time.time() + limit
         while time.time() < end:
             if b"\n" in buf and PROMPT.search(buf[-200:]):
                 return True
+            if ask and buf.endswith(b": "):
+                return True
+            if boot and buf.endswith(b" login: "):
+                qemu.stdin.write(b"root\n")
+                qemu.stdin.flush()
+                buf = b""
             r, _, _ = select.select([qemu.stdout], [], [], 0.2)
             if r:
                 chunk = os.read(qemu.stdout.fileno(), 65536)
@@ -48,7 +56,7 @@ def main():
         return False
 
     try:
-        wait(120)
+        wait(120, boot=True)
         limit = 60
         for line in lines:
             if line.startswith("@"):
@@ -56,10 +64,12 @@ def main():
                 limit = int(head)
                 if not line:
                     continue
+            ask = line.startswith("?")
+            line = line[ask:]
             buf = b""
             qemu.stdin.write(line.encode() + b"\n")
             qemu.stdin.flush()
-            if not wait(limit):
+            if not wait(limit, ask):
                 break
             limit = 60
         out, _ = qemu.communicate(timeout=30)

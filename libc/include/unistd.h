@@ -37,6 +37,8 @@ int tcsetpgrp(int, pid_t);
 int execvp(const char *, char *const[]);
 int klogctl(int, char *, int);
 pid_t setsid(void);
+pid_t getsid(pid_t);
+int unlinkat(int, const char *, int);
 int chdir(const char *);
 char *getcwd(char *, size_t);
 int rmdir(const char *);
@@ -65,6 +67,7 @@ int fchown(int, unsigned int, unsigned int);
 int chown(const char *, unsigned int, unsigned int);
 int lchown(const char *, unsigned int, unsigned int);
 int sethostname(const char *, size_t);
+int gethostname(char *, size_t);
 
 unsigned sleep(unsigned);
 

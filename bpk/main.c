@@ -943,6 +943,8 @@ void lock_db(void)
 			}
 	}
 	lock_fd = open(path, O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0644);
+	if (lock_fd < 0 && errno == EACCES && geteuid())
+		die("changing packages needs root: try doas bpk ...");
 	if (lock_fd < 0)
 		die("%s: %s", path, strerror(errno));
 	if (flock(lock_fd, LOCK_EX | LOCK_NB) < 0 && errno != ENOSYS) {

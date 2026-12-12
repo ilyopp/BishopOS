@@ -13,8 +13,10 @@
 #include <sys/wait.h>
 
 #define SHELL "/bin/bsh"
+#define LOGIN "/bin/login"
 
 static char *const shell_argv[] = { "bsh", NULL };
+static char *const login_argv[] = { "login", NULL };
 static char *shell_env[64];
 static volatile sig_atomic_t request;
 static const struct timespec forever = { 3600, 0 };
@@ -330,6 +332,9 @@ int main(int argc, char **argv, char **envp)
 		mnt("sysfs", "/sys", MS_NOSUID | MS_NODEV | MS_NOEXEC);
 		root_rw();
 		mnt("tmpfs", "/tmp", MS_NOSUID | MS_NODEV);
+		mkdir("/run", 0755);
+		mnt("tmpfs", "/run", MS_NOSUID | MS_NODEV);
+		chmod("/run", 0755);
 		if (host && *host)
 			sethostname(host, strlen(host));
 	}
@@ -367,7 +372,7 @@ int main(int argc, char **argv, char **envp)
 				if (!warned++)
 					dprintf(2, "init: %s: %s\n", SHELL, strerror(errno));
 			} else {
-				shell = spawn(tty, SHELL, shell_argv);
+				shell = access(LOGIN, X_OK) ? spawn(tty, SHELL, shell_argv) : spawn(tty, LOGIN, login_argv);
 				if (shell < 0)
 					dprintf(2, "init: fork: %s\n", strerror(errno));
 			}

@@ -1,10 +1,10 @@
 . "$RECIPE/../common.sh"
 name=filesystem
 desc="Base directory layout and system configuration"
-backup="etc/bpk.conf etc/os-release etc/rc etc/hosts etc/passwd etc/group"
+backup="etc/bpk.conf etc/os-release etc/rc etc/hosts etc/passwd etc/group etc/shadow etc/doas.conf"
 build() { :; }
 package() {
-	for d in bin sbin dev proc sys etc usr/bin usr/lib usr/include usr/src var/lib/bpk var/cache/bpk; do
+	for d in bin sbin dev proc sys run home etc usr/bin usr/lib usr/include usr/src var/lib/bpk var/cache/bpk; do
 		mkdir -p "$PKG/$d"
 	done
 	mkdir "$PKG/tmp" "$PKG/root"
@@ -33,6 +33,7 @@ tty:x:5:
 disk:x:6:
 lp:x:7:
 mail:x:8:
+wheel:x:10:
 kmem:x:15:
 dialout:x:20:
 cdrom:x:24:
@@ -44,6 +45,11 @@ users:x:100:
 bpkbuild:x:65530:
 nogroup:x:65534:
 GR
+	while IFS=: read -r u _; do
+		[ "$u" = root ] && echo "root::0:0:99999:7:::" || echo "$u:*:0:0:99999:7:::"
+	done < "$PKG/etc/passwd" > "$PKG/etc/shadow"
+	chmod 600 "$PKG/etc/shadow"
+	echo 'permit persist :wheel' > "$PKG/etc/doas.conf"
 	cat > "$PKG/etc/rc" <<'RC'
 ip link set lo up
 ip addr add 127.0.0.1/8 dev lo

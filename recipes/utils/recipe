@@ -10,4 +10,5 @@ package() {
 		*) take "bin/$n" ;;
 		esac
 	done
+	chmod 4755 "$PKG/bin/su" "$PKG/bin/doas" "$PKG/bin/passwd"
 }

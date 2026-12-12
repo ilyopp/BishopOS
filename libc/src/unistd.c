@@ -180,6 +180,11 @@ pid_t setsid(void)
 	return syscall0(SYS_setsid);
 }
 
+pid_t getsid(pid_t pid)
+{
+	return syscall1(SYS_getsid, pid);
+}
+
 void sync(void)
 {
 	__syscall(SYS_sync, 0, 0, 0, 0, 0, 0);
@@ -318,4 +323,19 @@ long syscall(long n, ...)
 	d = va_arg(ap, long), e = va_arg(ap, long), f = va_arg(ap, long);
 	va_end(ap);
 	return syscall6(n, a, b, c, d, e, f);
+}
+
+int gethostname(char *name, size_t len)
+{
+	struct utsname u;
+	size_t l;
+	if (uname(&u) < 0)
+		return -1;
+	l = strlen(u.nodename);
+	if (l >= len) {
+		errno = ENAMETOOLONG;
+		return -1;
+	}
+	memcpy(name, u.nodename, l + 1);
+	return 0;
 }

@@ -1,3 +1,5 @@
+#include <fcntl.h>
+#include <stdarg.h>
 #include <sys/statfs.h>
 #include <stdio.h>
 #include <unistd.h>
@@ -152,4 +154,26 @@ int utimensat(int dirfd, const char *path, const struct timespec *ts, int flags)
 off_t lseek(int fd, off_t off, int whence)
 {
 	return syscall3(SYS_lseek, fd, off, whence);
+}
+
+int fstatat(int dir, const char *path, struct stat *st, int flags)
+{
+	return syscall4(SYS_newfstatat, dir, path, st, flags);
+}
+
+int openat(int dir, const char *path, int flags, ...)
+{
+	mode_t mode = 0;
+	if (flags & O_CREAT) {
+		va_list ap;
+		va_start(ap, flags);
+		mode = va_arg(ap, mode_t);
+		va_end(ap);
+	}
+	return syscall4(SYS_openat, dir, path, flags, mode);
+}
+
+int unlinkat(int dir, const char *path, int flags)
+{
+	return syscall3(SYS_unlinkat, dir, path, flags);
 }

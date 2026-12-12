@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <grp.h>
 #include <unistd.h>
 
 static char *lookup(const char *file, long id, long *gid)
@@ -62,6 +63,9 @@ int main(int argc, char **argv)
 	int u = 0, g = 0, all = 0, names = 0, i, n, k;
 	long uid = geteuid(), gid = getegid();
 	gid_t groups[256];
+	const char *base = strrchr(argv[0], '/') ? strrchr(argv[0], '/') + 1 : argv[0];
+	if (!strcmp(base, "whoami"))
+		u = names = 1;
 	for (i = 1; i < argc && argv[i][0] == '-' && argv[i][1]; i++) {
 		const char *f;
 		for (f = argv[i] + 1; *f; f++)
@@ -81,8 +85,9 @@ int main(int argc, char **argv)
 			dprintf(2, "id: %s: no such user\n", argv[i]);
 			return 1;
 		}
-		n = 1;
-		groups[0] = gid;
+		n = 256;
+		if (getgrouplist(argv[i], gid, groups, &n) < 0)
+			n = 256;
 	} else
 		n = getgroups(256, groups);
 	if (u || g) {

@@ -6,7 +6,8 @@ Bishop boots in two stages.
    read-only on `/newroot`, moves `/dev`, `/proc` and `/sys` onto it, frees the
    initramfs and starts the init program of the disk.
 2. `/sbin/init` (`init/init.c`) runs from the disk. It remounts `/` read-write,
-   mounts `/tmp`, starts the shell on the console and handles shutdown.
+   mounts `/tmp` and `/run`, starts `login` on the console (the shell if there is no `login`)
+   and handles shutdown.
 
 If anything fails before the initramfs is freed, `/init` prints the reason and
 starts `/sbin/init` from the initramfs: the whole system then runs from memory.

@@ -6,6 +6,9 @@
 #define SYS_read         0
 #define SYS_write        1
 #define SYS_open         2
+#define SYS_openat       257
+#define SYS_newfstatat   262
+#define SYS_unlinkat     263
 #define SYS_close        3
 #define SYS_stat         4
 #define SYS_fstat        5
@@ -54,6 +57,7 @@
 #define SYS_setpgid      109
 #define SYS_getpgid      121
 #define SYS_setsid       112
+#define SYS_getsid       124
 #define SYS_sync         162
 #define SYS_mount        165
 #define SYS_umount2      166
