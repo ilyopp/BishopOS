@@ -69,7 +69,7 @@ build/rootfs/bin/bsh: $(BSH_SRC) bsh/bsh.h $(CRT0) out/libc.a $(LIBC_HDR)
 
 build/rootfs/bin/gzip build/rootfs/bin/xz build/rootfs/bin/zstd build/rootfs/bin/sha256sum: CFLAGS += -O2
 
-build/libc/src/aes.o build/libc/src/chacha.o build/libc/src/sha512.o build/libc/src/hash.o: CFLAGS += -O2
+build/libc/src/aes.o build/libc/src/curve25519.o build/libc/src/chacha.o build/libc/src/sha512.o build/libc/src/hash.o: CFLAGS += -O2
 
 build/rootfs/bin/gunzip build/rootfs/bin/zcat: build/rootfs/bin/gzip
 	ln -sf gzip $@
