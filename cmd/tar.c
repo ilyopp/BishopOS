@@ -39,6 +39,8 @@ struct hardlink {
 
 static const char *prog = "tar";
 static int verbose, fd = -1, status, same_owner = -1, strip;
+static unsigned char pend[512];
+static size_t pend_n, pend_off;
 static long long force_mtime = -1, force_uid = -1, force_gid = -1;
 static unsigned long long written;
 static struct dirfix *dirs;
@@ -71,11 +73,11 @@ static char *xstrdup(const char *s)
 	return memcpy(xmalloc(n), s, n);
 }
 
-static void finish_filter(int reading);
+static void finish_filter(unsigned long long drain);
 
 static void fatal(const char *msg, const char *arg)
 {
-	finish_filter(1);
+	finish_filter(4 << 20);
 	if (arg)
 		dprintf(2, "%s: %s: %s\n", prog, arg, msg);
 	else
@@ -106,6 +108,11 @@ static void err(const char *msg, const char *arg)
 static int read_full(int f, void *buf, size_t n)
 {
 	size_t got = 0;
+	if (f == fd && pend_off < pend_n) {
+		got = pend_n - pend_off < n ? pend_n - pend_off : n;
+		memcpy(buf, pend + pend_off, got);
+		pend_off += got;
+	}
 	while (got < n) {
 		ssize_t r = read(f, (char *)buf + got, n - got);
 		if (r < 0 && errno == EINTR)
@@ -133,7 +140,7 @@ static void write_full(int f, const void *buf, size_t n)
 }
 
 static const char *comp;
-static pid_t filter_pid = -1;
+static pid_t filter_pid = -1, feeder_pid = -1;
 
 static pid_t spawn(int in, int outfd, int other, const char *tool, const char *flag)
 {
@@ -161,7 +168,8 @@ static const char *detect(const unsigned char *b, size_t n)
 		return "xz";
 	if (n >= 4 && !memcmp(b, "\x28\xb5\x2f\xfd", 4))
 		return "zstd";
-	if (n >= 3 && !memcmp(b, "BZh", 3))
+	if (n >= 10 && !memcmp(b, "BZh", 3) && b[3] >= '1' && b[3] <= '9' &&
+	    (!memcmp(b + 4, "\x31\x41\x59\x26\x53\x59", 6) || !memcmp(b + 4, "\x17\x72\x45\x38\x50\x90", 6)))
 		return "bzip2";
 	return NULL;
 }
@@ -170,24 +178,26 @@ static int input_filter(int in)
 {
 	int p[2];
 	if (!comp) {
-		unsigned char peek[512];
-		int n = read_full(in, peek, sizeof peek);
-		comp = detect(peek, n);
-		if (lseek(in, 0, SEEK_SET) != 0 && n > 0) {
-			pid_t pid;
+		int n = read_full(in, pend, sizeof pend);
+		comp = detect(pend, n);
+		if (n > 0 && lseek(in, -n, SEEK_CUR) < 0) {
+			if (!comp) {
+				pend_n = n;
+				return in;
+			}
 			if (pipe(p) < 0)
 				fatal(strerror(errno), "pipe");
-			pid = fork();
-			if (pid < 0)
+			feeder_pid = fork();
+			if (feeder_pid < 0)
 				fatal(strerror(errno), "fork");
-			if (!pid) {
+			if (!feeder_pid) {
 				char buf[65536];
 				ssize_t k;
 				close(p[0]);
-				write_full(p[1], peek, n);
+				write_full(p[1], pend, n);
 				while ((k = read(in, buf, sizeof buf)) > 0)
 					write_full(p[1], buf, k);
-				_exit(0);
+				_exit(k < 0);
 			}
 			close(p[1]);
 			close(in);
@@ -217,18 +227,27 @@ static int output_filter(int outfd)
 	return p[1];
 }
 
-static void finish_filter(int reading)
+static void finish_filter(unsigned long long drain)
 {
 	int st;
 	char buf[65536];
 	pid_t pid = filter_pid;
+	ssize_t k;
 	if (pid < 0)
 		return;
 	filter_pid = -1;
-	if (reading)
-		while (read(fd, buf, sizeof buf) > 0)
-			;
+	while (drain && (k = read(fd, buf, sizeof buf)) > 0)
+		drain = (unsigned long long)k < drain ? drain - k : 0;
 	close(fd);
+	if (feeder_pid > 0) {
+		while (waitpid(feeder_pid, &st, 0) < 0 && errno == EINTR)
+			;
+		feeder_pid = -1;
+		if (WIFEXITED(st) && WEXITSTATUS(st)) {
+			dprintf(2, "%s: read error\n", prog);
+			status = 2;
+		}
+	}
 	while (waitpid(pid, &st, 0) < 0 && errno == EINTR)
 		;
 	if (WIFEXITED(st) && WEXITSTATUS(st)) {
@@ -1196,6 +1215,10 @@ int main(int argc, char **argv)
 	if (mode == 'c') {
 		if (!nargs)
 			fatal("Cowardly refusing to create an empty archive", NULL);
+		if (!comp && autocomp)
+			comp = by_suffix(file);
+		if (comp && strcmp(comp, "gzip"))
+			fatal("only gzip can compress archives", comp);
 		fd = strcmp(file, "-") ? open(file, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644) : 1;
 		if (fd < 0)
 			cannot_open(file);
@@ -1208,8 +1231,6 @@ int main(int argc, char **argv)
 				arch_ino = as.st_ino;
 			}
 		}
-		if (!comp && autocomp)
-			comp = by_suffix(file);
 		if (comp)
 			fd = output_filter(fd);
 		if (dir && chdir(dir) < 0)
@@ -1266,6 +1287,6 @@ int main(int argc, char **argv)
 		free(found);
 	}
 	fflush(stdout);
-	finish_filter(1);
+	finish_filter(~0ull);
 	return done();
 }

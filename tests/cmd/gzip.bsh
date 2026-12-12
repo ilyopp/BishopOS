@@ -33,3 +33,4 @@ cp big b2
 gzip -9 b2
 gzip -d b2.gz
 cmp big b2 && echo roundtrip ok
+gzip -dc onecode1.gz onecode2.gz; echo

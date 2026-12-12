@@ -9,10 +9,13 @@
 
 static const char *prog = "ar";
 static int status, verbose, keep_time;
+static const char *partial;
 
 static void die(const char *a, const char *b)
 {
 	fflush(stdout);
+	if (partial)
+		unlink(partial);
 	if (b)
 		dprintf(2, "%s: %s: %s\n", prog, a, b);
 	else
@@ -79,6 +82,14 @@ static void copy_out(int in, int out, unsigned long long size, const char *arch)
 			write_full(out, buf, c);
 		size -= c;
 	}
+}
+
+static void skip_member(int fd, unsigned long long size, unsigned long long skip, const char *arch)
+{
+	char pad;
+	copy_out(fd, -1, size, arch);
+	if ((size + skip) & 1)
+		read_full(fd, &pad, 1);
 }
 
 static void list_long(const char *name, unsigned mode, unsigned long long uid, unsigned long long gid,
@@ -157,6 +168,8 @@ int main(int argc, char **argv)
 		if (got != 60 || h[58] != '`' || h[59] != '\n')
 			die("malformed archive", arch);
 		size = field(h + 48, 10, 10, arch);
+		if (size > 1ull << 62)
+			die("malformed archive", arch);
 		mtime = field(h + 16, 12, 10, arch);
 		uid = field(h + 28, 6, 10, arch);
 		gid = field(h + 34, 6, 10, arch);
@@ -212,7 +225,7 @@ int main(int argc, char **argv)
 				break;
 			}
 		if (!want) {
-			copy_out(fd, -1, size + ((size + skip) & 1), arch);
+			skip_member(fd, size, skip, arch);
 			continue;
 		}
 		if (op == 't') {
@@ -231,7 +244,7 @@ int main(int argc, char **argv)
 			if (!safe_name(name)) {
 				dprintf(2, "%s: %s: illegal output pathname for archive member, skipping\n", prog, name);
 				status = 1;
-				copy_out(fd, -1, size + ((size + skip) & 1), arch);
+				skip_member(fd, size, skip, arch);
 				continue;
 			}
 			if (verbose)
@@ -240,7 +253,9 @@ int main(int argc, char **argv)
 			out = open(name, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
 			if (out < 0)
 				die(name, strerror(errno));
+			partial = name;
 			copy_out(fd, out, size, arch);
+			partial = NULL;
 			fchmod(out, mode & 0777);
 			if (keep_time) {
 				struct timespec ts[2];
@@ -251,8 +266,10 @@ int main(int argc, char **argv)
 			if (close(out) < 0)
 				die(name, strerror(errno));
 		}
-		if ((size + skip) & 1)
-			copy_out(fd, -1, 1, arch);
+		if ((size + skip) & 1) {
+			char pad;
+			read_full(fd, &pad, 1);
+		}
 	}
 	for (i = 0; i < nmem; i++)
 		if (!found[i]) {

@@ -11,7 +11,7 @@
 #include <sys/stat.h>
 
 static const char *prog = "zstd";
-static int to_stdout, force, remove_src, quiet, test, status;
+static int to_stdout, force, remove_src, quiet, test, status, long_window;
 static jmp_buf fail_jmp;
 static char fail_msg[512];
 static const char *cur_name;
@@ -569,7 +569,7 @@ static size_t literals(const unsigned char *p, size_t len)
 		huf_stream(p, comp, lits, regen);
 	} else {
 		size_t s1, s2, s3, s4, q = (regen + 3) / 4;
-		if (comp < 10 || regen < 4)
+		if (comp < 10 || regen < 6 || regen < 3 * q)
 			corrupt();
 		s1 = p[0] | p[1] << 8;
 		s2 = p[2] | p[3] << 8;
@@ -790,7 +790,7 @@ static void frame(void)
 	}
 	if (single)
 		window = fcs;
-	if (window > 1ull << 31)
+	if (window > (long_window ? 1ull << 31 : 1ull << 27))
 		fail("%s : Decoding error (36) : Frame requires too much memory for decoding ", cur_name);
 	bmax = window < BMAX ? window : BMAX;
 	wsize = window;
@@ -1060,7 +1060,9 @@ int main(int argc, char **argv)
 				test = 1;
 			else if (!strcmp(a, "compress"))
 				compress = 1;
-			else if (strncmp(a, "long", 4) && strncmp(a, "memory", 6) && strcmp(a, "verbose") &&
+			else if (!strncmp(a, "long", 4) || !strncmp(a, "memory", 6))
+				long_window = 1;
+			else if (strcmp(a, "verbose") &&
 				 strcmp(a, "no-progress") && strncmp(a, "threads", 7)) {
 				dprintf(2, "%s: unrecognized option '--%s'\n", prog, a);
 				usage();

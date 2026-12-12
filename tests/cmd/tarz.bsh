@@ -20,3 +20,7 @@ mkdir x3
 cat "$TESTDATA/tree.tar.xz" | tar -xJ -C x3
 cat x3/dir/file
 tar -cJf no.txz -C src b; echo st=$?
+echo x > BZhname
+tar -cf bz.tar BZhname
+tar -tf bz.tar
+cat bz.tar | tar -tf -

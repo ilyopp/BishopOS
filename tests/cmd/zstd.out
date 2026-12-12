@@ -21,3 +21,5 @@ t.tzst
 first frame
 zstd: p: unsupported format 
 st=1
+regen5.zst : Decoding error (36) : Data corruption detected 
+st=1

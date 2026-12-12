@@ -19,7 +19,7 @@ dir/file
 dir/link
 inside
 inside
-xz: only decompression is supported, use -d
-tar: Child returned status 1
-tar: Exiting with failure status due to previous errors
+tar: xz: only gzip can compress archives
 st=2
+BZhname
+BZhname

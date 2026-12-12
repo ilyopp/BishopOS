@@ -17,3 +17,4 @@ wc -l < out.txt
 zstdcat < multi.zst | head -1
 echo plain > p
 zstd -dc p; echo st=$?
+zstd -dc regen5.zst > /dev/null; echo st=$?

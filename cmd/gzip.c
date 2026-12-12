@@ -23,7 +23,7 @@ static const unsigned char dist_extra[30] = { 0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4
 static const unsigned char cl_order[19] = { 16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15 };
 
 static const char *prog = "gzip";
-static int to_stdout, decompress, force, keep, quiet, test, verbose, level = 6, status;
+static int to_stdout, decompress, force, keep, quiet, test, verbose, no_name, level = 6, status;
 static jmp_buf fail_jmp;
 static char fail_msg[512];
 static int fail_nl;
@@ -178,6 +178,7 @@ static unsigned getbits(int n)
 #define FB 10
 struct huff {
 	unsigned short count[16], sym[320], fast[1 << FB];
+	int lone;
 };
 
 static unsigned rev(unsigned code, int len)
@@ -197,6 +198,7 @@ static int build(struct huff *h, const unsigned char *len, int n)
 	memset(h->count, 0, sizeof h->count);
 	for (i = 0; i < n; i++)
 		h->count[len[i]]++;
+	h->lone = n - h->count[0] == 1 && h->count[1] == 1;
 	h->count[0] = 0;
 	for (l = 1; l < 16; l++) {
 		left = left * 2 - h->count[l];
@@ -372,10 +374,10 @@ static void inflate_stream(void)
 			if (!lens[256])
 				bad_data();
 			err = build(&lit, lens, nlen);
-			if (err < 0 || (err > 0 && nlen - lit.count[0] != 1))
+			if (err < 0 || (err > 0 && !lit.lone))
 				bad_data();
 			err = build(&dist, lens + nlen, ndist);
-			if (err < 0 || (err > 0 && ndist - dist.count[0] != 1))
+			if (err < 0 || (err > 0 && !dist.lone))
 				bad_data();
 			codes(&lit, &dist);
 		} else {
@@ -1149,7 +1151,7 @@ static void do_file(const char *arg)
 	}
 	created = 1;
 	base = strrchr(name, '/');
-	run_stream(in, fd, name, base ? base + 1 : name, st.st_mtime);
+	run_stream(in, fd, name, no_name ? NULL : base ? base + 1 : name, no_name ? 0 : st.st_mtime);
 	copy_meta(fd, &st);
 	if (close(fd) < 0) {
 		fd = -1;
@@ -1196,7 +1198,11 @@ static void long_opt(const char *o)
 		level = 1;
 	else if (!strcmp(o, "best"))
 		level = 9;
-	else if (strcmp(o, "no-name") && strcmp(o, "name")) {
+	else if (!strcmp(o, "no-name"))
+		no_name = 1;
+	else if (!strcmp(o, "name"))
+		no_name = 0;
+	else {
 		dprintf(2, "%s: unrecognized option '--%s'\n", prog, o);
 		usage();
 	}
@@ -1242,7 +1248,11 @@ int main(int argc, char **argv)
 				test = 1;
 			else if (*a == 'v')
 				verbose = 1, quiet = 0;
-			else if (*a != 'n' && *a != 'N') {
+			else if (*a == 'n')
+				no_name = 1;
+			else if (*a == 'N')
+				no_name = 0;
+			else {
 				dprintf(2, "%s: invalid option -- '%c'\n", prog, *a);
 				usage();
 			}
