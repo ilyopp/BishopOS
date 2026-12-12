@@ -5,8 +5,10 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <signal.h>
 #include <unistd.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 
 #define BLOCK 512
 #define RECORD 10240
@@ -69,8 +71,11 @@ static char *xstrdup(const char *s)
 	return memcpy(xmalloc(n), s, n);
 }
 
+static void finish_filter(int reading);
+
 static void fatal(const char *msg, const char *arg)
 {
+	finish_filter(1);
 	if (arg)
 		dprintf(2, "%s: %s: %s\n", prog, arg, msg);
 	else
@@ -125,6 +130,128 @@ static void write_full(int f, const void *buf, size_t n)
 		buf = (const char *)buf + w;
 		n -= w;
 	}
+}
+
+static const char *comp;
+static pid_t filter_pid = -1;
+
+static pid_t spawn(int in, int outfd, int other, const char *tool, const char *flag)
+{
+	char *argv[] = { (char *)tool, (char *)flag, NULL };
+	pid_t pid = fork();
+	if (pid < 0)
+		fatal(strerror(errno), "fork");
+	if (!pid) {
+		signal(SIGPIPE, SIG_DFL);
+		close(other);
+		dup2(in, 0);
+		dup2(outfd, 1);
+		execvp(tool, argv);
+		dprintf(2, "%s: %s: Cannot exec: %s\n", prog, tool, strerror(errno));
+		_exit(2);
+	}
+	return pid;
+}
+
+static const char *detect(const unsigned char *b, size_t n)
+{
+	if (n >= 2 && b[0] == 0x1f && b[1] == 0x8b)
+		return "gzip";
+	if (n >= 6 && !memcmp(b, "\xfd" "7zXZ", 6))
+		return "xz";
+	if (n >= 4 && !memcmp(b, "\x28\xb5\x2f\xfd", 4))
+		return "zstd";
+	if (n >= 3 && !memcmp(b, "BZh", 3))
+		return "bzip2";
+	return NULL;
+}
+
+static int input_filter(int in)
+{
+	int p[2];
+	if (!comp) {
+		unsigned char peek[512];
+		int n = read_full(in, peek, sizeof peek);
+		comp = detect(peek, n);
+		if (lseek(in, 0, SEEK_SET) != 0 && n > 0) {
+			pid_t pid;
+			if (pipe(p) < 0)
+				fatal(strerror(errno), "pipe");
+			pid = fork();
+			if (pid < 0)
+				fatal(strerror(errno), "fork");
+			if (!pid) {
+				char buf[65536];
+				ssize_t k;
+				close(p[0]);
+				write_full(p[1], peek, n);
+				while ((k = read(in, buf, sizeof buf)) > 0)
+					write_full(p[1], buf, k);
+				_exit(0);
+			}
+			close(p[1]);
+			close(in);
+			in = p[0];
+		}
+		if (!comp)
+			return in;
+	}
+	if (pipe(p) < 0)
+		fatal(strerror(errno), "pipe");
+	filter_pid = spawn(in, p[1], p[0], comp, "-dc");
+	close(p[1]);
+	close(in);
+	return p[0];
+}
+
+static int output_filter(int outfd)
+{
+	int p[2];
+	if (pipe(p) < 0)
+		fatal(strerror(errno), "pipe");
+	signal(SIGPIPE, SIG_IGN);
+	filter_pid = spawn(p[0], outfd, p[1], comp, "-c");
+	close(p[0]);
+	if (outfd != 1)
+		close(outfd);
+	return p[1];
+}
+
+static void finish_filter(int reading)
+{
+	int st;
+	char buf[65536];
+	pid_t pid = filter_pid;
+	if (pid < 0)
+		return;
+	filter_pid = -1;
+	if (reading)
+		while (read(fd, buf, sizeof buf) > 0)
+			;
+	close(fd);
+	while (waitpid(pid, &st, 0) < 0 && errno == EINTR)
+		;
+	if (WIFEXITED(st) && WEXITSTATUS(st)) {
+		dprintf(2, "%s: Child returned status %d\n", prog, WEXITSTATUS(st));
+		status = 2;
+	} else if (WIFSIGNALED(st) && WTERMSIG(st) != SIGPIPE) {
+		dprintf(2, "%s: Child died with signal %d\n", prog, WTERMSIG(st));
+		status = 2;
+	}
+}
+
+static const char *by_suffix(const char *f)
+{
+	static const char *map[][2] = { { ".gz", "gzip" },  { ".tgz", "gzip" },  { ".xz", "xz" },
+					{ ".txz", "xz" },   { ".zst", "zstd" },  { ".tzst", "zstd" },
+					{ ".bz2", "bzip2" }, { ".tbz2", "bzip2" } };
+	size_t i, l = strlen(f);
+	for (i = 0; i < sizeof map / sizeof *map; i++) {
+		size_t k = strlen(map[i][0]);
+		if (l > k && !strcmp(f + l - k, map[i][0]))
+			return map[i][1];
+	}
+	return NULL;
 }
 
 static char obuf[1 << 17];
@@ -928,7 +1055,7 @@ static void finish_dirs(void)
 
 static void usage(void)
 {
-	dprintf(2, "usage: %s {c|x|t}[vf] [-f archive] [-C dir] [--strip-components=N] [--owner=N] [--group=N] [--mtime=@N] [file...]\n", prog);
+	dprintf(2, "usage: %s {c|x|t}[vf] [-f archive] [-C dir] [-zJ] [--zstd] [--strip-components=N] [--owner=N] [--group=N] [--mtime=@N] [file...]\n", prog);
 	exit(2);
 }
 
@@ -936,6 +1063,7 @@ int main(int argc, char **argv)
 {
 	char mode = 0;
 	const char *file = "-", *dir = NULL;
+	int autocomp = 0;
 	char **args = xmalloc((argc + 1) * sizeof *args);
 	int nargs = 0, i;
 	for (i = 1; i < argc; i++) {
@@ -958,6 +1086,14 @@ int main(int argc, char **argv)
 					same_owner = 1;
 				else if (*a == 'o')
 					same_owner = 0;
+				else if (*a == 'z')
+					comp = "gzip";
+				else if (*a == 'J')
+					comp = "xz";
+				else if (*a == 'j')
+					comp = "bzip2";
+				else if (*a == 'a')
+					autocomp = 1;
 				else {
 					dprintf(2, "%s: invalid option -- '%c'\n", prog, *a);
 					usage();
@@ -997,6 +1133,16 @@ int main(int argc, char **argv)
 				file = a + 7;
 			else if (!strncmp(a, "--directory=", 12))
 				dir = a + 12;
+			else if (!strcmp(a, "--gzip") || !strcmp(a, "--gunzip") || !strcmp(a, "--ungzip"))
+				comp = "gzip";
+			else if (!strcmp(a, "--xz"))
+				comp = "xz";
+			else if (!strcmp(a, "--zstd"))
+				comp = "zstd";
+			else if (!strcmp(a, "--bzip2"))
+				comp = "bzip2";
+			else if (!strcmp(a, "--auto-compress"))
+				autocomp = 1;
 			else {
 				dprintf(2, "%s: unrecognized option '%s'\n", prog, a);
 				usage();
@@ -1022,9 +1168,14 @@ int main(int argc, char **argv)
 					else
 						dir = v;
 					break;
-				} else if (*a == 'z' || *a == 'j' || *a == 'J') {
-					dprintf(2, "%s: compression is not supported\n", prog);
-					return 2;
+				} else if (*a == 'z') {
+					comp = "gzip";
+				} else if (*a == 'J') {
+					comp = "xz";
+				} else if (*a == 'j') {
+					comp = "bzip2";
+				} else if (*a == 'a') {
+					autocomp = 1;
 				} else {
 					dprintf(2, "%s: invalid option -- '%c'\n", prog, *a);
 					usage();
@@ -1057,6 +1208,10 @@ int main(int argc, char **argv)
 				arch_ino = as.st_ino;
 			}
 		}
+		if (!comp && autocomp)
+			comp = by_suffix(file);
+		if (comp)
+			fd = output_filter(fd);
 		if (dir && chdir(dir) < 0)
 			fatal(strerror(errno), dir);
 		for (i = 0; i < nargs; i++) {
@@ -1066,13 +1221,16 @@ int main(int argc, char **argv)
 			add(args[i], args[i]);
 		}
 		finish_archive();
-		if (fd != 1 && close(fd) < 0)
+		if (filter_pid >= 0)
+			finish_filter(0);
+		else if (fd != 1 && close(fd) < 0)
 			fatal(strerror(errno), file);
 		return done();
 	}
 	fd = strcmp(file, "-") ? open(file, O_RDONLY | O_CLOEXEC) : 0;
 	if (fd < 0)
 		cannot_open(file);
+	fd = input_filter(fd);
 	if (dir && chdir(dir) < 0)
 		fatal(strerror(errno), dir);
 	{
@@ -1108,5 +1266,6 @@ int main(int argc, char **argv)
 		free(found);
 	}
 	fflush(stdout);
+	finish_filter(1);
 	return done();
 }

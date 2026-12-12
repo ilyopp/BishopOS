@@ -1,0 +1,25 @@
+gzip ok
+sub/
+sub/a
+b
+hello
+world
+sub/
+sub/a
+b
+sub/
+sub/a
+b
+b
+dir/
+dir/file
+dir/link
+dir/
+dir/file
+dir/link
+inside
+inside
+xz: only decompression is supported, use -d
+tar: Child returned status 1
+tar: Exiting with failure status due to previous errors
+st=2

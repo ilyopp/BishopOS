@@ -13,4 +13,8 @@ open('$out/truncated.zst','wb').write(g[:-20])"
 python3 -c "
 import struct
 open('$out/dictid.zst','wb').write(struct.pack('<I',0xfd2fb528)+bytes([0x21,0x01,0x05])+bytes([1,0,0]))"
+mkdir -p "$work/tree/dir"
+printf 'inside\n' > "$work/tree/dir/file"
+ln -s file "$work/tree/dir/link"
+tar --owner=0 --group=0 --numeric-owner --mtime=@1700000000 --sort=name -cf - -C "$work/tree" dir | zstd -q -c > "$out/tree.tar.zst"
 rm -r "$work"

@@ -1,0 +1,22 @@
+mkdir -p src/sub
+echo hello > src/sub/a
+echo world > src/b
+tar -czf t.tar.gz -C src sub b
+gzip -t t.tar.gz && echo gzip ok
+tar -tf t.tar.gz
+mkdir x1
+tar -xf t.tar.gz -C x1
+cat x1/sub/a x1/b
+cat t.tar.gz | tar -tzf -
+cat t.tar.gz | tar -tf -
+tar -caf t.tgz -C src b
+tar -tzf t.tgz
+tar -tf "$TESTDATA/tree.tar.xz"
+tar -tf "$TESTDATA/tree.tar.zst"
+mkdir x2
+tar -x --zstd -f "$TESTDATA/tree.tar.zst" -C x2
+cat x2/dir/link
+mkdir x3
+cat "$TESTDATA/tree.tar.xz" | tar -xJ -C x3
+cat x3/dir/file
+tar -cJf no.txz -C src b; echo st=$?

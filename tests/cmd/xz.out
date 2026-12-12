@@ -17,6 +17,7 @@ k.xz
 unxz: k: File exists
 st=1
 t.tar
+tree.tar.xz
 truncated.xz
 xz: p: File format not recognized
 st=1

@@ -18,4 +18,8 @@ g=open('$work/good.xz','rb').read()
 d=bytearray(g); d[len(d)//2]^=0x40; open('$out/corrupt.xz','wb').write(d)
 open('$out/truncated.xz','wb').write(g[:-30])
 open('$out/padding.xz','wb').write(g+b'\0\0\0')"
+mkdir -p "$work/tree/dir"
+printf 'inside\n' > "$work/tree/dir/file"
+ln -s file "$work/tree/dir/link"
+tar --owner=0 --group=0 --numeric-owner --mtime=@1700000000 --sort=name -cf - -C "$work/tree" dir | xz -q -c > "$out/tree.tar.xz"
 rm -r "$work"
