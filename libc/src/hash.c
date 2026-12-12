@@ -3,18 +3,20 @@
 
 size_t hash_size(int alg)
 {
-	return alg == HASH_SHA256 ? 32 : alg == HASH_SHA384 ? 48 : 64;
+	return alg == HASH_SHA1 ? 20 : alg == HASH_SHA256 ? 32 : alg == HASH_SHA384 ? 48 : 64;
 }
 
 static size_t block_size(int alg)
 {
-	return alg == HASH_SHA256 ? 64 : 128;
+	return alg == HASH_SHA256 || alg == HASH_SHA1 ? 64 : 128;
 }
 
 void hash_init(struct hash *h, int alg)
 {
 	h->alg = alg;
-	if (alg == HASH_SHA256)
+	if (alg == HASH_SHA1)
+		sha1_init(&h->u.s1);
+	else if (alg == HASH_SHA256)
 		sha256_init(&h->u.s256);
 	else if (alg == HASH_SHA384)
 		sha384_init(&h->u.s512);
@@ -24,7 +26,9 @@ void hash_init(struct hash *h, int alg)
 
 void hash_update(struct hash *h, const void *p, size_t n)
 {
-	if (h->alg == HASH_SHA256)
+	if (h->alg == HASH_SHA1)
+		sha1_update(&h->u.s1, p, n);
+	else if (h->alg == HASH_SHA256)
 		sha256_update(&h->u.s256, p, n);
 	else
 		sha512_update(&h->u.s512, p, n);
@@ -32,7 +36,9 @@ void hash_update(struct hash *h, const void *p, size_t n)
 
 void hash_final(struct hash *h, unsigned char *out)
 {
-	if (h->alg == HASH_SHA256)
+	if (h->alg == HASH_SHA1)
+		sha1_final(&h->u.s1, out);
+	else if (h->alg == HASH_SHA256)
 		sha256_final(&h->u.s256, out);
 	else
 		sha512_final(&h->u.s512, out);

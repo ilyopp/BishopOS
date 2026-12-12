@@ -3,8 +3,9 @@
 
 #include <sha256.h>
 #include <sha512.h>
+#include <sha1.h>
 
-enum { HASH_SHA256, HASH_SHA384, HASH_SHA512 };
+enum { HASH_SHA256, HASH_SHA384, HASH_SHA512, HASH_SHA1 };
 
 #define HASH_MAX 64
 
@@ -13,6 +14,7 @@ struct hash {
 	union {
 		struct sha256 s256;
 		struct sha512 s512;
+		struct sha1 s1;
 	} u;
 };
 

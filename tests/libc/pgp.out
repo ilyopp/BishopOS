@@ -1,0 +1,32 @@
+sha1 abc a9993e364706816aba3e25717850c26c9cd0d89d
+load both.asc     4
+load old.gpg      1
+load rsa.asc      1
+load ed.gpg       3
+rsa detached                 good
+ed subkey armored            good
+revoked subkey               bad
+sha1 signature               bad
+expired key, old signature   bad
+rsa sig, only ed keys        bad
+ed sig, only rsa key         bad
+signature from the future    bad
+tampered data                bad
+signature as data            bad
+big clear good, 14325 bytes, ends with:
+ pool/p599.deb
+-
+- -----BEGIN PGP SIGNATURE-----
+
+clear good, 48 bytes:
+Origin: Bishop
+Label: test
+- dashed line
+
+Last
+
+clear tampered bad
+clear trailing junk bad
+revoke rsa 0
+rsa after revoke list        bad
+ed after rsa revoked         good
