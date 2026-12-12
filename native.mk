@@ -15,7 +15,7 @@ DESTDIR  = /tmp/bishop-root
 
 .PHONY: all test install
 
-all: $(O)/bin/bsh $(O)/bin/sh $(O)/bin/gunzip $(O)/bin/zcat $(O)/bin/unxz $(O)/bin/xzcat $(O)/bin/unzstd $(O)/bin/zstdcat $(CMDS:%=$(O)/bin/%) $(O)/sbin/init $(O)/init $(O)/tcc
+all: $(O)/bin/bsh $(O)/bin/sh $(O)/bin/gunzip $(O)/bin/zcat $(O)/bin/unxz $(O)/bin/xzcat $(O)/bin/unzstd $(O)/bin/zstdcat $(O)/bin/sha384sum $(O)/bin/sha512sum $(CMDS:%=$(O)/bin/%) $(O)/sbin/init $(O)/init $(O)/tcc
 
 $(O)/bin/sh: $(O)/bin/bsh
 	ln -sf bsh $@
@@ -28,6 +28,9 @@ $(O)/bin/unxz $(O)/bin/xzcat: $(O)/bin/xz
 
 $(O)/bin/unzstd $(O)/bin/zstdcat: $(O)/bin/zstd
 	ln -sf zstd $@
+
+$(O)/bin/sha384sum $(O)/bin/sha512sum: $(O)/bin/sha256sum
+	ln -sf sha256sum $@
 
 $(O)/%.o: %.c $(wildcard libc/include/*.h libc/include/*/*.h)
 	@mkdir -p $(@D)

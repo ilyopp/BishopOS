@@ -1,0 +1,12 @@
+printf 'abc' > a
+printf '' > empty
+for t in sha256sum sha384sum sha512sum; do
+	$t a empty
+	printf 'abc' | $t
+	$t a > sums
+	$t -c sums
+	echo x > a
+	$t -c sums; echo st=$?
+	$t --status -c sums; echo st=$?
+	printf 'abc' > a
+done
