@@ -21,7 +21,7 @@ TCCDEFS  := -DONE_SOURCE=1 -w -fno-strict-aliasing
 TCC_RT   := libtcc1 alloca va_list builtin atomic stdatomic dsohandle runmain
 LINK      = mkdir -p $(dir $@) && $(CC) $(CFLAGS) $(LDFLAGS) $(CRT0) $< out/libc.a -lgcc -o $@
 
-.PHONY: all kernel run test clean distclean disk disk-update disk-reset sysroot test-tcc packages
+.PHONY: all kernel run test clean distclean disk disk-update disk-reset sysroot test-tcc packages usb
 
 all: out/bzImage out/initramfs.cpio
 
@@ -225,6 +225,34 @@ run: all $(DISK)
 
 test: $(BINS)
 	sh tests/run.sh
+
+UKDIR := build/linux-usb
+USB   := out/bishop-usb.img
+
+$(UKDIR)/Makefile: build/linux-$(KVER).tar.xz
+	mkdir -p $(UKDIR)
+	tar -C $(UKDIR) --strip-components=1 -xf $<
+	touch $@
+
+$(UKDIR)/arch/x86/boot/bzImage: $(UKDIR)/Makefile $(KDIR)/.config out/initramfs.cpio
+	cp $(KDIR)/.config $(UKDIR)/.config
+	cd $(UKDIR) && scripts/config -e CMDLINE_BOOL -e CMDLINE_OVERRIDE --set-str CMDLINE "console=ttyS0 console=tty0 root=LABEL=bishop rootwait" \
+		--set-str INITRAMFS_SOURCE $(CURDIR)/out/initramfs.cpio
+	$(MAKE) -C $(UKDIR) olddefconfig
+	$(MAKE) -C $(UKDIR) -j$(JOBS) bzImage
+
+usb: $(USB)
+
+$(USB): $(UKDIR)/arch/x86/boot/bzImage $(DISK) tools/mkfat.py
+	python3 tools/mkfat.py out/esp.img 64 2048 EFI/BOOT/BOOTX64.EFI $(UKDIR)/arch/x86/boot/bzImage
+	rm -f $@.new
+	truncate -s $$(( (2048 + 64 * 2048 + 2048 + 34) * 512 + $$(stat -c %s $(DISK)) )) $@.new
+	printf 'label: gpt\nstart=2048, size=64MiB, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B, name=ESP\nstart=133120, size=%dKiB, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, name=bishop\n' \
+		$$(( $$(stat -c %s $(DISK)) / 1024 )) | sfdisk -q $@.new
+	dd if=out/esp.img of=$@.new bs=512 seek=2048 conv=notrunc status=none
+	dd if=$(DISK) of=$@.new bs=512 seek=133120 conv=notrunc status=none
+	rm -f out/esp.img
+	mv $@.new $@
 
 clean:
 	rm -rf out build/libc build/init build/rootfs

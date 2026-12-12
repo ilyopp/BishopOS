@@ -5,6 +5,7 @@ Each line of the script is sent once the shell prompt is back. A line "@N"
 lets the next command run for up to N seconds instead of the default 60.
 """
 import os
+import shlex
 import re
 import select
 import subprocess
@@ -21,9 +22,12 @@ def main():
     lines = open(sys.argv[1]).read().splitlines()
     qemu = subprocess.Popen(
         ["qemu-system-x86_64", "-accel", "kvm", "-accel", "tcg", "-cpu", "max", "-m", "512M", "-smp", "2", "-nographic", "-no-reboot",
-         "-kernel", "out/bzImage", "-initrd", "out/initramfs.cpio",
-         "-drive", "file=out/disk.img,if=virtio,format=raw", "-nic", "user,model=virtio-net-pci",
-         "-append", "console=ttyS0 quiet root=/dev/vda rootfstype=ext4"],
+         *([] if os.environ.get("QRUN_BOOT") == "disk" else ["-kernel", "out/bzImage", "-initrd", "out/initramfs.cpio"]),
+         *shlex.split(os.environ.get("QRUN_DEVICES", "-drive file=out/disk.img,if=virtio,format=raw "
+                                                      "-nic user,model=virtio-net-pci")),
+         *shlex.split(os.environ.get("QRUN_EXTRA", "")),
+         *([] if os.environ.get("QRUN_BOOT") == "disk" else
+           ["-append", "console=ttyS0 quiet root=%s rootfstype=ext4" % os.environ.get("QRUN_ROOT", "/dev/vda")])],
         cwd=root, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     buf = b""
 

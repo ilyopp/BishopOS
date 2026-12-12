@@ -50,6 +50,38 @@ its first second.
 | Target | Action |
 |---|---|
 | `make disk` | Create `out/disk.img` (ext4, 256 MB, label `bishop`) if it does not exist |
-| `make disk-update` | Replace the programs in `/bin` and `/sbin` of the image, keep everything else |
+| `make disk-update` | Replace the programs in `/bin`, `/sbin` and `/usr` of the image, keep everything else |
 | `make disk-reset` | Recreate the image from scratch (erases its files) |
 | `make run` | Boot in QEMU with the disk |
+| `make usb` | Build `out/bishop-usb.img`, a disk that boots on a real PC |
+
+## Real hardware
+
+`make usb` builds a second kernel in `build/linux-usb` with the initramfs and
+the command line `root=LABEL=bishop rootwait` built in. The image has a GPT
+partition table, an EFI system partition holding that kernel as
+`EFI/BOOT/BOOTX64.EFI` (written by `tools/mkfat.py`, no root rights needed),
+and the root partition copied from `out/disk.img`. Write it to a USB stick:
+
+    dd if=out/bishop-usb.img of=/dev/sdX bs=4M conv=fsync
+
+The firmware must boot in UEFI mode with Secure Boot off.
+
+Built-in drivers: SATA (AHCI, PIIX), NVMe, USB (xHCI, EHCI, OHCI, mass storage,
+UAS, HID keyboards), Intel e1000, e1000e and igb, Realtek r8169, virtio, PS/2
+keyboards, and the console on the EFI framebuffer (simpledrm) or VGA text.
+
+## Kernel
+
+`kernel/bishop.config` is merged on top of `tinyconfig`. Everything is built
+in, there are no modules. Besides the drivers above it enables what programs
+built for other distributions expect: SMP, futex, epoll, eventfd, signalfd,
+timerfd, inotify, fanotify, io_uring, rseq, POSIX timers and message queues,
+System V IPC, seccomp, sysctl, ptys, 32-bit system calls; user, mount, PID,
+IPC, UTS and network namespaces, cgroups, OverlayFS, FAT, ISO 9660, FUSE,
+squashfs; IPv6, nftables, TUN and veth; stack protector, KASLR and hardened
+usercopy. `tests/libc/kernel.c` checks each of them.
+
+`tools/qrun.py` takes `QRUN_DEVICES` (disks and network card), `QRUN_ROOT`,
+`QRUN_EXTRA` (more QEMU options, such as `-bios` with OVMF) and `QRUN_BOOT=disk`
+(boot from the disk instead of `-kernel`).
