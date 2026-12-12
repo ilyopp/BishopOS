@@ -8,7 +8,7 @@ CFLAGS := -Os -static -nostdlib -nostdinc -ffreestanding -fno-builtin \
 LDFLAGS := -Wl,--gc-sections -s
 
 LIBC_SRC := $(wildcard libc/src/*.c)
-LIBC_ASM := libc/arch/x86_64/sigrestore.S libc/arch/x86_64/setjmp.S libc/arch/x86_64/x87.S libc/arch/x86_64/sha256ni.S
+LIBC_ASM := libc/arch/x86_64/sigrestore.S libc/arch/x86_64/setjmp.S libc/arch/x86_64/x87.S libc/arch/x86_64/sha256ni.S libc/arch/x86_64/aesni.S
 LIBC_OBJ := $(LIBC_SRC:%.c=build/%.o) $(LIBC_ASM:%.S=build/%.o)
 LIBC_HDR := $(shell find libc -name '*.h')
 CRT0     := build/libc/arch/x86_64/crt0.o
@@ -68,6 +68,8 @@ build/rootfs/bin/bsh: $(BSH_SRC) bsh/bsh.h $(CRT0) out/libc.a $(LIBC_HDR)
 	$(CC) $(CFLAGS) $(LDFLAGS) $(CRT0) $(BSH_SRC) out/libc.a -lgcc -o $@
 
 build/rootfs/bin/gzip build/rootfs/bin/xz build/rootfs/bin/zstd build/rootfs/bin/sha256sum: CFLAGS += -O2
+
+build/libc/src/aes.o build/libc/src/chacha.o build/libc/src/sha512.o build/libc/src/hash.o: CFLAGS += -O2
 
 build/rootfs/bin/gunzip build/rootfs/bin/zcat: build/rootfs/bin/gzip
 	ln -sf gzip $@
