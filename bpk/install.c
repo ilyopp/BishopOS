@@ -312,6 +312,58 @@ static void install_fpkg(struct source *s, const struct fpkg *fp, char **batch, 
 	free(tmpbase);
 }
 
+static char **read_auto(int *n)
+{
+	char *path = fmt("%s/var/lib/bpk/auto", root), *text = read_file(path), *c, **v;
+	for (c = text; c && *c; c++)
+		if (*c == '\n')
+			*c = ' ';
+	v = split_words(text, n);
+	free(text);
+	free(path);
+	return v;
+}
+
+static void write_auto(char **v, int n)
+{
+	char *path = fmt("%s/var/lib/bpk/auto", root);
+	struct buf b = { 0 };
+	int i;
+	for (i = 0; i < n; i++)
+		if (v[i])
+			bprintf(&b, "%s\n", v[i]);
+	write_atomic(path, b.s ? b.s : "", b.len);
+	free(b.s);
+	free(path);
+}
+
+static void drop_auto(char **v, int n, const char *name)
+{
+	int i;
+	for (i = 0; i < n; i++)
+		if (v[i] && !strcmp(v[i], name)) {
+			free(v[i]);
+			v[i] = NULL;
+		}
+}
+
+static char *atom_name(const char *spec)
+{
+	return fmt("%.*s", (int)strcspn(spec, "<>=~"), spec);
+}
+
+static char **source_holds(const struct source *s, int *n)
+{
+	char **v = xmalloc((nholds + 1) * sizeof *v);
+	size_t l = strlen(s->name);
+	int i;
+	*n = 0;
+	for (i = 0; i < nholds; i++)
+		if (!strncmp(holds[i], s->name, l) && holds[i][l] == '/')
+			v[(*n)++] = holds[i] + l + 1;
+	return v;
+}
+
 static int install_source(struct source *s, char **names, int n, int upgrade)
 {
 	const char *saved = root;
@@ -325,12 +377,38 @@ static int install_source(struct source *s, char **names, int n, int upgrade)
 	root = sroot;
 	lock_db();
 	inst = read_installed(&ninst);
-	plan = solve(s->type, ix, nix, inst, ninst, names, n, upgrade, &count);
+	{
+		int nh;
+		char **h = source_holds(s, &nh);
+		plan = solve(s->type, ix, nix, inst, ninst, names, n, upgrade, h, nh, &count);
+		free(h);
+	}
 	batch = xmalloc((count + 1) * sizeof *batch);
 	for (k = 0; k < count; k++)
 		batch[k] = ix[plan[k]].f[F_NAME];
 	for (k = 0; k < count; k++)
 		install_fpkg(s, &ix[plan[k]], batch, count);
+	{
+		int na;
+		size_t j;
+		char **au = read_auto(&na);
+		au = xrealloc(au, (na + count + 1) * sizeof *au);
+		for (j = 0; j < nsolve_asked; j++)
+			drop_auto(au, na, ix[solve_asked[j]].f[F_NAME]);
+		for (k = 0; k < count; k++) {
+			const char *nm = ix[plan[k]].f[F_NAME];
+			size_t m;
+			int asked = 0;
+			for (j = 0; j < nsolve_asked && !asked; j++)
+				asked = solve_asked[j] == plan[k];
+			for (m = 0; m < ninst && strcmp(inst[m].f[F_NAME], nm); m++)
+				;
+			if (!asked && m == ninst)
+				au[na++] = xstrdup(nm);
+		}
+		write_auto(au, na);
+		free_words(au, na);
+	}
 	root = saved;
 	free(batch);
 	free(plan);
@@ -394,6 +472,119 @@ char *foreign_root(const char *spec, const char **name)
 	return r;
 }
 
+char *foreign_pick(const char *name)
+{
+	const char *pin = pinned(name);
+	int i;
+	if (pin)
+		return strcmp(pin, "bishop") ? fmt("%s/%s", pin, name) : NULL;
+	for (i = 0; i < nsources; i++) {
+		size_t n = 0, k;
+		struct fpkg *ix = read_index(&sources[i], &n);
+		char *bare = atom_name(name);
+		int found;
+		for (k = 0; ix && k < n && strcmp(ix[k].f[F_NAME], bare); k++)
+			;
+		found = ix && k < n;
+		free_index(ix, n);
+		free(bare);
+		if (found)
+			return fmt("%s/%s", sources[i].name, name);
+	}
+	return NULL;
+}
+
+char *foreign_installed(const char *name)
+{
+	int i;
+	load_sources();
+	if (strchr(name, '/') || name[0] == '.')
+		return NULL;
+	free(main_root);
+	main_root = xstrdup(root);
+	for (i = 0; i < nsources; i++) {
+		char *sroot = sroot_of(&sources[i]), *mp = fmt("%s/var/lib/bpk/foreign/%s", sroot, name);
+		int found = access(mp, F_OK) == 0;
+		free(sroot);
+		free(mp);
+		if (found)
+			return fmt("%s/%s", sources[i].name, name);
+	}
+	return NULL;
+}
+
+static void remove_in_source(struct source *s, char **names, int k, int check)
+{
+	const char *saved = root, *who;
+	char *sroot = sroot_of(s), **au;
+	struct fpkg *inst;
+	size_t ninst;
+	int j, na;
+	root = sroot;
+	inst = read_installed(&ninst);
+	if (check && !force && (who = still_needed(s->type, inst, ninst, names, k)))
+		die("%s/%s is still needed by %s/%s (use -f to override)", s->name, names[0], s->name, who);
+	remove_packages(k, names);
+	au = read_auto(&na);
+	for (j = 0; j < k; j++) {
+		char *md = meta_dir(), *mp = fmt("%s/%s", md, names[j]), *sc = fmt("%s/var/lib/bpk/scripts/%s", root, names[j]);
+		unlink(mp);
+		rm_rf(sc);
+		drop_auto(au, na, names[j]);
+		free(md);
+		free(mp);
+		free(sc);
+	}
+	write_auto(au, na);
+	free_words(au, na);
+	free_index(inst, ninst);
+	root = saved;
+	free(sroot);
+}
+
+int foreign_autoremove(void)
+{
+	int i, total = 0;
+	main_root = xstrdup(root);
+	load_sources();
+	lock_db();
+	for (i = 0; i < nsources; i++) {
+		const char *saved = root;
+		char *sroot = sroot_of(&sources[i]), *keep, **au, **gone;
+		struct fpkg *inst;
+		size_t ninst, k;
+		struct stat st;
+		int na, ng = 0;
+		if (stat(sroot, &st) < 0) {
+			free(sroot);
+			continue;
+		}
+		root = sroot;
+		inst = read_installed(&ninst);
+		au = read_auto(&na);
+		keep = xmalloc(ninst + 1);
+		for (k = 0; k < ninst; k++)
+			keep[k] = !has_word(au, na, inst[k].f[F_NAME]);
+		keep_needed(sources[i].type, inst, ninst, keep);
+		gone = xmalloc((ninst + 1) * sizeof *gone);
+		for (k = 0; k < ninst; k++)
+			if (!keep[k])
+				gone[ng++] = inst[k].f[F_NAME];
+		root = saved;
+		if (ng)
+			remove_in_source(&sources[i], gone, ng, 0);
+		total += ng;
+		free(gone);
+		free(keep);
+		free_words(au, na);
+		free_index(inst, ninst);
+		free(sroot);
+	}
+	if (!total)
+		printf("nothing to remove\n");
+	return 0;
+}
+
 int foreign_remove(char **specs, int n)
 {
 	int i, j;
@@ -404,39 +595,15 @@ int foreign_remove(char **specs, int n)
 		if (!is_foreign_spec(specs[j]))
 			die("%s: cannot remove foreign and Bishop packages in one command", specs[j]);
 	for (i = 0; i < nsources; i++) {
-		struct source *s = &sources[i];
-		const char *saved = root, *who;
-		char **names = xmalloc((n + 1) * sizeof *names), *sroot = sroot_of(s);
-		struct fpkg *inst;
-		size_t ninst;
+		char **names = xmalloc((n + 1) * sizeof *names);
+		size_t l = strlen(sources[i].name);
 		int k = 0;
-		for (j = 0; j < n; j++) {
-			size_t l = strlen(s->name);
-			if (!strncmp(specs[j], s->name, l) && specs[j][l] == '/')
+		for (j = 0; j < n; j++)
+			if (!strncmp(specs[j], sources[i].name, l) && specs[j][l] == '/')
 				names[k++] = specs[j] + l + 1;
-		}
-		if (!k) {
-			free(names);
-			free(sroot);
-			continue;
-		}
-		root = sroot;
-		inst = read_installed(&ninst);
-		if (!force && (who = still_needed(s->type, inst, ninst, names, k)))
-			die("%s is still needed by %s/%s (use -f to override)", specs[0], s->name, who);
-		remove_packages(k, names);
-		for (j = 0; j < k; j++) {
-			char *md = meta_dir(), *mp = fmt("%s/%s", md, names[j]), *sc = fmt("%s/var/lib/bpk/scripts/%s", root, names[j]);
-			unlink(mp);
-			rm_rf(sc);
-			free(md);
-			free(mp);
-			free(sc);
-		}
-		free_index(inst, ninst);
-		root = saved;
+		if (k)
+			remove_in_source(&sources[i], names, k, 1);
 		free(names);
-		free(sroot);
 	}
 	return 0;
 }

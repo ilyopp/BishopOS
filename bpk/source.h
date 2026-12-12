@@ -26,8 +26,18 @@ enum { F_NAME, F_VERSION, F_ARCH, F_DEPENDS, F_PROVIDES, F_CONFLICTS, F_URL, F_S
 
 extern struct source *sources;
 extern int nsources;
+extern char **holds;
+extern long *solve_asked;
+extern size_t nsolve_asked;
+extern int nholds;
 
 void load_sources(void);
+const char *pinned(const char *name);
+int held(const char *spec);
+char *foreign_pick(const char *name);
+char *foreign_installed(const char *name);
+int foreign_autoremove(void);
+void keep_needed(const char *type, struct fpkg *inst, size_t n, char *keep);
 struct source *find_source(const char *name);
 char *source_dir(const struct source *, const char *sub);
 char *key_dir(const struct source *);
@@ -50,7 +60,7 @@ int apk_check_signature(struct source *, const unsigned char *data, size_t len, 
 int vercmp_type(const char *type, const char *a, const char *b);
 int cmd_vercmp(int argc, char **argv);
 long *solve(const char *type, struct fpkg *avail, size_t navail, struct fpkg *inst, size_t ninst, char **names,
-	    int nnames, int upgrade, size_t *count);
+	    int nnames, int upgrade, char **hold, int nhold, size_t *count);
 int foreign_install(char **specs, int n);
 int foreign_upgrade(void);
 int foreign_remove(char **specs, int n);

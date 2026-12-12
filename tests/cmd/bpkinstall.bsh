@@ -30,6 +30,23 @@ echo "check $?"
 bpk -r root install nosuch/hello
 echo "source debian deb file://$S/debian updates main" >> root/etc/bpk.conf
 bpk -r root update debian
+echo "hold debian/libgreet" > root/etc/bpk/sources
+bpk -r root upgrade
+rm root/etc/bpk/sources
 bpk -r root upgrade
 bpk -r root upgrade
 cat root/var/lib/bpk/roots/debian/usr/share/libgreet/version
+bpk -r root install greet-data
+echo "pin hello alpine" > root/etc/bpk/sources
+bpk -r root install hello
+echo "pin hello nowhere" > root/etc/bpk/sources
+bpk -r root install hello
+rm root/etc/bpk/sources
+bpk -r root install nothing-at-all
+cat root/var/lib/bpk/roots/debian/var/lib/bpk/auto
+bpk -r root autoremove
+bpk -r root autoremove
+bpk -r root remove greet-data
+bpk -r root list
+bpk -r root install arch/sh
+cat root/var/lib/bpk/roots/arch/var/lib/bpk/auto

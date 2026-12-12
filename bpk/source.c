@@ -10,6 +10,8 @@
 
 struct source *sources;
 int nsources;
+char **pin_names, **pin_srcs, **holds;
+int npins, nholds;
 static const char *sys_root = "";
 
 static int valid_source_name(const char *s)
@@ -43,6 +45,25 @@ void load_sources(void)
 	load_file("etc/bpk/sources");
 }
 
+const char *pinned(const char *name)
+{
+	int i;
+	load_sources();
+	for (i = npins - 1; i >= 0; i--)
+		if (!strcmp(pin_names[i], name)) {
+			if (strcmp(pin_srcs[i], "bishop") && !find_source(pin_srcs[i]))
+				die("pin %s %s: no source named %s", pin_names[i], pin_srcs[i], pin_srcs[i]);
+			return pin_srcs[i];
+		}
+	return NULL;
+}
+
+int held(const char *spec)
+{
+	load_sources();
+	return has_word(holds, nholds, spec);
+}
+
 static void load_file(const char *rel)
 {
 	char *conf = fmt("%s/%s", root, rel), *text = read_file(conf), *line, *next;
@@ -56,6 +77,21 @@ static void load_file(const char *rel)
 			*next++ = 0;
 		lineno++;
 		w = split_words(line, &n);
+		if (n && !strcmp(w[0], "pin")) {
+			if (n != 3)
+				die("%s:%d: expected 'pin NAME SOURCE'", conf, lineno);
+			pin_names = xrealloc(pin_names, (npins + 1) * sizeof *pin_names);
+			pin_srcs = xrealloc(pin_srcs, (npins + 1) * sizeof *pin_srcs);
+			pin_names[npins] = xstrdup(w[1]);
+			pin_srcs[npins++] = xstrdup(w[2]);
+		} else if (n && !strcmp(w[0], "hold")) {
+			int i;
+			if (n < 2)
+				die("%s:%d: expected 'hold NAME...'", conf, lineno);
+			holds = xrealloc(holds, (nholds + n) * sizeof *holds);
+			for (i = 1; i < n; i++)
+				holds[nholds++] = xstrdup(w[i]);
+		}
 		if (n && !strcmp(w[0], "source")) {
 			if (n < 5)
 				die("%s:%d: expected 'source NAME TYPE URL ARGS...'", conf, lineno);

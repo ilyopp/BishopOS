@@ -1222,8 +1222,13 @@ static void load_repo(const char *dir)
 
 static void load_repos(void)
 {
-	char *conf = fmt("%s/etc/bpk.conf", root), *text = read_file(conf), *line, *next;
+	static int loaded;
+	char *conf, *text, *line, *next;
 	int i;
+	if (loaded++)
+		return;
+	conf = fmt("%s/etc/bpk.conf", root);
+	text = read_file(conf);
 	for (i = 0; i < nextra; i++)
 		load_repo(extra_repos[i]);
 	for (line = text; line && *line; line = next) {
@@ -1422,7 +1427,23 @@ static int cmd_install(int argc, char **argv)
 	if (!argc)
 		die("install: no package given");
 	lock_db();
+	load_sources();
 	for (i = 0; i < argc; i++) {
+		if (!is_foreign_spec(argv[i]) && !is_file_arg(argv[i]) && nsources) {
+			const char *pin = pinned(argv[i]);
+			struct pkg *inst = NULL;
+			if (!pin || !strcmp(pin, "bishop")) {
+				load_repos();
+				inst = db_load(argv[i]);
+			}
+			if (pin ? strcmp(pin, "bishop") : !inst && !repo_best(argv[i])) {
+				char *spec = foreign_pick(argv[i]);
+				if (!spec)
+					die("%s: not found in Bishop or any source", argv[i]);
+				argv[i] = spec;
+			}
+			free_pkg(inst);
+		}
 		if (is_foreign_spec(argv[i]))
 			foreign[nforeign++] = argv[i];
 		else if (is_file_arg(argv[i]))
@@ -1473,7 +1494,8 @@ static int cmd_upgrade(void)
 	load_repos();
 	names = db_names(&n);
 	for (i = 0; i < n; i++)
-		resolve(&pl, names[i], 0);
+		if (!held(names[i]))
+			resolve(&pl, names[i], 0);
 	run_plan(&pl, NULL, 0);
 	if (!foreign_upgrade() && !pl.n)
 		printf("everything is up to date\n");
@@ -1597,6 +1619,21 @@ static void remove_files(struct pkg *p, char **names, int n, struct pkg **all)
 		}
 		free(dst);
 	}
+}
+
+static int cmd_remove(int argc, char **argv)
+{
+	int k;
+	load_sources();
+	for (k = 0; k < argc; k++)
+		if (!is_foreign_spec(argv[k]) && !strchr(argv[k], '/')) {
+			struct pkg *p = db_load(argv[k]);
+			char *spec = p ? NULL : foreign_installed(argv[k]);
+			if (spec)
+				argv[k] = spec;
+			free_pkg(p);
+		}
+	return remove_packages(argc, argv);
 }
 
 int remove_packages(int argc, char **argv)
@@ -2079,12 +2116,14 @@ static void usage(void)
 {
 	dprintf(2, "usage: bpk [-r root] [-R repo] [-f] [-n] [-v] command [args]\n"
 		   "  build [-o dir] recipe-dir   build a package from a recipe\n"
-		   "  install name|file.bpk...    install packages and their dependencies\n"
+		   "  install name|source/name|file.bpk...\n"
+		   "                              install packages and their dependencies\n"
 		   "  upgrade                     upgrade every package with a newer version\n"
 		   "  update [source...]          download the package lists of foreign sources\n"
 		   "  search [word...]            list packages available in the repositories\n"
 		   "  index dir                   write the index of a package directory\n"
 		   "  remove name...              remove packages\n"
+		   "  autoremove                  remove foreign packages nothing needs any more\n"
 		   "  list                        list installed packages\n"
 		   "  info name|source/name...    show package details\n"
 		   "  files name...               list the files of packages\n"
@@ -2124,6 +2163,7 @@ int main(int argc, char **argv)
 	argv += i;
 	umask(022);
 	if (strcmp(cmd, "build") && strcmp(cmd, "install") && strcmp(cmd, "remove") && strcmp(cmd, "upgrade") &&
+	    strcmp(cmd, "autoremove") &&
 	    strcmp(cmd, "index")) {
 		char *j = journal_path();
 		struct stat st;
@@ -2146,7 +2186,9 @@ int main(int argc, char **argv)
 	if (!strcmp(cmd, "index"))
 		return cmd_index(argc, argv);
 	if (!strcmp(cmd, "remove"))
-		return remove_packages(argc, argv);
+		return cmd_remove(argc, argv);
+	if (!strcmp(cmd, "autoremove"))
+		return foreign_autoremove();
 	if (!strcmp(cmd, "list"))
 		return cmd_list();
 	if (!strcmp(cmd, "info"))

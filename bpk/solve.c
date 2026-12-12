@@ -22,6 +22,8 @@ struct atom {
 static const char *type;
 static struct table av, in;
 static char *planned;
+long *solve_asked;
+size_t nsolve_asked;
 static long *path;
 static size_t npath;
 static long *order;
@@ -314,7 +316,7 @@ static int visit(long idx, int depth)
 }
 
 long *solve(const char *t, struct fpkg *avail, size_t navail, struct fpkg *inst, size_t ninst, char **names,
-	    int nnames, int upgrade, size_t *count)
+	    int nnames, int upgrade, char **hold, int nhold, size_t *count)
 {
 	long *out;
 	size_t k, n = 0;
@@ -327,12 +329,15 @@ long *solve(const char *t, struct fpkg *avail, size_t navail, struct fpkg *inst,
 		die("out of memory");
 	order = NULL;
 	norder = 0;
+	nsolve_asked = 0;
 	for (i = 0; i < nnames; i++) {
 		struct atom a;
 		long idx, cur;
 		parse_atom(names[i], strlen(names[i]), &a);
 		if ((idx = find(&av, &a, NULL)) < 0)
 			die("%s: no such package in this source", names[i]);
+		solve_asked = xrealloc(solve_asked, (nsolve_asked + 1) * sizeof *solve_asked);
+		solve_asked[nsolve_asked++] = idx;
 		cur = installed_named(av.v[idx].f[F_NAME]);
 		if (cur >= 0 && !strcmp(in.v[cur].f[F_VERSION], av.v[idx].f[F_VERSION]) && !force) {
 			printf("%s %s is already installed\n", av.v[idx].f[F_NAME], av.v[idx].f[F_VERSION]);
@@ -344,6 +349,8 @@ long *solve(const char *t, struct fpkg *avail, size_t navail, struct fpkg *inst,
 	for (k = 0; upgrade && k < in.n; k++) {
 		struct atom a;
 		long idx;
+		if (has_word(hold, nhold, in.v[k].f[F_NAME]))
+			continue;
 		memset(&a, 0, sizeof a);
 		snprintf(a.name, sizeof a.name, "%s", in.v[k].f[F_NAME]);
 		idx = find(&av, &a, NULL);
@@ -409,4 +416,51 @@ const char *still_needed(const char *t, struct fpkg *inst, size_t n, char **gone
 		}
 	}
 	return NULL;
+}
+
+void keep_needed(const char *t, struct fpkg *inst, size_t n, char *keep)
+{
+	int changed = 1;
+	type = t;
+	while (changed) {
+		size_t k;
+		changed = 0;
+		for (k = 0; k < n; k++) {
+			const char *g, *e;
+			if (!keep[k])
+				continue;
+			for (g = inst[k].f[F_DEPENDS]; g && *g; g = e) {
+				const char *alt, *bar;
+				long first = -1;
+				int met = 0;
+				while (*g == ' ')
+					g++;
+				for (e = g; *e && *e != ' '; e++)
+					;
+				if (e == g)
+					break;
+				for (alt = g; alt < e && !met; alt = bar + 1) {
+					struct atom a;
+					size_t j;
+					bar = memchr(alt, '|', e - alt);
+					if (!bar)
+						bar = e;
+					parse_atom(alt, bar - alt, &a);
+					for (j = 0; j < n && !met; j++)
+						if (pkg_matches(&inst[j], &a)) {
+							if (keep[j])
+								met = 1;
+							else if (first < 0)
+								first = j;
+						}
+					if (bar == e)
+						break;
+				}
+				if (!met && first >= 0) {
+					keep[first] = 1;
+					changed = 1;
+				}
+			}
+		}
+	}
 }

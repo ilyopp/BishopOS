@@ -45,6 +45,22 @@ control
 check 0
 bpk: nosuch/hello: neither a package file nor SOURCE/NAME with a configured source
 debian: 9 packages
+everything is up to date
 upgraded libgreet 1.4-1 -> 1.6-1
 everything is up to date
 libgreet 1.6-1
+greet-data 1.0-1 is already installed
+hello 2.12-r0 is already installed
+bpk: pin hello nowhere: no source named nowhere
+bpk: nothing-at-all: not found in Bishop or any source
+libgreet
+removed libgreet 1.6-1
+nothing to remove
+removed greet-data 1.0-1
+arch/libgreet 1.5-2
+arch/tiny-sh 1.0-1
+arch/hello 2.12-1
+alpine/libgreet 1.5-r1
+alpine/hello 2.12-r0
+tiny-sh 1.0-1 is already installed
+libgreet

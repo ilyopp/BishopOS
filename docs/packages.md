@@ -21,6 +21,7 @@ recipe; installed packages are recorded in `/var/lib/bpk`.
 | `bpk install source/name...` | installs foreign packages and their dependencies from that source |
 | `bpk remove source/name...` | removes foreign packages, refusing if another one of the source still needs them |
 | `bpk files source/name...` | files of an installed foreign package |
+| `bpk autoremove` | removes foreign packages installed only as dependencies that nothing needs any more |
 | `bpk files name...` | files installed by a package |
 | `bpk owner path...` | package that installed a file |
 | `bpk check [name...]` | compares installed files with their recorded SHA-256, type, mode and link target |
@@ -65,6 +66,21 @@ written atomically: when a download or a check fails, the previous index stays. 
 kept in one notation for all formats (`name>=1.2`, alternatives joined by `|`), and each package keeps
 the checksum its format provides for the later download. The three public sources above give about
 115,000 packages and update in about ten seconds.
+
+### Choosing a source
+
+A name without a source, as in `bpk install htop`, comes from Bishop's own repositories when they
+have it (or when it is already installed from them), otherwise from the first source of the
+configuration that has it. `bpk remove htop` finds the source it was installed from. Two more lines
+of `/etc/bpk.conf` or `/etc/bpk/sources` change this:
+
+    pin htop arch            # htop always comes from the arch source
+    pin make bishop          # make always comes from Bishop's repositories
+    hold debian/libc6 bsh    # never upgraded by bpk upgrade
+
+The last `pin` of a name wins. Packages installed only to satisfy dependencies are marked in
+`var/lib/bpk/auto` of the source tree; installing one by name unmarks it, and `bpk autoremove`
+removes the marked ones that no remaining package needs.
 
 ### Installing
 
