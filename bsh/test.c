@@ -171,7 +171,18 @@ static int binary(struct te *t, const char *a, const char *op, const char *b)
 			t->err = 2;
 			return 0;
 		}
-		r = rx_exec(re, a);
+		{
+			int n = rx_groups(re), i;
+			const char **sub = calloc(2 * (n + 1), sizeof *sub);
+			r = sub ? rx_match(re, a, a, sub) == 1 : rx_exec(re, a);
+			var_unset("BASH_REMATCH");
+			for (i = 0; r && sub && i <= n; i++) {
+				char *v = sub[2 * i] ? strndup(sub[2 * i], sub[2 * i + 1] - sub[2 * i]) : NULL;
+				arr_set("BASH_REMATCH", i, NULL, v ? v : "", 0);
+				free(v);
+			}
+			free(sub);
+		}
 		rx_free(re);
 		return r;
 	}
