@@ -1,0 +1,66 @@
+#!/usr/bin/env python3
+"""Boot the Bishop image in QEMU and type the commands of a script into its shell.
+
+Each line of the script is sent once the shell prompt is back. A line "@N"
+lets the next command run for up to N seconds instead of the default 60.
+"""
+import os
+import re
+import select
+import subprocess
+import sys
+import time
+
+PROMPT = re.compile(rb"bishop:[^\n]*[#$] $")
+
+
+def main():
+    if len(sys.argv) != 2:
+        sys.exit("usage: qrun.py commands.txt")
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    lines = open(sys.argv[1]).read().splitlines()
+    qemu = subprocess.Popen(
+        ["qemu-system-x86_64", "-accel", "kvm", "-accel", "tcg", "-m", "512M", "-nographic", "-no-reboot",
+         "-kernel", "out/bzImage", "-initrd", "out/initramfs.cpio",
+         "-drive", "file=out/disk.img,if=virtio,format=raw",
+         "-append", "console=ttyS0 quiet root=/dev/vda rootfstype=ext4"],
+        cwd=root, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    buf = b""
+
+    def wait(limit):
+        nonlocal buf
+        end = time.time() + limit
+        while time.time() < end:
+            if PROMPT.search(buf[-200:]):
+                return True
+            r, _, _ = select.select([qemu.stdout], [], [], 0.2)
+            if r:
+                chunk = os.read(qemu.stdout.fileno(), 65536)
+                if not chunk:
+                    return False
+                sys.stdout.buffer.write(chunk)
+                sys.stdout.flush()
+                buf += chunk
+        return False
+
+    wait(120)
+    limit = 60
+    for line in lines:
+        if line.startswith("@"):
+            limit = int(line[1:])
+            continue
+        buf = b""
+        qemu.stdin.write(line.encode() + b"\n")
+        qemu.stdin.flush()
+        if not wait(limit):
+            break
+        limit = 60
+    try:
+        out, _ = qemu.communicate(timeout=30)
+        sys.stdout.buffer.write(out or b"")
+    except subprocess.TimeoutExpired:
+        qemu.terminate()
+        qemu.wait()
+
+
+main()
