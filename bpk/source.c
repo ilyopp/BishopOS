@@ -96,21 +96,27 @@ static void load_file(const char *rel)
 			struct mirror *m;
 			const char *err = NULL;
 			s = NULL;
-			const char *into = n >= 7 && !strcmp(w[n - 2], "into") ? w[n - 1] : NULL;
-			if (n < 5)
+			const char *into = n >= 6 && !strcmp(w[n - 2], "into") ? w[n - 1] : NULL;
+			if (n >= 4 && !strcmp(w[2], "aur") && !into)
+				err = "an aur source goes 'into' an arch source defined above it";
+			else if (n < 5 || (into && n < 7 && strcmp(w[2], "aur")))
 				err = "expected 'source NAME TYPE URL[,URL...] ARGS...'";
 			else if (into && (!valid_source_name(into) || !strcmp(into, "bishop")))
 				err = "invalid source name after 'into'";
 			else if (!valid_source_name(w[1]) || !strcmp(w[1], "bishop"))
 				err = "invalid source name";
-			else if (strcmp(w[2], "deb") && strcmp(w[2], "arch") && strcmp(w[2], "apk"))
-				err = "unknown source type (deb, arch or apk)";
-			else if ((s = find_source(into ? into : w[1])) && strcmp(s->type, w[2]))
+			else if (strcmp(w[2], "deb") && strcmp(w[2], "arch") && strcmp(w[2], "apk") && strcmp(w[2], "aur"))
+				err = "unknown source type (deb, arch, apk or aur)";
+			else if (!strcmp(w[2], "aur") && (!into || !(s = find_source(into)) || strcmp(s->type, "arch")))
+				err = "an aur source goes 'into' an arch source defined above it";
+			else if (strcmp(w[2], "aur") && (s = find_source(into ? into : w[1])) && strcmp(s->type, w[2]))
 				err = "a source of that name already has another type";
 			for (alt = n >= 5 ? w[3] : ""; !err && alt; alt = comma ? comma + 1 : NULL) {
 				comma = strchr(alt, ',');
 				if (strncmp(alt, "https://", 8) && strncmp(alt, "http://", 7) && strncmp(alt, "file:///", 8))
 					err = "a URL is not http, https or file";
+				else if (!strcmp(w[2], "aur") && !strncmp(alt, "http://", 7))
+					err = "an aur source needs https or file URLs";
 			}
 			if (err) {
 				warn("%s:%d: %s, line ignored", conf, lineno, err);
@@ -137,6 +143,7 @@ static void load_file(const char *rel)
 			}
 			m->url = m->alts[0];
 			m->keyname = xstrdup(w[1]);
+			m->aur = !strcmp(w[2], "aur");
 			m->nargs = n - (into ? 6 : 4);
 			m->args = xmalloc((n - 4) * sizeof(char *));
 			memcpy(m->args, w + 4, m->nargs * sizeof(char *));
@@ -569,7 +576,8 @@ int foreign_search(int argc, char **argv)
 				if (!strstr(v[k].f[F_NAME], argv[j]) && !strstr(v[k].f[F_DESC], argv[j]))
 					break;
 			if (j == argc)
-				printf("%s/%s %s\n    %s\n", sources[i].name, v[k].f[F_NAME], v[k].f[F_VERSION], v[k].f[F_DESC]);
+				printf("%s/%s %s%s\n    %s\n", sources[i].name, v[k].f[F_NAME], v[k].f[F_VERSION],
+				       is_aur(&v[k]) ? " [AUR]" : "", v[k].f[F_DESC]);
 		}
 		free_index(v, n);
 	}

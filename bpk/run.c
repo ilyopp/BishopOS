@@ -108,7 +108,7 @@ static int replaced(const char *name)
 	return 0;
 }
 
-static void enter_view(const struct source *s)
+void enter_view(const struct source *s)
 {
 	char *r = view_root(s), cwd[4096], *src, *dst;
 	int fd = -1;

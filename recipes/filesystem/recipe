@@ -20,6 +20,7 @@ root:x:0:0:root:/root:/bin/sh
 daemon:x:1:1:daemon:/usr/sbin:/sbin/nologin
 bin:x:2:2:bin:/bin:/sbin/nologin
 sys:x:3:3:sys:/dev:/sbin/nologin
+bpkbuild:x:65530:65530:package builds:/nonexistent:/sbin/nologin
 nobody:x:65534:65534:nobody:/nonexistent:/sbin/nologin
 PW
 	cat > "$PKG/etc/group" <<'GR'
@@ -40,6 +41,7 @@ utmp:x:43:
 video:x:44:
 staff:x:50:
 users:x:100:
+bpkbuild:x:65530:
 nogroup:x:65534:
 GR
 	cat > "$PKG/etc/rc" <<'RC'

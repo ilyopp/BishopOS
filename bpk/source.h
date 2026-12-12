@@ -8,6 +8,7 @@
 
 struct mirror {
 	char *url, **alts, *keyname;
+	int aur;
 	int nalts;
 	char **args;
 	int nargs;
@@ -37,7 +38,7 @@ const char *pinned(const char *name);
 int held(const char *spec);
 char *foreign_pick(const char *name);
 char *foreign_installed(const char *name);
-int foreign_autoremove(void);
+int foreign_autoremove(int already);
 int cmd_run(int argc, char **argv);
 int run_in(const struct source *s, char **argv);
 int shim_main(const char *name, char **argv);
@@ -61,6 +62,13 @@ size_t b64_decode(const char *in, unsigned char *out, size_t max);
 
 int deb_update(struct source *, struct buf *ix, const char *tmp);
 int arch_update(struct source *, struct buf *ix, const char *tmp);
+int aur_update(const struct mirror *m, struct buf *ix, const char *tmp);
+char *aur_build(const struct source *s, const struct fpkg *p, const char *cache, const char *sysroot);
+enum { OP_INSTALL = 1, OP_UPGRADE = 2, OP_REMOVE = 4 };
+void alpm_hooks(const struct source *s, const char *sysroot, char **names, int nnames, int op);
+void aur_review(const struct source *s, const struct fpkg *const *list, size_t n, const char *cache);
+int is_aur(const struct fpkg *p);
+void enter_view(const struct source *s);
 int apk_update(struct source *, struct buf *ix, const char *tmp);
 int apk_check_signature(const char *keyname, const unsigned char *data, size_t len, unsigned long long sigend,
 			const char *tmp);

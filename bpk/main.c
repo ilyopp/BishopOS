@@ -15,7 +15,7 @@
 #include "source.h"
 
 const char *root = "";
-int force, verbose, nodeps, noscripts;
+int force, verbose, nodeps, noscripts, assume_yes;
 static int recovering;
 static unsigned tmp_counter;
 
@@ -343,7 +343,7 @@ int has_word(char **v, int n, const char *w)
 {
 	int i;
 	for (i = 0; i < n; i++)
-		if (!strcmp(v[i], w))
+		if (v[i] && !strcmp(v[i], w))
 			return 1;
 	return 0;
 }
@@ -1430,6 +1430,96 @@ const char *pkg_ver(const struct pkg *p)
 	return b;
 }
 
+static char **read_auto_bishop(int *n)
+{
+	char *path = fmt("%s/" DB_DIR "/auto", root), *text = read_file(path), *c, **v;
+	for (c = text; c && *c; c++)
+		if (*c == '\n')
+			*c = ' ';
+	v = split_words(text, n);
+	free(text);
+	free(path);
+	return v;
+}
+
+static void write_auto_bishop(char **v, int n)
+{
+	char *path = fmt("%s/" DB_DIR "/auto", root);
+	struct buf b = { 0 };
+	int i;
+	for (i = 0; i < n; i++)
+		if (v[i])
+			bprintf(&b, "%s\n", v[i]);
+	write_atomic(path, b.s ? b.s : "", b.len);
+	free(b.s);
+	free(path);
+}
+
+static void run_plan_marked(struct plan *pl, char **files, int nfiles, char **asked, int nasked)
+{
+	int na, i, j;
+	char **au = read_auto_bishop(&na);
+	au = xrealloc(au, (na + pl->n + 1) * sizeof *au);
+	for (i = 0; i < nasked; i++)
+		for (j = 0; j < na; j++)
+			if (au[j] && !strcmp(au[j], asked[i])) {
+				free(au[j]);
+				au[j] = NULL;
+			}
+	for (j = 0; j < (int)pl->n; j++) {
+		struct pkg *inst = db_load(pl->v[j]->name);
+		if (!inst && !has_word(asked, nasked, pl->v[j]->name) && !has_word(au, na, pl->v[j]->name))
+			au[na++] = xstrdup(pl->v[j]->name);
+		free_pkg(inst);
+	}
+	run_plan(pl, files, nfiles);
+	write_auto_bishop(au, na);
+	free_words(au, na);
+}
+
+static int cmd_autoremove(void)
+{
+	char **names, **au, **gone;
+	struct pkg **all;
+	int n, na, i, j, ng = 0, changed = 1;
+	char *keep;
+	lock_db();
+	load_all(&names, &n, &all);
+	au = read_auto_bishop(&na);
+	keep = xmalloc(n + 1);
+	for (i = 0; i < n; i++)
+		keep[i] = !has_word(au, na, names[i]) || !all[i];
+	while (changed) {
+		changed = 0;
+		for (i = 0; i < n; i++)
+			for (j = 0; keep[i] && all[i] && j < all[i]->ndepends; j++) {
+				int k;
+				for (k = 0; k < n; k++)
+					if (!keep[k] && !strcmp(names[k], all[i]->depends[j]))
+						keep[k] = changed = 1;
+			}
+	}
+	gone = xmalloc((n + 1) * sizeof *gone);
+	for (i = 0; i < n; i++)
+		if (!keep[i])
+			gone[ng++] = xstrdup(names[i]);
+	free_all(names, n, all);
+	free(keep);
+	if (ng)
+		remove_packages(ng, gone);
+	for (i = 0; i < ng; i++)
+		for (j = 0; j < na; j++)
+			if (au[j] && !strcmp(au[j], gone[i])) {
+				free(au[j]);
+				au[j] = NULL;
+			}
+	if (ng)
+		write_auto_bishop(au, na);
+	free_words(au, na);
+	free_words(gone, ng);
+	return foreign_autoremove(ng);
+}
+
 static int cmd_install(int argc, char **argv)
 {
 	struct plan pl = { 0 };
@@ -1485,7 +1575,7 @@ static int cmd_install(int argc, char **argv)
 				free_pkg(inst);
 			}
 	}
-	run_plan(&pl, files, nfiles);
+	run_plan_marked(&pl, files, nfiles, argv, argc);
 	if (nforeign)
 		foreign_install(foreign, nforeign);
 	free(pl.v);
@@ -1507,7 +1597,7 @@ static int cmd_upgrade(void)
 	for (i = 0; i < n; i++)
 		if (!held(names[i]))
 			resolve(&pl, names[i], 0);
-	run_plan(&pl, NULL, 0);
+	run_plan_marked(&pl, NULL, 0, NULL, 0);
 	if (!foreign_upgrade() && !pl.n)
 		printf("everything is up to date\n");
 	for (i = 0; i < n; i++)
@@ -2173,6 +2263,8 @@ int main(int argc, char **argv)
 			nodeps = 1;
 		else if (!strcmp(argv[i], "-s"))
 			noscripts = 1;
+		else if (!strcmp(argv[i], "-y"))
+			assume_yes = 1;
 		else
 			usage();
 	}
@@ -2208,7 +2300,7 @@ int main(int argc, char **argv)
 	if (!strcmp(cmd, "remove"))
 		return cmd_remove(argc, argv);
 	if (!strcmp(cmd, "autoremove"))
-		return foreign_autoremove();
+		return cmd_autoremove();
 	if (!strcmp(cmd, "run"))
 		return cmd_run(argc, argv);
 	if (!strcmp(cmd, "list"))

@@ -21,7 +21,7 @@ recipe; installed packages are recorded in `/var/lib/bpk`.
 | `bpk install source/name...` | installs foreign packages and their dependencies from that source |
 | `bpk remove source/name...` | removes foreign packages, refusing if another one of the source still needs them |
 | `bpk files source/name...` | files of an installed foreign package |
-| `bpk autoremove` | removes foreign packages installed only as dependencies that nothing needs any more |
+| `bpk autoremove` | removes packages, Bishop's and foreign, installed only as dependencies that nothing needs any more |
 | `bpk run source [command...]` | runs a command (default `sh`) in the view of a source |
 | `bpk files name...` | files installed by a package |
 | `bpk owner path...` | package that installed a file |
@@ -29,7 +29,8 @@ recipe; installed packages are recorded in `/var/lib/bpk`.
 
 Options, before the command: `-r root` works on another root directory (used to assemble the disk image),
 `-R dir` adds a repository, `-f` overrides conflict and dependency checks or reinstalls the same version,
-`-n` installs foreign packages without their dependencies, `-v` reports successful checks.
+`-n` installs foreign packages without their dependencies, `-s` skips maintainer scripts and the base
+system of a source, `-y` builds AUR packages without asking, `-v` reports successful checks.
 
 ## Foreign sources
 
@@ -41,6 +42,7 @@ it to choose your own; `stable` and `latest-stable` follow each new release):
     source debian deb https://deb.debian.org/debian,https://ftp.debian.org/debian stable main
     source debian deb https://security.debian.org/debian-security stable-security main
     source arch arch https://geo.mirror.pkgbuild.com,https://mirror.rackspace.com/archlinux core extra
+    source aur aur https://aur.archlinux.org into arch
     source alpine apk https://dl-cdn.alpinelinux.org/alpine/latest-stable,https://mirrors.edge.kernel.org/alpine/latest-stable main community
 
 URLs separated by commas are mirrors of the same repository: when a download fails, bpk tries the
@@ -100,9 +102,13 @@ Programs downloaded outside bpk run directly too: once a deb source has `libc6`,
 Maintainer scripts run in the view of their source: `preinst`/`postinst`/`prerm`/`postrm` for deb,
 the functions of `.INSTALL` for Arch, `.pre-install` and the rest for Alpine. A failing pre-install
 script stops the install; other failures, or a script whose interpreter is not installed in the
-source, are reported. Post-install scripts run once the whole batch is unpacked, as dpkg does.
+source, are reported. Post-install scripts run once the whole batch is unpacked, as dpkg does; if
+a batch stops half way, the scripts still owed are listed in `var/lib/bpk/pending` and run by the
+next operation on that source. Arch's transaction hooks (`usr/share/libalpm/hooks/*.hook`, overridden
+or disabled by `etc/pacman.d/hooks/`) run after each install, as pacman runs them.
 The first install into a source brings its base system first, so these scripts find a shell: the
-packages Debian marks Essential, or the provider of `sh` for Arch and of `/bin/sh` for Alpine.
+packages Debian marks Essential, the provider of `sh` with `filesystem`, `coreutils`, `findutils`,
+`grep` and `sed` for Arch, or the provider of `/bin/sh` for Alpine.
 `-s` skips scripts and the base system.
 
 ### Third-party repositories
@@ -115,6 +121,22 @@ that source with `into`, keeping its own keys in `/etc/bpk/keys/NAME/`:
 Its packages are installed as `debian/...` in Debian's tree, with dependencies taken from Debian;
 its key only ever verifies its own index, never Debian's.
 
+### The AUR
+
+    source aur aur https://aur.archlinux.org into arch
+
+adds the Arch User Repository to the arch source (it is in the default sources). `bpk update` reads
+its package list as a stream; a name that an official Arch repository already has keeps the official
+package, and an AUR package cannot provide a name the official repositories provide. `bpk search`
+marks AUR packages with `[AUR]`, and they install like any other: `bpk install arch/NAME`.
+
+Nobody checks what is published on the AUR, so bpk shows each recipe (`PKGBUILD` and its `.install`
+file) before anything is built, and builds only after `y` on a terminal or with `-y`. The build runs
+`makepkg` in the view of the arch source as the unprivileged user `bpkbuild`, in its own session,
+without a way to regain privileges, with `base-devel` and the package's build dependencies installed
+from Arch first. Every process of that user is stopped before bpk reads the result, which is then
+installed like an Arch package. The AUR list and recipes are only fetched over https.
+
 ### Choosing a source
 
 A name without a source, as in `bpk install htop`, comes from Bishop's own repositories when they
@@ -124,11 +146,11 @@ of `/etc/bpk.conf` or `/etc/bpk/sources` change this:
 
     pin htop arch            # htop always comes from the arch source
     pin make bishop          # make always comes from Bishop's repositories
-    hold debian/libc6 bsh    # never upgraded by bpk upgrade
+    hold debian/libc6 bsh    # never changed, not even for another package (unless -f)
 
 The last `pin` of a name wins. Packages installed only to satisfy dependencies are marked in
-`var/lib/bpk/auto` of the source tree; installing one by name unmarks it, and `bpk autoremove`
-removes the marked ones that no remaining package needs.
+`var/lib/bpk/auto` (of the source tree, or of the system for Bishop's own packages); installing one
+by name unmarks it, and `bpk autoremove` removes the marked ones that no remaining package needs.
 
 ### Installing
 

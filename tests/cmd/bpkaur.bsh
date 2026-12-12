@@ -1,0 +1,40 @@
+S=$TESTDATA/sources
+mkdir -p root/etc/bpk/keys
+cp -r $S/keys/arch root/etc/bpk/keys/
+echo "source arch arch file://$S/arch core" > root/etc/bpk.conf
+echo "source aur aur file://$S/aur into arch" >> root/etc/bpk.conf
+echo "source bad aur file://$S/aur" >> root/etc/bpk.conf
+echo "source aur aur file://$S/aur,http://example.invalid into arch" >> root/etc/bpk.conf
+bpk -r root update 2>&1
+bpk -r root search hello
+bpk -r root info arch/hello-aur | grep -E '^(version|depends|provides|desc|url) ='
+bpk -r root info arch/half | grep '^desc'
+bpk -r root info arch/weird
+D=root/var/lib/bpk/roots/arch
+mkdir -p $D/usr/bin
+cp $(command -v bsh) $D/usr/bin/sh
+cp $(command -v tar) $(command -v gzip) $(command -v mkdir) $D/usr/bin/
+cat > $D/usr/bin/makepkg <<'MK'
+#!/bin/sh
+echo "makepkg $*"
+. ./PKGBUILD
+pkgdir=$PWD/pkg
+mkdir -p "$pkgdir"
+package
+cd "$pkgdir"
+printf 'pkgname = %s\npkgver = %s-%s\n' $pkgname $pkgver $pkgrel > .PKGINFO
+tar -czf "$PKGDEST/$pkgname-$pkgver-$pkgrel-x86_64.pkg.tar.gz" .
+MK
+chmod 755 $D/usr/bin/makepkg
+cp $(command -v cat) $D/usr/bin/
+mkdir -p $D/usr/share/libalpm/hooks $D/etc/pacman.d/hooks
+printf '[Trigger]\nOperation = Install\nType = Path\nTarget = usr/share/hello-aur/*\nTarget = !usr/share/hello-aur/skip\n\n[Action]\nWhen = PostTransaction\nExec = /usr/bin/sh -c "cat > /etc/hook-paths"\nNeedsTargets\n' > $D/usr/share/libalpm/hooks/10-paths.hook
+printf '[Trigger]\nOperation = Install\nType = Package\nTarget = hello-*\n[Action]\nWhen = PostTransaction\nExec = /usr/bin/sh -c "echo pkg >> /etc/hook-pkg"\n' > $D/usr/share/libalpm/hooks/20-pkg.hook
+ln -s /dev/null $D/etc/pacman.d/hooks/20-pkg.hook
+bpk -r root install arch/hello-aur < /dev/null 2>&1 | tail -1
+bpk -r root -y install arch/hello-aur 2>&1 | grep -v '^installed'
+cat $D/usr/share/hello-aur/version
+cat $D/etc/hook-paths
+test -e $D/etc/hook-pkg || echo package hook disabled
+bpk -r root list | grep aur
+ls root/var/lib/bpk/roots/arch/var/lib/bpk/build

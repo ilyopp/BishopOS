@@ -37,3 +37,9 @@ echo 'repo /srv/repo' > root/etc/bpk.conf
 bpk -r root install e
 bpk -r root install nothere; echo st=$?
 bpk -r root list
+cat root/var/lib/bpk/auto
+bpk -r root autoremove
+bpk -r root remove e
+bpk -r root autoremove
+bpk -r root autoremove
+bpk -r root list

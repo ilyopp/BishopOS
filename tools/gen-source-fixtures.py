@@ -116,6 +116,14 @@ udeb = ar([("debian-binary", b"2.0\n"),
 write(os.path.join(deb_root, "pool/main/l/libgreet_1.6-1_amd64.deb"), udeb)
 upk = ("Package: libgreet\nVersion: 1.6-1\nArchitecture: amd64\nFilename: pool/main/l/libgreet_1.6-1_amd64.deb\n"
        "Size: %d\nSHA256: %s\nDescription: Greeting library\n\n" % (len(udeb), hashlib.sha256(udeb).hexdigest()))
+ncontrol = "Package: needs-new\nVersion: 1.0-1\nArchitecture: amd64\nDescription: Needs a newer library\n"
+ndeb = ar([("debian-binary", b"2.0\n"),
+           ("control.tar.xz", lzma.compress(tar_bytes([("./control", ncontrol.encode())], gz=False))),
+           ("data.tar.xz", lzma.compress(tar_bytes(files_for("needs-new", "1.0-1"), gz=False)))])
+write(os.path.join(deb_root, "pool/main/n/needs-new_1.0-1_amd64.deb"), ndeb)
+upk += ("Package: needs-new\nVersion: 1.0-1\nArchitecture: amd64\nDepends: libgreet (>= 1.6)\n"
+        "Filename: pool/main/n/needs-new_1.0-1_amd64.deb\nSize: %d\nSHA256: %s\nDescription: Needs a newer library\n\n"
+        % (len(ndeb), hashlib.sha256(ndeb).hexdigest()))
 uxz = lzma.compress(upk.encode(), format=lzma.FORMAT_XZ)
 write(os.path.join(deb_root, "dists", "updates", "main", "binary-amd64", "Packages.xz"), uxz)
 urel = ("Suite: updates\nDate: Sat, 01 Jan 2026 00:00:00 UTC\nSHA256:\n %s %d main/binary-amd64/Packages.xz\n"
@@ -148,6 +156,7 @@ for name, ver, deps, desc, signer in [("hello", "2.12-1", ["libgreet>=1.5", "sh"
                                       ("tiny-sh", "1.0-1", [], "A shell provider", "repo@test"),
                                       ("any-data", "3-1", [], "Shared data", "repo@test"),
                                       ("hooked", "1.0-1", [], "Runs maintainer scripts", "repo@test"),
+                                      ("base-devel", "1-1", [], "Build tools", "repo@test"),
                                       ("forged", "1.0-1", [], "Signed by an unknown key", "other@test")]:
     arch = "any" if name == "any-data" else "x86_64"
     fname = "%s-%s-%s.pkg.tar.zst" % (name, ver, arch)
@@ -171,6 +180,23 @@ for name, ver, deps, desc, signer in [("hello", "2.12-1", ["libgreet>=1.5", "sh"
     arch_files.append(("%s-%s/" % (name, ver), None))
     arch_files.append(("%s-%s/desc" % (name, ver), desc_text.encode()))
 write(os.path.join(arch_base, "core.db"), tar_bytes(arch_files))
+
+aur_root = os.path.join(out, "aur")
+pkgbuild = (b"pkgname=hello-aur\npkgver=1.0\npkgrel=1\n"
+            b"package() { mkdir -p \"$pkgdir/usr/share/hello-aur\"; echo built > \"$pkgdir/usr/share/hello-aur/version\"; }\n")
+write(os.path.join(aur_root, "cgit", "aur.git", "snapshot", "hello-aur.tar.gz"),
+      tar_bytes([("hello-aur/", None), ("hello-aur/PKGBUILD", pkgbuild)]))
+meta = ('[\n{"ID":1,"Name":"hello-aur","PackageBase":"hello-aur","Version":"1.0-1",'
+        '"Description":"Caf\\u00e9 \\"quoted\\" \\ud83d\\ude00","URL":null,"NumVotes":3,"Popularity":0.5,'
+        '"OutOfDate":null,"URLPath":"/cgit/aur.git/snapshot/hello-aur.tar.gz","Depends":["libgreet>=1.5"],'
+        '"MakeDepends":["any-data"],"Provides":["libgreet","hello-tools=1.0"],"Keywords":[],'
+        '"Extra":{"a":[1,{"b":"}"}]},"License":["MIT"]},\n'
+        '{"ID":5,"Name":"weird","Version":"1-1","URLPath":"/cgit/aur.git/snapshot/weird.tar.gz","Depends":"x"},\n'
+        '{"ID":6,"Name":"half","Version":"1-1","Description":"a\\ud800b\\ud800\\n","URLPath":"/cgit/aur.git/snapshot/half.tar.gz"},\n'
+        '{"ID":2,"Name":"hello","Version":"9.0-1","URLPath":"/cgit/aur.git/snapshot/hello.tar.gz"},\n'
+        '{"ID":3,"Name":"evil","Version":"1-1","URLPath":"/cgit/aur.git/snapshot/../../evil.tar.gz"},\n'
+        '{"ID":4,"Name":"nopath","Version":"1-1","URLPath":null}\n]\n')
+write(os.path.join(aur_root, "packages-meta-ext-v1.json.gz"), gzip.compress(meta.encode(), mtime=0))
 
 key = os.path.join(home, "apk.rsa")
 subprocess.run(["openssl", "genrsa", "-out", key, "2048"], check=True, capture_output=True)

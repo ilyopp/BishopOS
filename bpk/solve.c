@@ -235,6 +235,8 @@ static const char *conflict(long idx)
 }
 
 static int visit(long idx, int depth);
+static char **held_names;
+static int nheld_names;
 
 static int group(long idx, const char *g, size_t glen, int depth)
 {
@@ -284,6 +286,13 @@ static int visit(long idx, int depth)
 	}
 	if (depth > 2000)
 		die("dependency chain too deep at %s", av.v[idx].f[F_NAME]);
+	if (!force && has_word(held_names, nheld_names, av.v[idx].f[F_NAME]) &&
+	    (same = installed_named(av.v[idx].f[F_NAME])) >= 0 &&
+	    strcmp(in.v[same].f[F_VERSION], av.v[idx].f[F_VERSION])) {
+		why.len = 0;
+		bprintf(&why, "%s is held at %s (use -f to change it)", av.v[idx].f[F_NAME], in.v[same].f[F_VERSION]);
+		return -1;
+	}
 	if ((c = conflict(idx))) {
 		why.len = 0;
 		bprintf(&why, "%s %s conflicts with %s", av.v[idx].f[F_NAME], av.v[idx].f[F_VERSION], c);
@@ -330,6 +339,8 @@ long *solve(const char *t, struct fpkg *avail, size_t navail, struct fpkg *inst,
 	order = NULL;
 	norder = 0;
 	nsolve_asked = 0;
+	held_names = hold;
+	nheld_names = nhold;
 	for (i = 0; i < nnames; i++) {
 		struct atom a;
 		long idx, cur;
@@ -446,6 +457,12 @@ void keep_needed(const char *t, struct fpkg *inst, size_t n, char *keep)
 					if (!bar)
 						bar = e;
 					parse_atom(alt, bar - alt, &a);
+					for (j = 0; j < n && !met; j++)
+						if (!strcmp(inst[j].f[F_NAME], a.name) && pkg_matches(&inst[j], &a)) {
+							if (!keep[j])
+								keep[j] = changed = 1;
+							met = 1;
+						}
 					for (j = 0; j < n && !met; j++)
 						if (pkg_matches(&inst[j], &a)) {
 							if (keep[j])

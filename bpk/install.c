@@ -304,12 +304,23 @@ static void install_fpkg(struct source *s, const struct fpkg *fp, char **batch, 
 	struct walk w;
 	struct pkg *p;
 	struct buf line = { 0 };
+	struct fpkg built;
+	char *builtdir = NULL;
 	int ok;
 	if (!base || !base[1] || base[1] == '.')
 		die("%s: bad package URL %s", fp->f[F_NAME], url);
 	mkdir_p(cachedir, 0755);
 	file = fmt("%s/%s", cachedir, base + 1);
-	if (!strncmp(fp->f[F_HASH], "sha256:", 7)) {
+	if (is_aur(fp)) {
+		char *aurcache = fmt("%s/aur", cachedir);
+		built = *fp;
+		free(file);
+		file = aur_build(s, fp, aurcache, main_root);
+		builtdir = xstrdup(file);
+		fp = &built;
+		size = 0;
+		free(aurcache);
+	} else if (!strncmp(fp->f[F_HASH], "sha256:", 7)) {
 		char hex[65];
 		struct stat st;
 		if (stat(file, &st) < 0 || (unsigned long long)st.st_size != size || hash_file(file, hex) < 0 ||
@@ -340,7 +351,7 @@ static void install_fpkg(struct source *s, const struct fpkg *fp, char **batch, 
 	if (!strcmp(s->type, "deb"))
 		ok = !deb_unpack(file, tmp, staging, scripts);
 	else if (!strcmp(s->type, "arch")) {
-		if (arch_check(s, fp, file)) {
+		if (!is_aur(fp) && arch_check(s, fp, file)) {
 			unlink(fmt("%s/%s", cachedir, base + 1));
 			rm_rf(tmp);
 			die("%s: no valid signature from the keys of %s", fp->f[F_NAME], mirror_keys_for(s, fp->f[F_URL]));
@@ -410,6 +421,9 @@ static void install_fpkg(struct source *s, const struct fpkg *fp, char **batch, 
 	free(file);
 	free(cachedir);
 	free(tmpbase);
+	if (builtdir)
+		unlink(builtdir);
+	free(builtdir);
 }
 
 static char **read_auto(int *n)
@@ -466,6 +480,67 @@ static char **source_holds(const struct source *s, int *n)
 
 static int in_base;
 
+static void run_pending(struct source *s, const char *pending, struct fpkg *inst, size_t ninst)
+{
+	char *text = read_file(pending), *line, *next;
+	size_t m;
+	if (!text)
+		return;
+	for (line = text; *line; line = next) {
+		next = line + strcspn(line, "\n");
+		if (*next)
+			*next++ = 0;
+		for (m = 0; m < ninst; m++)
+			if (!strcmp(inst[m].f[F_NAME], line)) {
+				char *dir = fmt("/var/lib/bpk/scripts/%s", line);
+				hook(s, dir, line, POST_INSTALL, inst[m].f[F_VERSION], NULL);
+				free(dir);
+			}
+	}
+	free(text);
+	unlink(pending);
+}
+
+static void post_range(struct source *s, struct fpkg *ix, long *plan, struct fpkg *inst, size_t ninst, size_t from,
+		       size_t to)
+{
+	size_t k, m;
+	for (k = from; k < to; k++) {
+		const struct fpkg *fp = &ix[plan[k]];
+		const char *old = NULL;
+		char *dir = fmt("/var/lib/bpk/scripts/%s", fp->f[F_NAME]);
+		for (m = 0; m < ninst; m++)
+			if (!strcmp(inst[m].f[F_NAME], fp->f[F_NAME]))
+				old = inst[m].f[F_VERSION];
+		hook(s, dir, fp->f[F_NAME], old ? POST_UPGRADE : POST_INSTALL, fp->f[F_VERSION], old);
+		free(dir);
+	}
+}
+
+static void post_segment(struct source *s, struct fpkg *ix, long *plan, size_t count, struct fpkg *inst, size_t ninst,
+			 size_t from, size_t to, const char *pending)
+{
+	struct buf rest = { 0 };
+	size_t k;
+	post_range(s, ix, plan, inst, ninst, from, to);
+	if (!noscripts && !strcmp(s->type, "arch") && to > from) {
+		char **names = xmalloc((to - from + 1) * sizeof *names);
+		for (k = from; k < to; k++)
+			names[k - from] = ix[plan[k]].f[F_NAME];
+		alpm_hooks(s, main_root, names, to - from, OP_INSTALL | OP_UPGRADE);
+		free(names);
+	}
+	for (k = to; k < count; k++) {
+		bput(&rest, ix[plan[k]].f[F_NAME], strlen(ix[plan[k]].f[F_NAME]));
+		bput(&rest, "\n", 1);
+	}
+	if (rest.len && !noscripts)
+		write_atomic(pending, rest.s, rest.len);
+	else
+		unlink(pending);
+	free(rest.s);
+}
+
 static int offers(const struct fpkg *p, const char *name)
 {
 	size_t l = strlen(name);
@@ -490,7 +565,7 @@ static int has_shell(const char *sroot)
 static int install_source(struct source *s, char **names, int n, int upgrade)
 {
 	const char *saved = root;
-	char *sroot = sroot_of(s), **batch;
+	char *sroot = sroot_of(s), **batch, *pending;
 	struct fpkg *ix, *inst;
 	size_t nix, ninst, count, k;
 	long *plan;
@@ -505,17 +580,33 @@ static int install_source(struct source *s, char **names, int n, int upgrade)
 		free(etc);
 	}
 	inst = read_installed(&ninst);
+	pending = fmt("%s/var/lib/bpk/pending", sroot);
+	if (!in_base)
+		run_pending(s, pending, inst, ninst);
 	if (!noscripts && !in_base && !ninst && !has_shell(sroot)) {
 		char **base = xmalloc((nix + 1) * sizeof *base);
 		int nb = 0;
+		static const char *const archbase[] = { "filesystem", "coreutils", "findutils", "grep", "sed" };
+		size_t j;
 		for (k = 0; k < nix; k++)
 			if (!strcmp(s->type, "deb") ? ix[k].f[F_EXTRA] && !strcmp(ix[k].f[F_EXTRA], "essential")
-						    : offers(&ix[k], !strcmp(s->type, "apk") ? "/bin/sh" : "sh"))
+						    : offers(&ix[k], !strcmp(s->type, "apk") ? "/bin/sh" : "sh") && !is_aur(&ix[k]))
 				base[nb++] = ix[k].f[F_NAME];
+		for (k = 0; strcmp(s->type, "deb") && k < (size_t)nb; k++)
+			if (!strcmp(base[k], "busybox-binsh"))
+				base[0] = base[k];
+		if (strcmp(s->type, "deb") && nb)
+			nb = 1;
+		for (j = 0; !strcmp(s->type, "arch") && nb && j < sizeof archbase / sizeof *archbase; j++)
+			for (k = 0; k < nix; k++)
+				if (!strcmp(ix[k].f[F_NAME], archbase[j]) && !is_aur(&ix[k])) {
+					base[nb++] = ix[k].f[F_NAME];
+					break;
+				}
 		if (nb) {
 			printf("%s: installing its base system first\n", s->name);
 			in_base = 1;
-			install_source(s, base, strcmp(s->type, "deb") ? 1 : nb, 0);
+			install_source(s, base, nb, 0);
 			in_base = 0;
 			free_index(inst, ninst);
 			inst = read_installed(&ninst);
@@ -531,24 +622,42 @@ static int install_source(struct source *s, char **names, int n, int upgrade)
 	batch = xmalloc((count + 1) * sizeof *batch);
 	for (k = 0; k < count; k++)
 		batch[k] = ix[plan[k]].f[F_NAME];
-	for (k = 0; k < count; k++) {
-		const char *nm = ix[plan[k]].f[F_NAME], *old = NULL;
-		size_t m;
-		for (m = 0; m < ninst; m++)
-			if (!strcmp(inst[m].f[F_NAME], nm))
-				old = inst[m].f[F_VERSION];
-		install_fpkg(s, &ix[plan[k]], batch, count, old);
+	{
+		const struct fpkg **aur = xmalloc((count + 1) * sizeof *aur);
+		size_t na = 0;
+		for (k = 0; k < count; k++)
+			if (is_aur(&ix[plan[k]]))
+				aur[na++] = &ix[plan[k]];
+		if (na) {
+			char *cache = fmt("%s/var/cache/bpk/%s/aur", main_root, s->name);
+			aur_review(s, aur, na, cache);
+			free(cache);
+		}
+		free(aur);
 	}
-	for (k = 0; k < count; k++) {
-		const struct fpkg *fp = &ix[plan[k]];
-		const char *old = NULL;
-		char *dir = fmt("/var/lib/bpk/scripts/%s", fp->f[F_NAME]);
-		size_t m;
-		for (m = 0; m < ninst; m++)
-			if (!strcmp(inst[m].f[F_NAME], fp->f[F_NAME]))
-				old = inst[m].f[F_VERSION];
-		hook(s, dir, fp->f[F_NAME], old ? POST_UPGRADE : POST_INSTALL, fp->f[F_VERSION], old);
-		free(dir);
+	{
+		size_t posted = 0;
+		struct buf pend = { 0 };
+		for (k = 0; k < count; k++) {
+			bput(&pend, ix[plan[k]].f[F_NAME], strlen(ix[plan[k]].f[F_NAME]));
+			bput(&pend, "\n", 1);
+		}
+		if (pend.len && !noscripts)
+			write_atomic(pending, pend.s, pend.len);
+		free(pend.s);
+		for (k = 0; k < count; k++) {
+			const char *nm = ix[plan[k]].f[F_NAME], *old = NULL;
+			size_t m;
+			if (is_aur(&ix[plan[k]])) {
+				post_segment(s, ix, plan, count, inst, ninst, posted, k, pending);
+				posted = k;
+			}
+			for (m = 0; m < ninst; m++)
+				if (!strcmp(inst[m].f[F_NAME], nm))
+					old = inst[m].f[F_VERSION];
+			install_fpkg(s, &ix[plan[k]], batch, count, old);
+		}
+		post_segment(s, ix, plan, count, inst, ninst, posted, count, pending);
 	}
 	{
 		int na;
@@ -572,6 +681,7 @@ static int install_source(struct source *s, char **names, int n, int upgrade)
 		free_words(au, na);
 	}
 	root = saved;
+	free(pending);
 	free(batch);
 	free(plan);
 	free_index(inst, ninst);
@@ -730,7 +840,7 @@ static void remove_in_source(struct source *s, char **names, int k, int check)
 	free(sroot);
 }
 
-int foreign_autoremove(void)
+int foreign_autoremove(int already)
 {
 	int i, total = 0;
 	main_root = xstrdup(root);
@@ -768,7 +878,7 @@ int foreign_autoremove(void)
 		free_index(inst, ninst);
 		free(sroot);
 	}
-	if (!total)
+	if (!total && !already)
 		printf("nothing to remove\n");
 	refresh_shims();
 	return 0;

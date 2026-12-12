@@ -35,3 +35,10 @@ st=1
 c 2-1
 d 10-1
 e 1-1
+c
+b
+d
+removed c 2-1
+removed e 1-1
+removed d 10-1
+nothing to remove

@@ -1,5 +1,5 @@
 debian: 9 packages
-arch: 6 packages
+arch: 7 packages
 alpine: 5 packages
 installed libgreet 1.4-1
 installed greet-data 1.0-1
@@ -45,8 +45,9 @@ control
 .PKGINFO
 check 0
 bpk: nosuch/hello: neither a package file nor SOURCE/NAME with a configured source
-debian: 10 packages
+debian: 11 packages
 everything is up to date
+bpk: cannot install needs-new: libgreet is held at 1.4-1 (use -f to change it)
 upgraded libgreet 1.4-1 -> 1.6-1
 everything is up to date
 libgreet 1.6-1

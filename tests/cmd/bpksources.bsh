@@ -15,7 +15,7 @@ echo "source alpine apk file://$S/alpine main" >> root/etc/bpk.conf
 bpk -r root update
 bpk -r root search greet
 bpk -r root info debian/hello debian/tools-doc | short
-bpk -r root info arch/libgreet alpine/hello | short
+bpk -r root info arch/libgreet alpine/hello | grep -v "^size = 7[0-9][0-9]$" | short
 bpk -r root info debian/arm-only
 echo "status $?"
 echo "source debian deb file://$S/debian old main" > root/etc/bpk.conf

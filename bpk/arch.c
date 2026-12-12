@@ -72,9 +72,12 @@ int arch_update(struct source *s, struct buf *ix, const char *tmp)
 {
 	int mi, ri;
 	for (mi = 0; mi < s->nm; mi++)
-		keys_named(s->m[mi].keyname);
+		if (!s->m[mi].aur)
+			keys_named(s->m[mi].keyname);
 	for (mi = 0; mi < s->nm; mi++) {
 		struct mirror *m = &s->m[mi];
+		if (m->aur)
+			continue;
 		if (!strncmp(m->url, "http://", 7)) {
 			warn("%s: Arch databases are not signed, use an https or file mirror", m->url);
 			return -1;
@@ -92,6 +95,14 @@ int arch_update(struct source *s, struct buf *ix, const char *tmp)
 			free(url);
 			free(db);
 			free(dir);
+		}
+	}
+	for (mi = 0; mi < s->nm; mi++) {
+		size_t before = ix->len;
+		if (s->m[mi].aur && aur_update(&s->m[mi], ix, tmp) < 0) {
+			ix->len = before;
+			warn("%s: cannot read the AUR list from %s, keeping only the official packages", s->name,
+			     s->m[mi].url);
 		}
 	}
 	return 0;

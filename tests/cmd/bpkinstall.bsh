@@ -32,6 +32,7 @@ echo "source debian deb file://$S/debian updates main" >> root/etc/bpk.conf
 bpk -r root update debian
 echo "hold debian/libgreet" > root/etc/bpk/sources
 bpk -r root upgrade
+bpk -r root install debian/needs-new
 rm root/etc/bpk/sources
 bpk -r root upgrade
 bpk -r root upgrade

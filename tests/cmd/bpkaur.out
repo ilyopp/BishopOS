@@ -1,0 +1,40 @@
+bpk: root/etc/bpk.conf:3: an aur source goes 'into' an arch source defined above it, line ignored
+bpk: root/etc/bpk.conf:4: an aur source needs https or file URLs, line ignored
+arch: 9 packages
+bpk: root/etc/bpk.conf:3: an aur source goes 'into' an arch source defined above it, line ignored
+bpk: root/etc/bpk.conf:4: an aur source needs https or file URLs, line ignored
+arch/hello 2.12-1
+    Friendly greeter
+arch/hello-aur 1.0-1 [AUR]
+    Café "quoted" 😀
+bpk: root/etc/bpk.conf:3: an aur source goes 'into' an arch source defined above it, line ignored
+bpk: root/etc/bpk.conf:4: an aur source needs https or file URLs, line ignored
+version = 1.0-1
+depends = libgreet>=1.5 any-data base-devel
+provides = hello-tools=1.0
+url = file:///home/ilyop/Projets/BishopLinux/tests/data/sources/aur/cgit/aur.git/snapshot/hello-aur.tar.gz
+desc = Café "quoted" 😀
+bpk: root/etc/bpk.conf:3: an aur source goes 'into' an arch source defined above it, line ignored
+bpk: root/etc/bpk.conf:4: an aur source needs https or file URLs, line ignored
+desc = a�b� 
+bpk: root/etc/bpk.conf:3: an aur source goes 'into' an arch source defined above it, line ignored
+bpk: root/etc/bpk.conf:4: an aur source needs https or file URLs, line ignored
+bpk: weird: not in the index of arch (try 'bpk update')
+bpk: AUR packages are built only after review: read the recipes above, then add -y
+bpk: root/etc/bpk.conf:3: an aur source goes 'into' an arch source defined above it, line ignored
+bpk: root/etc/bpk.conf:4: an aur source needs https or file URLs, line ignored
+==> hello-aur 1.0-1 from the AUR: anyone can publish there, read what it runs
+--- PKGBUILD
+pkgname=hello-aur
+pkgver=1.0
+pkgrel=1
+package() { mkdir -p "$pkgdir/usr/share/hello-aur"; echo built > "$pkgdir/usr/share/hello-aur/version"; }
+
+building hello-aur 1.0-1
+makepkg --nodeps --nocheck --skippgpcheck --noconfirm --noprogressbar
+built
+usr/share/hello-aur/version
+package hook disabled
+bpk: root/etc/bpk.conf:3: an aur source goes 'into' an arch source defined above it, line ignored
+bpk: root/etc/bpk.conf:4: an aur source needs https or file URLs, line ignored
+arch/hello-aur 1.0-1

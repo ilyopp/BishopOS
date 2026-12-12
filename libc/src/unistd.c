@@ -125,6 +125,41 @@ unsigned int getegid(void)
 	return __syscall(108, 0, 0, 0, 0, 0, 0);
 }
 
+static int idcall(long nr, long a, long b)
+{
+	long r = __syscall(nr, a, b, 0, 0, 0, 0);
+	if (r < 0) {
+		errno = -r;
+		return -1;
+	}
+	return 0;
+}
+
+int prctl(int op, unsigned long a, unsigned long b, unsigned long c, unsigned long d)
+{
+	long r = __syscall(157, op, a, b, c, d, 0);
+	if (r < 0) {
+		errno = -r;
+		return -1;
+	}
+	return r;
+}
+
+int setuid(uid_t uid)
+{
+	return idcall(105, uid, 0);
+}
+
+int setgid(gid_t gid)
+{
+	return idcall(106, gid, 0);
+}
+
+int setgroups(size_t size, const gid_t *list)
+{
+	return idcall(116, size, (long)list);
+}
+
 int getgroups(int size, gid_t *list)
 {
 	long r = __syscall(115, size, (long)list, 0, 0, 0, 0);
