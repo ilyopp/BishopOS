@@ -1,13 +1,17 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <netdb.h>
-#include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/socket.h>
+#include <sys/time.h>
+#include <tls.h>
 #include <unistd.h>
 
-static int quiet, timeout_ms = 30000;
+static int quiet, insecure, timeout_ms = 30000;
+static struct tls *conn;
+static struct x509_store roots;
 static char buf[65536];
 static size_t blen, bpos;
 
@@ -19,15 +23,14 @@ static void fail(int code, const char *a, const char *b)
 
 static int fill(int fd)
 {
-	struct pollfd p = { fd, POLLIN, 0 };
 	ssize_t n;
 	if (bpos < blen)
 		return 1;
-	if (poll(&p, 1, timeout_ms) <= 0)
-		fail(4, "read", "timed out");
-	n = read(fd, buf, sizeof buf);
+	n = conn ? tls_read(conn, buf, sizeof buf) : read(fd, buf, sizeof buf);
+	if (n < 0 && conn)
+		fail(4, "read", errno == EAGAIN ? "timed out" : tls_error(conn));
 	if (n < 0)
-		fail(4, "read", strerror(errno));
+		fail(4, "read", errno == EAGAIN ? "timed out" : strerror(errno));
 	bpos = 0;
 	blen = n;
 	return n > 0;
@@ -111,12 +114,14 @@ static int connect_to(const char *host, const char *port)
 	return fd;
 }
 
-static void split(char *url, char **host, char **port, char **path)
+static void split(char *url, char **host, char **port, char **path, int *secure)
 {
 	char *p;
-	if (!strncasecmp(url, "https://", 8))
-		fail(1, url, "HTTPS is not supported yet");
-	if (!strncasecmp(url, "http://", 7))
+	*secure = 0;
+	if (!strncasecmp(url, "https://", 8)) {
+		url += 8;
+		*secure = 1;
+	} else if (!strncasecmp(url, "http://", 7))
 		url += 7;
 	else if (strstr(url, "://"))
 		fail(1, url, "unsupported scheme");
@@ -132,7 +137,7 @@ static void split(char *url, char **host, char **port, char **path)
 	}
 	if ((*path)[strcspn(*path, "#")])
 		(*path)[strcspn(*path, "#")] = 0;
-	*port = "80";
+	*port = *secure ? "443" : "80";
 	if ((p = strchr(*host, ':'))) {
 		*p = 0;
 		*port = p + 1;
@@ -168,10 +173,12 @@ int main(int argc, char **argv)
 			out_name = argv[i] + 2;
 		else if (!strncmp(argv[i], "--output-document=", 18))
 			out_name = argv[i] + 18;
+		else if (!strcmp(argv[i], "--no-check-certificate"))
+			insecure = 1;
 		else if (!strcmp(argv[i], "-T") && i + 1 < argc)
 			timeout_ms = atoi(argv[++i]) * 1000;
 		else if (argv[i][0] == '-' && argv[i][1])
-			fail(2, "usage: wget [-q] [-O FILE] [-T SECONDS] URL", NULL);
+			fail(2, "usage: wget [-q] [-O FILE] [-T SECONDS] [--no-check-certificate] URL", NULL);
 		else if (url_arg)
 			fail(2, "only one URL is supported", NULL);
 		else
@@ -187,17 +194,41 @@ int main(int argc, char **argv)
 	for (;;) {
 		char *host, *port, *path, location[2048];
 		int have_location = 0;
-		int fd, status, chunked = 0, out;
+		int fd, status, chunked = 0, out, secure;
+		const char *scheme_name, *default_port;
+		char request[4096];
+		size_t rlen;
 		long long length = -1;
 		unsigned long long total = 0;
-		split(url, &host, &port, &path);
+		split(url, &host, &port, &path, &secure);
+		scheme_name = secure ? "https" : "http";
+		default_port = secure ? "443" : "80";
 		if (!quiet)
 			dprintf(2, "Connecting to %s:%s... ", host, port);
 		fd = connect_to(host, port);
+		{
+			struct timeval tv = { timeout_ms / 1000, timeout_ms % 1000 * 1000 };
+			setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
+			setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv);
+		}
+		conn = NULL;
+		if (secure) {
+			char err[200];
+			if (!insecure && !roots.n && x509_store_load(&roots, TLS_CA_FILE) <= 0)
+				fail(5, TLS_CA_FILE, "cannot load trusted certificates");
+			conn = tls_connect(fd, host, &roots, insecure ? TLS_INSECURE : 0, err, sizeof err);
+			if (!conn)
+				fail(5, host, err);
+		}
 		if (!quiet)
-			dprintf(2, "connected.\n");
-		dprintf(fd, "GET /%s HTTP/1.1\r\nHost: %s%s%s\r\nUser-Agent: wget-bishop\r\nAccept: */*\r\nConnection: close\r\n\r\n",
-			path, host, strcmp(port, "80") ? ":" : "", strcmp(port, "80") ? port : "");
+			dprintf(2, conn ? "connected (%s).\n" : "connected.\n", conn ? tls_cipher(conn) : "");
+		rlen = snprintf(request, sizeof request,
+				"GET /%s HTTP/1.1\r\nHost: %s%s%s\r\nUser-Agent: wget-bishop\r\nAccept: */*\r\nConnection: close\r\n\r\n",
+				path, host, strcmp(port, default_port) ? ":" : "", strcmp(port, default_port) ? port : "");
+		if (rlen >= sizeof request)
+			fail(1, "URL too long", NULL);
+		if ((conn ? tls_write(conn, request, rlen) : write(fd, request, rlen)) != (ssize_t)rlen)
+			fail(4, "write", conn ? tls_error(conn) : strerror(errno));
 		blen = bpos = 0;
 		if (get_line(fd, line, sizeof line) < 12 || strncmp(line, "HTTP/1.", 7) || line[8] != ' ')
 			fail(4, host, "invalid response");
@@ -225,20 +256,22 @@ int main(int argc, char **argv)
 		if (status >= 300 && status < 400 && have_location) {
 			char next[4200];
 			size_t scheme = strspn(location, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+-.");
+			tls_close(conn);
+			conn = NULL;
 			close(fd);
 			if (++redirects > 10)
 				fail(4, "too many redirects", NULL);
 			if (scheme && !strncmp(location + scheme, "://", 3))
 				snprintf(next, sizeof next, "%s", location);
 			else if (location[0] == '/' && location[1] == '/')
-				snprintf(next, sizeof next, "http:%s", location);
+				snprintf(next, sizeof next, "%s:%s", scheme_name, location);
 			else if (location[0] == '/')
-				snprintf(next, sizeof next, "http://%s:%s%s", host, port, location);
+				snprintf(next, sizeof next, "%s://%s:%s%s", scheme_name, host, port, location);
 			else {
 				int dir = strcspn(path, "?");
 				while (dir > 0 && path[dir - 1] != '/')
 					dir--;
-				snprintf(next, sizeof next, "http://%s:%s/%.*s%s", host, port, dir, path, location);
+				snprintf(next, sizeof next, "%s://%s:%s/%.*s%s", scheme_name, host, port, dir, path, location);
 			}
 			if (strlen(next) >= sizeof url - 1)
 				fail(4, "redirect URL too long", NULL);
@@ -278,6 +311,8 @@ int main(int argc, char **argv)
 		} else {
 			total = copy(fd, out, length, length >= 0);
 		}
+		tls_close(conn);
+		conn = NULL;
 		close(fd);
 		if (out != 1 && close(out) < 0)
 			fail(3, out_name, strerror(errno));

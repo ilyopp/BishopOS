@@ -1,0 +1,10 @@
+. "$RECIPE/../common.sh"
+name=ca-certificates
+desc="Certificate authorities trusted for TLS"
+backup="etc/ssl/certs/ca-certificates.crt"
+build() { :; }
+package() {
+	mkdir -p "$PKG/etc/ssl/certs"
+	cp "${CA_BUNDLE:-/etc/ssl/certs/ca-certificates.crt}" "$PKG/etc/ssl/certs/ca-certificates.crt"
+	chmod 644 "$PKG/etc/ssl/certs/ca-certificates.crt"
+}

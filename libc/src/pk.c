@@ -234,22 +234,22 @@ int rsa_verify(const unsigned char *n, size_t nlen, const unsigned char *e, size
 		struct hash h;
 		if (k > emlen && em[0])
 			goto out;
-		if (emlen < 2 * hl + 2 || p[emlen - 1] != 0xbc)
+		if (emlen < hl + 2 || p[emlen - 1] != 0xbc)
 			goto out;
 		dblen = emlen - hl - 1;
 		if (p[0] & (0xff00 >> (8 * emlen - embits)))
 			goto out;
 		mgf1(alg, p + dblen, hl, p, dblen);
 		p[0] &= 0xff >> (8 * emlen - embits);
-		for (i = 0; i < dblen - hl - 1; i++)
-			if (p[i])
-				goto out;
-		if (p[i] != 1)
+		for (i = 0; i < dblen && !p[i]; i++)
+			;
+		if (i == dblen || p[i] != 1)
 			goto out;
+		i++;
 		hash_init(&h, alg);
 		hash_update(&h, zeros, 8);
 		hash_update(&h, digest, hl);
-		hash_update(&h, p + dblen - hl, hl);
+		hash_update(&h, p + i, dblen - i);
 		hash_final(&h, h2);
 		if (!ct_equal(h2, p + dblen, hl))
 			goto out;

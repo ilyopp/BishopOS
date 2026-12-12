@@ -162,7 +162,7 @@ DISKROOT  := build/diskroot
 
 STAGE     := build/stage
 PKGDIR    := out/packages
-PACKAGES  := filesystem libc bsh utils make bpk bedit tcc init bishop-src
+PACKAGES  := filesystem libc bsh utils make bpk bedit tcc init bishop-src ca-certificates
 SRC_TREE  := $(sort $(shell find libc bsh cmd init tests recipes tcc/lib tcc/include -type f) $(TCC_SRC) $(wildcard tcc/*.def) native.mk)
 OURPATH   := PATH=$(CURDIR)/build/rootfs/bin:$(PATH)
 
@@ -218,7 +218,7 @@ disk-reset:
 	$(MAKE) disk
 
 run: all $(DISK)
-	qemu-system-x86_64 -accel kvm -accel tcg -m 256M -nographic -no-reboot \
+	qemu-system-x86_64 -accel kvm -accel tcg -cpu max -m 256M -nographic -no-reboot \
 		-kernel out/bzImage -initrd out/initramfs.cpio \
 		-drive file=$(DISK),if=virtio,format=raw -nic user,model=virtio-net-pci \
 		-append "console=ttyS0 quiet root=/dev/vda rootfstype=ext4"

@@ -7,6 +7,7 @@
 #include <stdarg.h>
 #include <sys/ioctl.h>
 #include <sys/mman.h>
+#include <sys/random.h>
 #include <sys/reboot.h>
 #include <sys/utsname.h>
 #include <sys/wait.h>
@@ -221,4 +222,29 @@ int munmap(void *addr, size_t len)
 int mprotect(void *addr, size_t len, int prot)
 {
 	return syscall3(SYS_mprotect, addr, len, prot);
+}
+
+ssize_t getrandom(void *buf, size_t len, unsigned flags)
+{
+	return syscall3(318, buf, len, flags);
+}
+
+int getentropy(void *buf, size_t len)
+{
+	unsigned char *p = buf;
+	if (len > 256) {
+		errno = EIO;
+		return -1;
+	}
+	while (len) {
+		ssize_t n = getrandom(p, len, 0);
+		if (n < 0) {
+			if (errno == EINTR)
+				continue;
+			return -1;
+		}
+		p += n;
+		len -= n;
+	}
+	return 0;
 }
