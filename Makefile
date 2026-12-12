@@ -168,7 +168,7 @@ DISKROOT  := build/diskroot
 
 STAGE     := build/stage
 PKGDIR    := out/packages
-PACKAGES  := filesystem libc bsh utils make bpk bedit tcc init bishop-src ca-certificates
+PACKAGES  := filesystem libc bsh utils make bpk bedit tcc init bishop-src ca-certificates bpk-keys
 SRC_TREE  := $(sort $(shell find libc bsh cmd init tests recipes tcc/lib tcc/include -type f) $(TCC_SRC) $(wildcard tcc/*.def) native.mk)
 OURPATH   := PATH=$(CURDIR)/build/rootfs/bin:$(PATH)
 

@@ -1,0 +1,35 @@
+S=$TESTDATA/sources
+mkdir -p root/etc/bpk/keys
+cp -r $S/keys/debian $S/keys/arch $S/keys/alpine root/etc/bpk/keys/
+echo "source debian deb file://$S/debian stable main" > root/etc/bpk.conf
+echo "source arch arch file://$S/arch core" >> root/etc/bpk.conf
+echo "source alpine apk file://$S/alpine main" >> root/etc/bpk.conf
+bpk -r root update
+bpk -r root install debian/hello
+bpk -r root install debian/hello
+cat root/var/lib/bpk/roots/debian/usr/share/hello/version
+bpk -r root install debian/hello-legacy
+bpk -r root install debian/broken
+bpk -r root install debian/selfish
+bpk -r root install debian/nothing
+bpk -r root remove debian/libgreet
+bpk -r root remove debian/hello
+bpk -r root install arch/hello alpine/hello
+bpk -r root install arch/forged
+bpk -r root install alpine/swapped
+bpk -r root install alpine/hello-old
+bpk -r root -n install alpine/hello-old
+bpk -r root list
+bpk -r root files debian/greet-data
+ls root/var/lib/bpk/roots
+ls root/var/lib/bpk/roots/debian/var/lib/bpk/scripts/libgreet
+ls -a root/var/lib/bpk/roots/arch/var/lib/bpk/scripts/libgreet
+ls -a root/var/lib/bpk/roots/alpine/var/lib/bpk/scripts/libgreet
+bpk -r root/var/lib/bpk/roots/arch check
+echo "check $?"
+bpk -r root install nosuch/hello
+echo "source debian deb file://$S/debian updates main" >> root/etc/bpk.conf
+bpk -r root update debian
+bpk -r root upgrade
+bpk -r root upgrade
+cat root/var/lib/bpk/roots/debian/usr/share/libgreet/version

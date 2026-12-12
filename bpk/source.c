@@ -10,6 +10,7 @@
 
 struct source *sources;
 int nsources;
+static const char *sys_root = "";
 
 static int valid_source_name(const char *s)
 {
@@ -30,16 +31,22 @@ struct source *find_source(const char *name)
 	return NULL;
 }
 
+static void load_file(const char *rel);
+
 void load_sources(void)
 {
 	static int loaded;
-	char *conf = fmt("%s/etc/bpk.conf", root), *text = read_file(conf), *line, *next;
-	int lineno = 0;
-	if (loaded++) {
-		free(conf);
-		free(text);
+	if (loaded++)
 		return;
-	}
+	sys_root = root;
+	load_file("etc/bpk.conf");
+	load_file("etc/bpk/sources");
+}
+
+static void load_file(const char *rel)
+{
+	char *conf = fmt("%s/%s", root, rel), *text = read_file(conf), *line, *next;
+	int lineno = 0;
 	for (line = text; line && *line; line = next) {
 		char **w;
 		int n;
@@ -93,12 +100,13 @@ void load_sources(void)
 
 char *source_dir(const struct source *s, const char *sub)
 {
-	return sub ? fmt("%s/var/lib/bpk/sources/%s/%s", root, s->name, sub) : fmt("%s/var/lib/bpk/sources/%s", root, s->name);
+	return sub ? fmt("%s/var/lib/bpk/sources/%s/%s", sys_root, s->name, sub) :
+		     fmt("%s/var/lib/bpk/sources/%s", sys_root, s->name);
 }
 
 char *key_dir(const struct source *s)
 {
-	return fmt("%s/etc/bpk/keys/%s", root, s->name);
+	return fmt("%s/etc/bpk/keys/%s", sys_root, s->name);
 }
 
 unsigned char *read_bin(const char *path, size_t *len)
@@ -293,13 +301,18 @@ int ix_add(struct buf *b, const struct fpkg *p)
 
 struct fpkg *read_index(const struct source *s, size_t *n)
 {
-	char *path = source_dir(s, "index"), *text = read_file(path), *line, *next;
+	char *path = source_dir(s, "index"), *text = read_file(path);
+	free(path);
+	*n = 0;
+	return text ? parse_index(text, n) : NULL;
+}
+
+struct fpkg *parse_index(char *text, size_t *n)
+{
+	char *line, *next;
 	struct fpkg *v = NULL;
 	size_t cap = 0;
 	*n = 0;
-	free(path);
-	if (!text)
-		return NULL;
 	for (line = text; *line; line = next) {
 		int i;
 		next = strchr(line, '\n');

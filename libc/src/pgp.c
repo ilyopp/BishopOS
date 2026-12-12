@@ -14,8 +14,8 @@ struct pkt {
 
 struct sig {
 	int type, pkalg, halg, has_created, has_key_expiry, has_flags, flags;
-	const unsigned char *hashed, *issuer_fpr, *issuer_id, *m1, *m2;
-	size_t hlen, l1, l2;
+	const unsigned char *hashed, *issuer_fpr, *issuer_id, *m1, *m2, *embedded;
+	size_t hlen, l1, l2, elen;
 	unsigned char left[2];
 	uint32_t created, key_expiry, sig_expiry;
 };
@@ -93,7 +93,7 @@ static int hash_alg(int a)
 
 static int ignorable(int t)
 {
-	static const unsigned char ok[] = { 2, 3, 4, 7, 9, 11, 16, 21, 22, 23, 25, 27, 30, 33, 34 };
+	static const unsigned char ok[] = { 2, 3, 4, 7, 9, 11, 16, 21, 22, 23, 25, 27, 30, 32, 33, 34 };
 	size_t i;
 	for (i = 0; i < sizeof ok; i++)
 		if (ok[i] == t)
@@ -137,6 +137,8 @@ static int subpackets(const unsigned char *p, size_t len, struct sig *s, int has
 			s->key_expiry = be32(d), s->has_key_expiry = 1;
 		else if (hashed && t == 27 && dl >= 1)
 			s->flags = d[0], s->has_flags = 1;
+		else if (t == 32 && (hashed || !s->embedded))
+			s->embedded = d, s->elen = dl;
 		else if (hashed && (p[0] & 0x80) && !ignorable(t))
 			return -1;
 		p += n;
@@ -288,6 +290,29 @@ static int check(const struct pgp_key *k, const struct sig *s, const unsigned ch
 	return -1;
 }
 
+static int old_enough(const struct sig *s)
+{
+	return s->has_created && s->created < 1547856000;
+}
+
+static int back_signed(const struct pgp_key *pk, const struct pgp_key *sk, const struct sig *s)
+{
+	struct sig b;
+	struct hash h;
+	unsigned char d[HASH_MAX];
+	int ha;
+	if (!s->embedded || parse_sig(s->embedded, s->elen, &b) || b.type != 0x19)
+		return 0;
+	ha = hash_alg(b.halg);
+	if (ha < 0 || (ha == HASH_SHA1 && !old_enough(&b)))
+		return 0;
+	hash_init(&h, ha);
+	key_hash(&h, pk);
+	key_hash(&h, sk);
+	finish(&h, &b, d);
+	return !check(sk, &b, d);
+}
+
 static void self_sig(struct pgp_keyring *kr, long primary, long sub, const unsigned char *uid, size_t uidlen,
 		     const struct sig *s)
 {
@@ -297,7 +322,7 @@ static void self_sig(struct pgp_keyring *kr, long primary, long sub, const unsig
 	int ha = hash_alg(s->halg);
 	if (!matches(pk, s))
 		return;
-	if (ha < 0 || ha == HASH_SHA1) {
+	if (ha < 0 || (ha == HASH_SHA1 && !old_enough(s))) {
 		if (s->type == 0x20 && !sk)
 			pk->revoked = 1;
 		else if (s->type == 0x28 && sk)
@@ -330,7 +355,7 @@ static void self_sig(struct pgp_keyring *kr, long primary, long sub, const unsig
 		if (s->created >= sk->sig_time) {
 			sk->sig_time = s->created;
 			sk->expires = s->has_key_expiry ? s->key_expiry : 0;
-			sk->usable = s->has_flags && (s->flags & 2);
+			sk->usable = s->has_flags && (s->flags & 2) && back_signed(pk, sk, s);
 		}
 	} else if (s->created >= pk->sig_time) {
 		pk->sig_time = s->created;

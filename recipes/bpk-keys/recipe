@@ -1,0 +1,26 @@
+. "$RECIPE/../common.sh"
+name=bpk-keys
+desc="Keys trusted for the Debian, Arch and Alpine sources, and the default sources"
+backup="etc/bpk/sources"
+build() { :; }
+package() {
+	k="$PKG/etc/bpk/keys"
+	mkdir -p "$k/debian" "$k/alpine" "$k/arch"
+	cp "$RECIPE"/keys/debian/*.asc "$k/debian/"
+	cp "$RECIPE"/keys/alpine/*.rsa.pub "$k/alpine/"
+	a=${ARCH_KEYRING:-/usr/share/pacman/keyrings}
+	[ -f "$a/archlinux.gpg" ] || a=/etc/bpk/keys/arch
+	cp "$a/archlinux.gpg" "$k/arch/archlinux.gpg"
+	if [ -f "$a/archlinux-revoked" ]; then
+		while read -r f _; do echo "$f"; done < "$a/archlinux-revoked" > "$k/arch/revoked"
+	else
+		cp "$a/revoked" "$k/arch/revoked"
+	fi
+	chmod 644 "$k"/*/*
+	cat > "$PKG/etc/bpk/sources" <<'CONF'
+source debian deb https://deb.debian.org/debian stable main
+source debian deb https://security.debian.org/debian-security stable-security main
+source arch arch https://geo.mirror.pkgbuild.com core extra
+source alpine apk https://dl-cdn.alpinelinux.org/alpine/latest-stable main community
+CONF
+}

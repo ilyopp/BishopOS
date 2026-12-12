@@ -33,7 +33,7 @@ struct walk {
 };
 
 extern const char *root;
-extern int force, verbose;
+extern int force, verbose, nodeps;
 
 void die(const char *fmt, ...);
 void warn(const char *fmt, ...);
@@ -62,6 +62,10 @@ void lock_db(void);
 void setup_db(void);
 void load_all(char ***names, int *n, struct pkg ***all);
 void free_all(char **names, int n, struct pkg **all);
+void copy_file(const char *src, const char *dst);
 void install_staged(char *staging, struct pkg *p, char **batch, int nbatch);
+int remove_packages(int argc, char **argv);
+int is_foreign_spec(const char *);
+const char *pkg_ver(const struct pkg *);
 
 #endif

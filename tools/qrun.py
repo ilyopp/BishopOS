@@ -35,7 +35,7 @@ def main():
         nonlocal buf
         end = time.time() + limit
         while time.time() < end:
-            if PROMPT.search(buf[-200:]):
+            if b"\n" in buf and PROMPT.search(buf[-200:]):
                 return True
             r, _, _ = select.select([qemu.stdout], [], [], 0.2)
             if r:

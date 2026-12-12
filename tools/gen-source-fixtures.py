@@ -1,3 +1,4 @@
+import base64
 import gzip
 import hashlib
 import io
@@ -19,7 +20,7 @@ def gpg(*args, data=None):
                            "--passphrase", ""] + list(args), input=data, check=True, capture_output=True).stdout
 
 
-def tar_bytes(files, gz=True):
+def tar_bytes(files, gz=True, end=True):
     buf = io.BytesIO()
     with tarfile.open(fileobj=buf, mode="w", format=tarfile.USTAR_FORMAT) as t:
         for name, data in files:
@@ -33,6 +34,9 @@ def tar_bytes(files, gz=True):
             info.mtime = 1700000000
             t.addfile(info, io.BytesIO(data) if data is not None else None)
     raw = buf.getvalue()
+    if not end:
+        raw = raw.rstrip(b"\0")
+        raw += b"\0" * (-len(raw) % 512)
     return gzip.compress(raw, mtime=0) if gz else raw
 
 
@@ -42,34 +46,57 @@ def write(path, data):
         f.write(data)
 
 
+def ar(members):
+    data = b"!<arch>\n"
+    for name, body in members:
+        data += ("%-16s%-12d%-6d%-6d%-8s%-10d`\n" % (name, 1700000000, 0, 0, "100644", len(body))).encode()
+        data += body + (b"\n" if len(body) % 2 else b"")
+    return data
+
+
+def files_for(name, ver):
+    return [("usr/", None), ("usr/share/", None), ("usr/share/%s/" % name, None),
+            ("usr/share/%s/version" % name, ("%s %s\n" % (name, ver)).encode())]
+
+
 if os.path.isdir(out):
     shutil.rmtree(out)
 os.makedirs(out)
 gpg("--quick-gen-key", "Repo Test <repo@test>", "rsa3072", "sign", "never")
+gpg("--quick-gen-key", "Other Test <other@test>", "ed25519", "sign", "never")
 write(os.path.join(out, "keys", "debian", "repo.asc"), gpg("--export", "--armor", "repo@test"))
+write(os.path.join(out, "keys", "arch", "repo.asc"), gpg("--export", "--armor", "repo@test"))
 
+deb_root = os.path.join(out, "debian")
 stanzas = [
-    ("hello", "2.10-3", "amd64", "Depends: libgreet (>= 1.2), base-files | base-tools\n", "Friendly greeter"),
+    ("hello", "2.10-3", "amd64", "Depends: libgreet (>= 1.2), greet-data | base-files\n", "Friendly greeter"),
     ("libgreet", "1.4-1", "amd64", "Provides: libgreet-abi (= 1)\n", "Greeting library"),
+    ("greet-data", "1.0-1", "all", "", "Greeting words"),
+    ("hello-legacy", "1.0-1", "amd64", "Conflicts: hello\n", "Old greeter"),
+    ("broken", "1.0-1", "amd64", "Depends: missing-thing (>= 2)\n", "Needs something absent"),
     ("tools-doc", "1:0.9~rc1-2", "all", "Conflicts: tools-doc-old\nBreaks: hello (<< 2.0)\n", "Tool manuals"),
     ("arm-only", "1.0-1", "arm64", "", "Not for this machine"),
+    ("selfish", "1.0-1", "amd64", "Depends: rival | greet-data, rival\n", "Needs a package that refuses it"),
+    ("rival", "1.0-1", "all", "Conflicts: selfish\n", "Refuses selfish"),
 ]
 packages = ""
 for name, ver, arch, extra, desc in stanzas:
-    deb = ("%s %s\n" % (name, ver)).encode()
-    packages += ("Package: %s\nVersion: %s\nArchitecture: %s\n%sFilename: pool/main/%s/%s_%s_%s.deb\n"
-                 "Size: %d\nSHA256: %s\nDescription: %s\n long text\n .\n more\n\n"
-                 % (name, ver, arch, extra, name[0], name, ver.split(":")[-1], arch, len(deb),
-                    hashlib.sha256(deb).hexdigest(), desc))
+    control = "Package: %s\nVersion: %s\nArchitecture: %s\n%sDescription: %s\n" % (name, ver, arch, extra, desc)
+    deb = ar([("debian-binary", b"2.0\n"),
+              ("control.tar.xz", lzma.compress(tar_bytes([("./control", control.encode())], gz=False))),
+              ("data.tar.xz", lzma.compress(tar_bytes(files_for(name, ver), gz=False)))])
+    fname = "pool/main/%s/%s_%s_%s.deb" % (name[0], name, ver.split(":")[-1], arch)
+    write(os.path.join(deb_root, fname), deb)
+    packages += ("Package: %s\nVersion: %s\nArchitecture: %s\n%sFilename: %s\nSize: %d\nSHA256: %s\n"
+                 "Description: %s\n long text\n .\n more\n\n"
+                 % (name, ver, arch, extra, fname, len(deb), hashlib.sha256(deb).hexdigest(), desc))
 pxz = lzma.compress(packages.encode(), format=lzma.FORMAT_XZ, check=lzma.CHECK_CRC64)
-deb_root = os.path.join(out, "debian")
 write(os.path.join(deb_root, "dists", "stable", "main", "binary-amd64", "Packages.xz"), pxz)
 release = ("Origin: Test\nSuite: stable\nDate: Sat, 01 Jan 2026 00:00:00 UTC\n"
            "Valid-Until: Wed, 01 Jan 2098 00:00:00 UTC\nSHA256:\n %s %d main/binary-amd64/Packages.xz\n"
            " %s %d main/binary-amd64/Packages\n"
            % (hashlib.sha256(pxz).hexdigest(), len(pxz), hashlib.sha256(packages.encode()).hexdigest(), len(packages)))
-write(os.path.join(deb_root, "dists", "stable", "InRelease"),
-      gpg("-u", "repo@test", "--clearsign", data=release.encode()))
+write(os.path.join(deb_root, "dists", "stable", "InRelease"), gpg("-u", "repo@test", "--clearsign", data=release.encode()))
 write(os.path.join(deb_root, "dists", "tampered", "InRelease"),
       gpg("-u", "repo@test", "--clearsign", data=release.replace("Suite: stable", "Suite: tampered").encode()))
 write(os.path.join(deb_root, "dists", "tampered", "main", "binary-amd64", "Packages.xz"),
@@ -77,40 +104,86 @@ write(os.path.join(deb_root, "dists", "tampered", "main", "binary-amd64", "Packa
 write(os.path.join(deb_root, "older-InRelease"), gpg("-u", "repo@test", "--clearsign", data=release.replace(
     "Date: Sat, 01 Jan 2026", "Date: Wed, 01 Jan 2025").encode()))
 write(os.path.join(deb_root, "dists", "wrong", "InRelease"), gpg("-u", "repo@test", "--clearsign", data=release.encode()))
+ucontrol = "Package: libgreet\nVersion: 1.6-1\nArchitecture: amd64\nDescription: Greeting library\n"
+udeb = ar([("debian-binary", b"2.0\n"),
+           ("control.tar.xz", lzma.compress(tar_bytes([("./control", ucontrol.encode())], gz=False))),
+           ("data.tar.xz", lzma.compress(tar_bytes(files_for("libgreet", "1.6-1"), gz=False)))])
+write(os.path.join(deb_root, "pool/main/l/libgreet_1.6-1_amd64.deb"), udeb)
+upk = ("Package: libgreet\nVersion: 1.6-1\nArchitecture: amd64\nFilename: pool/main/l/libgreet_1.6-1_amd64.deb\n"
+       "Size: %d\nSHA256: %s\nDescription: Greeting library\n\n" % (len(udeb), hashlib.sha256(udeb).hexdigest()))
+uxz = lzma.compress(upk.encode(), format=lzma.FORMAT_XZ)
+write(os.path.join(deb_root, "dists", "updates", "main", "binary-amd64", "Packages.xz"), uxz)
+urel = ("Suite: updates\nDate: Sat, 01 Jan 2026 00:00:00 UTC\nSHA256:\n %s %d main/binary-amd64/Packages.xz\n"
+        % (hashlib.sha256(uxz).hexdigest(), len(uxz)))
+write(os.path.join(deb_root, "dists", "updates", "InRelease"), gpg("-u", "repo@test", "--clearsign", data=urel.encode()))
 expired = release.replace("2098", "2020").replace("Suite: stable", "Suite: old")
 write(os.path.join(deb_root, "dists", "old", "InRelease"), gpg("-u", "repo@test", "--clearsign", data=expired.encode()))
 write(os.path.join(deb_root, "dists", "old", "main", "binary-amd64", "Packages.xz"), pxz)
 
+arch_base = os.path.join(out, "arch", "core", "os", "x86_64")
 arch_files = []
-for name, ver, deps, desc in [("hello", "2.12-1", ["glibc>=2.38", "libgreet"], "Friendly greeter"),
-                              ("libgreet", "1.5-2", [], "Greeting library"),
-                              ("any-data", "3-1", [], "Shared data")]:
+for name, ver, deps, desc, signer in [("hello", "2.12-1", ["libgreet>=1.5", "sh"], "Friendly greeter", "repo@test"),
+                                      ("libgreet", "1.5-2", [], "Greeting library", "repo@test"),
+                                      ("tiny-sh", "1.0-1", [], "A shell provider", "repo@test"),
+                                      ("any-data", "3-1", [], "Shared data", "repo@test"),
+                                      ("forged", "1.0-1", [], "Signed by an unknown key", "other@test")]:
     arch = "any" if name == "any-data" else "x86_64"
     fname = "%s-%s-%s.pkg.tar.zst" % (name, ver, arch)
-    desc_text = "%%FILENAME%%\n%s\n\n%%NAME%%\n%s\n\n%%VERSION%%\n%s\n\n%%DESC%%\n%s\n\n%%CSIZE%%\n10\n\n" \
-                "%%SHA256SUM%%\n%s\n\n%%PGPSIG%%\nAAAA\n\n%%ARCH%%\n%s\n\n" % (
-                    fname, name, ver, desc, "0" * 64, arch)
+    pkginfo = "pkgname = %s\npkgver = %s\n" % (name, ver)
+    raw = tar_bytes([(".PKGINFO", pkginfo.encode())] + files_for(name, ver), gz=False)
+    pkg = subprocess.run(["zstd", "-q", "-c"], input=raw, check=True, capture_output=True).stdout
+    write(os.path.join(arch_base, fname), pkg)
+    sig = gpg("-u", signer, "--detach-sign", data=pkg)
+    desc_text = "%%FILENAME%%\n%s\n\n%%NAME%%\n%s\n\n%%VERSION%%\n%s\n\n%%DESC%%\n%s\n\n%%CSIZE%%\n%d\n\n" \
+                "%%SHA256SUM%%\n%s\n\n%%PGPSIG%%\n%s\n\n%%ARCH%%\n%s\n\n" % (
+                    fname, name, ver, desc, len(pkg), hashlib.sha256(pkg).hexdigest(),
+                    base64.b64encode(sig).decode(), arch)
     if deps:
         desc_text += "%%DEPENDS%%\n%s\n\n" % "\n".join(deps)
     if name == "libgreet":
         desc_text += "%PROVIDES%\nlibgreet.so=1-64\n\n"
+    if name == "tiny-sh":
+        desc_text += "%PROVIDES%\nsh\n\n"
     arch_files.append(("%s-%s/" % (name, ver), None))
     arch_files.append(("%s-%s/desc" % (name, ver), desc_text.encode()))
-write(os.path.join(out, "arch", "core", "os", "x86_64", "core.db"), tar_bytes(arch_files))
-write(os.path.join(out, "keys", "arch", "repo.asc"), gpg("--export", "--armor", "repo@test"))
+write(os.path.join(arch_base, "core.db"), tar_bytes(arch_files))
 
 key = os.path.join(home, "apk.rsa")
 subprocess.run(["openssl", "genrsa", "-out", key, "2048"], check=True, capture_output=True)
 pub = subprocess.run(["openssl", "rsa", "-in", key, "-pubout"], check=True, capture_output=True).stdout
 write(os.path.join(out, "keys", "alpine", "test@bishop-1.rsa.pub"), pub)
-index = ("C:Q1%s\nP:hello\nV:2.12-r0\nA:x86_64\nS:100\nT:Friendly greeter\nD:so:libc.musl-x86_64.so.1 libgreet>=1.2 !hello-old\n\n"
-         "C:Q1%s\nP:libgreet\nV:1.5-r1\nA:x86_64\nS:50\nT:Greeting library\np:so:libgreet.so.1=1.5\n\n" % (
-             "AAAAAAAAAAAAAAAAAAAAAAAAAAA=", "BBBBBBBBBBBBBBBBBBBBBBBBBBB="))
-content = tar_bytes([("DESCRIPTION", b"test"), ("APKINDEX", index.encode())])
-sig = subprocess.run(["openssl", "dgst", "-sha1", "-sign", key], input=content, check=True,
-                     capture_output=True).stdout
-signature = tar_bytes([(".SIGN.RSA.test@bishop-1.rsa.pub", sig)])
+
+
+def rsa_sign(data):
+    return subprocess.run(["openssl", "dgst", "-sha1", "-sign", key], input=data, check=True,
+                          capture_output=True).stdout
+
+
 apk_dir = os.path.join(out, "alpine", "main", "x86_64")
+index = ""
+for name, ver, deps, prov, desc in [("hello", "2.12-r0", "so:libgreet.so.1 libgreet>=1.2 !hello-old", "",
+                                     "Friendly greeter"),
+                                    ("libgreet", "1.5-r1", "", "so:libgreet.so.1=1.5", "Greeting library"),
+                                    ("hello-old", "1.0-r0", "", "", "Old greeter"),
+                                    ("swapped", "1.0-r0", "", "", "Data does not match its control part")]:
+    data = tar_bytes(files_for(name, ver))
+    claimed = data
+    if name == "swapped":
+        data = tar_bytes(files_for("other", ver))
+    pkginfo = "pkgname = %s\npkgver = %s\ndatahash = %s\n" % (name, ver, hashlib.sha256(claimed).hexdigest())
+    control = tar_bytes([(".PKGINFO", pkginfo.encode())], end=False)
+    signature = tar_bytes([(".SIGN.RSA.test@bishop-1.rsa.pub", rsa_sign(control))], end=False)
+    write(os.path.join(apk_dir, "%s-%s.apk" % (name, ver)), signature + control + data)
+    index += "C:Q1%s\nP:%s\nV:%s\nA:x86_64\nS:%d\nT:%s\n" % (
+        base64.b64encode(hashlib.sha1(control).digest()).decode(), name, ver,
+        len(signature + control + data), desc)
+    if deps:
+        index += "D:%s\n" % deps
+    if prov:
+        index += "p:%s\n" % prov
+    index += "\n"
+content = tar_bytes([("DESCRIPTION", b"test"), ("APKINDEX", index.encode())])
+signature = tar_bytes([(".SIGN.RSA.test@bishop-1.rsa.pub", rsa_sign(content))])
 write(os.path.join(apk_dir, "APKINDEX.tar.gz"), signature + content)
 forged = tar_bytes([("DESCRIPTION", b"test"), ("APKINDEX", index.replace("2.12-r0", "9.99-r0").encode())])
 write(os.path.join(out, "alpine", "bad", "x86_64", "APKINDEX.tar.gz"), signature + forged)

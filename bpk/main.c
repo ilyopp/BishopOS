@@ -15,7 +15,7 @@
 #include "source.h"
 
 const char *root = "";
-int force, verbose;
+int force, verbose, nodeps;
 static int recovering;
 static unsigned tmp_counter;
 
@@ -614,7 +614,7 @@ static int user_modified(const struct pkg *old, const char *path)
 	return r;
 }
 
-static void copy_file(const char *src, const char *dst)
+void copy_file(const char *src, const char *dst)
 {
 	struct stat st;
 	if (lstat(src, &st) < 0)
@@ -1079,9 +1079,9 @@ void install_staged(char *staging, struct pkg *p, char **batch, int nbatch)
 	if (!*root && find_entry(p, "sbin/init") && running_bishop() && kill(1, SIGHUP) < 0 && errno != EPERM)
 		warn("could not ask init to restart: %s", strerror(errno));
 	if (old)
-		printf("upgraded %s %s-%s -> %s-%s\n", p->name, old->version, old->release, p->version, p->release);
+		printf("upgraded %s %s -> %s\n", p->name, pkg_ver(old), pkg_ver(p));
 	else
-		printf("installed %s %s-%s\n", p->name, p->version, p->release);
+		printf("installed %s %s\n", p->name, pkg_ver(p));
 	free_pkg(p);
 	free_pkg(old);
 	free(jtext);
@@ -1384,30 +1384,67 @@ static int run_plan(struct plan *pl, char **files, int nfiles)
 	return 0;
 }
 
+int is_foreign_spec(const char *a)
+{
+	const char *slash = strchr(a, '/');
+	size_t l = strlen(a);
+	char *src;
+	int r;
+	if (!slash || slash == a || strchr(slash + 1, '/') || !slash[1] || *a == '.' || (l > 4 && !strcmp(a + l - 4, ".bpk")))
+		return 0;
+	load_sources();
+	src = fmt("%.*s", (int)(slash - a), a);
+	r = find_source(src) != NULL;
+	free(src);
+	return r;
+}
+
 static int is_file_arg(const char *a)
 {
 	size_t l = strlen(a);
-	return strchr(a, '/') || (l > 4 && !strcmp(a + l - 4, ".bpk"));
+	return !is_foreign_spec(a) && (strchr(a, '/') || (l > 4 && !strcmp(a + l - 4, ".bpk")));
+}
+
+const char *pkg_ver(const struct pkg *p)
+{
+	static char buf[4][600];
+	static int slot;
+	char *b = buf[slot++ & 3];
+	snprintf(b, 600, *p->release ? "%s-%s" : "%s", p->version, p->release);
+	return b;
 }
 
 static int cmd_install(int argc, char **argv)
 {
 	struct plan pl = { 0 };
-	char **files = xmalloc((argc + 1) * sizeof *files);
-	int i, nfiles = 0, names = 0;
+	char **files = xmalloc((argc + 1) * sizeof *files), **foreign = xmalloc((argc + 1) * sizeof *foreign);
+	int i, nfiles = 0, names = 0, nforeign = 0;
 	if (!argc)
 		die("install: no package given");
 	lock_db();
 	for (i = 0; i < argc; i++) {
-		if (is_file_arg(argv[i]))
+		if (is_foreign_spec(argv[i]))
+			foreign[nforeign++] = argv[i];
+		else if (is_file_arg(argv[i]))
 			files[nfiles++] = argv[i];
 		else
 			names++;
 	}
+	for (i = 0; i < nfiles; i++) {
+		size_t l = strlen(files[i]);
+		if (access(files[i], F_OK) < 0 && !(l > 4 && !strcmp(files[i] + l - 4, ".bpk")))
+			die("%s: neither a package file nor SOURCE/NAME with a configured source", files[i]);
+	}
+	if (nforeign && !names && !nfiles) {
+		foreign_install(foreign, nforeign);
+		free(files);
+		free(foreign);
+		return 0;
+	}
 	if (names) {
 		load_repos();
 		for (i = 0; i < argc; i++)
-			if (!is_file_arg(argv[i])) {
+			if (!is_file_arg(argv[i]) && !is_foreign_spec(argv[i])) {
 				struct pkg *inst = db_load(argv[i]);
 				size_t before = pl.n;
 				resolve(&pl, argv[i], 1);
@@ -1417,9 +1454,12 @@ static int cmd_install(int argc, char **argv)
 			}
 	}
 	run_plan(&pl, files, nfiles);
+	if (nforeign)
+		foreign_install(foreign, nforeign);
 	free(pl.v);
 	free(pl.visiting);
 	free(files);
+	free(foreign);
 	return 0;
 }
 
@@ -1429,13 +1469,14 @@ static int cmd_upgrade(void)
 	int n, i;
 	char **names;
 	lock_db();
+	load_sources();
 	load_repos();
 	names = db_names(&n);
 	for (i = 0; i < n; i++)
 		resolve(&pl, names[i], 0);
-	if (!pl.n)
-		printf("everything is up to date\n");
 	run_plan(&pl, NULL, 0);
+	if (!foreign_upgrade() && !pl.n)
+		printf("everything is up to date\n");
 	for (i = 0; i < n; i++)
 		free(names[i]);
 	free(names);
@@ -1558,13 +1599,16 @@ static void remove_files(struct pkg *p, char **names, int n, struct pkg **all)
 	}
 }
 
-static int cmd_remove(int argc, char **argv)
+int remove_packages(int argc, char **argv)
 {
 	char **names;
 	struct pkg **all;
 	int n, i, j, k;
 	if (!argc)
 		die("remove: no package given");
+	for (k = 0; k < argc; k++)
+		if (is_foreign_spec(argv[k]))
+			return foreign_remove(argv, argc);
 	lock_db();
 	load_all(&names, &n, &all);
 	for (k = 0; k < argc; k++) {
@@ -1605,7 +1649,7 @@ static int cmd_remove(int argc, char **argv)
 		unlink(db);
 		fsync_dir(db);
 		journal_clear();
-		printf("removed %s %s-%s\n", p->name, p->version, p->release);
+		printf("removed %s %s\n", p->name, pkg_ver(p));
 		free(db);
 		free(jtext);
 		free_pkg(p);
@@ -1621,12 +1665,12 @@ static int cmd_list(void)
 	for (i = 0; i < n; i++) {
 		struct pkg *p = db_load(names[i]);
 		if (p)
-			printf("%s %s-%s\n", p->name, p->version, p->release);
+			printf("%s %s\n", p->name, pkg_ver(p));
 		free_pkg(p);
 		free(names[i]);
 	}
 	free(names);
-	return 0;
+	return foreign_list();
 }
 
 static struct pkg *need(const char *name)
@@ -1668,11 +1712,18 @@ static int cmd_files(int argc, char **argv)
 {
 	int i;
 	for (i = 0; i < argc; i++) {
-		struct pkg *p = need(argv[i]);
+		const char *saved = root, *name = argv[i];
+		char *sroot = foreign_root(argv[i], &name);
+		struct pkg *p;
 		size_t k;
+		if (sroot)
+			root = sroot;
+		p = need(name);
 		for (k = 0; k < p->nent; k++)
 			printf("/%s%s\n", p->ent[k].path, p->ent[k].type == 'd' ? "/" : "");
 		free_pkg(p);
+		root = saved;
+		free(sroot);
 	}
 	return 0;
 }
@@ -2026,7 +2077,7 @@ static int cmd_build(int argc, char **argv)
 
 static void usage(void)
 {
-	dprintf(2, "usage: bpk [-r root] [-R repo] [-f] [-v] command [args]\n"
+	dprintf(2, "usage: bpk [-r root] [-R repo] [-f] [-n] [-v] command [args]\n"
 		   "  build [-o dir] recipe-dir   build a package from a recipe\n"
 		   "  install name|file.bpk...    install packages and their dependencies\n"
 		   "  upgrade                     upgrade every package with a newer version\n"
@@ -2061,6 +2112,8 @@ int main(int argc, char **argv)
 			force = 1;
 		else if (!strcmp(argv[i], "-v"))
 			verbose = 1;
+		else if (!strcmp(argv[i], "-n"))
+			nodeps = 1;
 		else
 			usage();
 	}
@@ -2093,7 +2146,7 @@ int main(int argc, char **argv)
 	if (!strcmp(cmd, "index"))
 		return cmd_index(argc, argv);
 	if (!strcmp(cmd, "remove"))
-		return cmd_remove(argc, argv);
+		return remove_packages(argc, argv);
 	if (!strcmp(cmd, "list"))
 		return cmd_list();
 	if (!strcmp(cmd, "info"))

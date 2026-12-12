@@ -18,23 +18,28 @@ recipe; installed packages are recorded in `/var/lib/bpk`.
 | `bpk search [word...]` | packages offered by the repositories and the foreign sources |
 | `bpk info name...` | version, description, dependencies, size |
 | `bpk info source/name...` | a package of a foreign source, as its index describes it |
+| `bpk install source/name...` | installs foreign packages and their dependencies from that source |
+| `bpk remove source/name...` | removes foreign packages, refusing if another one of the source still needs them |
+| `bpk files source/name...` | files of an installed foreign package |
 | `bpk files name...` | files installed by a package |
 | `bpk owner path...` | package that installed a file |
 | `bpk check [name...]` | compares installed files with their recorded SHA-256, type, mode and link target |
 
 Options, before the command: `-r root` works on another root directory (used to assemble the disk image),
 `-R dir` adds a repository, `-f` overrides conflict and dependency checks or reinstalls the same version,
-`-v` reports successful checks.
+`-n` installs foreign packages without their dependencies, `-v` reports successful checks.
 
 ## Foreign sources
 
 bpk also reads the repositories of Debian (and Ubuntu), Arch and Alpine. Each source is a line of
-`/etc/bpk.conf`; several lines with the same name form one source:
+`/etc/bpk.conf` or `/etc/bpk/sources`; several lines with the same name form one source. The
+`bpk-keys` package installs the keys below and these defaults in `/etc/bpk/sources` (edit or empty
+it to choose your own; `stable` and `latest-stable` follow each new release):
 
-    source debian deb https://deb.debian.org/debian trixie main contrib
-    source debian deb https://security.debian.org/debian-security trixie-security main
+    source debian deb https://deb.debian.org/debian stable main
+    source debian deb https://security.debian.org/debian-security stable-security main
     source arch arch https://geo.mirror.pkgbuild.com core extra
-    source alpine apk https://dl-cdn.alpinelinux.org/alpine/v3.23 main community
+    source alpine apk https://dl-cdn.alpinelinux.org/alpine/latest-stable main community
 
 The words after the URL are the suite and components (deb) or the repository names (arch, apk).
 URLs may be `https://`, `http://` or `file:///` (a local mirror or a USB stick).
@@ -60,6 +65,34 @@ written atomically: when a download or a check fails, the previous index stays. 
 kept in one notation for all formats (`name>=1.2`, alternatives joined by `|`), and each package keeps
 the checksum its format provides for the later download. The three public sources above give about
 115,000 packages and update in about ten seconds.
+
+### Installing
+
+Each source installs into its own tree, `/var/lib/bpk/roots/NAME/`, with its own package database
+inside it: Debian's glibc, Arch's glibc and Alpine's musl never share a file, so the sources cannot
+conflict with each other or with Bishop. Inside one source, bpk resolves dependencies with that
+format's own rules: versioned relations, virtual packages (`Provides`), alternatives (`a | b`, the
+first that can be satisfied wins), conflicts and Debian's `Breaks`, and cycles. A failed alternative
+is undone before the next one is tried.
+
+Before anything is unpacked, each package is checked against its signed index:
+
+| Type | Check |
+|------|-------|
+| deb | size and SHA-256 from the signed `Packages` |
+| arch | size and SHA-256 from the database, and the OpenPGP signature of the package itself (`%PGPSIG%`) |
+| apk | SHA-1 of the control part from the signed index, then the SHA-256 of the data part from the control part |
+
+The package is then unpacked and installed with the same journal and conflict checks as a Bishop
+package (`bpk check -r /var/lib/bpk/roots/NAME` verifies it later). Maintainer scripts are kept in
+`/var/lib/bpk/scripts/NAME` inside the tree, not run. Downloads stay in `/var/cache/bpk/NAME`.
+`bpk upgrade` also upgrades the foreign packages that have a newer version.
+
+`tests/data/deb-version-pairs` holds 2000 random Debian version pairs; bpk orders all of them as
+Debian's own `dpkg --compare-versions` does, checked inside Bishop with the dpkg of the debian source.
+
+Arch signing subkeys count only with their embedded back-signature; SHA-1 self-signatures are accepted
+only when made before 2019, as GnuPG does, which every current Arch packager key passes.
 
 `tools/gen-source-fixtures.py` builds small signed repositories for `tests/cmd/bpksources.bsh`.
 
@@ -136,6 +169,7 @@ restarts itself on the new binary and keeps its shell, so `/` can still be remou
 | Package | Content |
 |---------|---------|
 | `filesystem` | directory layout, `/etc/bpk.conf`, `/etc/os-release` |
+| `bpk-keys` | keys of the Debian, Arch and Alpine archives, default foreign sources |
 | `libc` | `/usr/include`, `/usr/lib/libc.a`, start files |
 | `bsh` | `/bin/bsh`, `/bin/sh` |
 | `utils` | every command in `cmd/` except make, bpk and bedit |

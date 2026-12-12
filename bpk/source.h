@@ -36,6 +36,7 @@ int fetch(const char *url, const char *dest);
 int fetch_checked(const char *url, const char *dest, unsigned long long size, const char *sha256);
 int ix_add(struct buf *, const struct fpkg *);
 struct fpkg *read_index(const struct source *, size_t *n);
+struct fpkg *parse_index(char *text, size_t *n);
 void free_index(struct fpkg *, size_t n);
 unsigned char *read_bin(const char *path, size_t *len);
 size_t b64_decode(const char *in, unsigned char *out, size_t max);
@@ -48,6 +49,15 @@ int apk_check_signature(struct source *, const unsigned char *data, size_t len, 
 
 int vercmp_type(const char *type, const char *a, const char *b);
 int cmd_vercmp(int argc, char **argv);
+long *solve(const char *type, struct fpkg *avail, size_t navail, struct fpkg *inst, size_t ninst, char **names,
+	    int nnames, int upgrade, size_t *count);
+int foreign_install(char **specs, int n);
+int foreign_upgrade(void);
+int foreign_remove(char **specs, int n);
+int foreign_list(void);
+char *foreign_root(const char *spec, const char **name);
+struct fpkg *read_installed(size_t *n);
+const char *still_needed(const char *type, struct fpkg *inst, size_t n, char **gone, int ngone);
 int cmd_update(int argc, char **argv);
 int foreign_search(int argc, char **argv);
 int foreign_info(const char *spec);
