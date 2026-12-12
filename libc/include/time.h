@@ -35,6 +35,10 @@ struct tm *localtime_r(const time_t *, struct tm *);
 struct tm *localtime(const time_t *);
 time_t timegm(struct tm *);
 time_t mktime(struct tm *);
+void tzset(void);
+extern char *tzname[2];
+extern long timezone;
+extern int daylight;
 size_t strftime(char *, size_t, const char *, const struct tm *);
 int nanosleep(const struct timespec *, struct timespec *);
 

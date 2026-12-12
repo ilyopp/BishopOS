@@ -6,13 +6,13 @@ UEFI mode (Secure Boot off), log in as `root` and run
     bishop-install
 
 It lists the disks, asks which one to use and makes you type its name a second time, because the
-whole disk is erased. Then it asks a name for the computer, a keyboard layout and a name for your user, and:
+whole disk is erased. Then it asks a name for the computer, a keyboard layout, a time zone and a name for your user, and:
 
 1. writes a GPT partition table: a 256 MiB EFI partition and one Bishop partition (`disk gpt`);
 2. formats them, FAT32 and ext4 (`mkfs`);
 3. installs every package from the stick with `bpk`, the kernel included (package `linux`, which
    puts it in `/boot/efi/EFI/bishop/bishop.efi`, so `bpk upgrade` updates it);
-4. writes `/etc/fstab`, `/etc/hostname` and `/etc/keymap`;
+4. writes `/etc/fstab`, `/etc/hostname`, `/etc/keymap` and the `/etc/localtime` link;
 5. asks the password of root and of your user, who joins the `wheel` group;
 6. copies the kernel to `EFI/BOOT/BOOTX64.EFI` (what a
    firmware starts when it has no entry for Bishop) and adds a boot entry named Bishop that
@@ -34,6 +34,7 @@ own small initramfs. Nothing is copied from the internet.
 | `mount -a` | mounts what `/etc/fstab` lists (`/etc/rc` runs it at boot); sources may be `UUID=` or `LABEL=` |
 | `chroot DIR [command]` | runs a command with DIR as `/` |
 | `keymap [name]` | lists the keyboard layouts, or switches the console to one (`/etc/rc` reads `/etc/keymap`) |
+| `ln -sf /usr/share/zoneinfo/Europe/Paris /etc/localtime` | changes the time zone (`TZ=America/New_York` for one program); the clock of the computer stays in UTC |
 | `hostname [name]` | shows or sets the name of the computer (`/etc/rc` reads `/etc/hostname`) |
 
 `mkfs` makes ext4 with a journal, extents, directory hashing and lazy inode tables: the kernel

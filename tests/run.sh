@@ -10,7 +10,7 @@ for t in "$root"/tests/bsh/*.bsh "$root"/tests/cmd/*.bsh; do
 	work=$(mktemp -d)
 	mkdir "$work/w"
 	cp "$t" "$work/$name.bsh"
-	(cd "$work/w" && env -i PATH="$bin" HOME="$work/w" TESTDATA="$TESTDATA" "$bin/bsh" "../$name.bsh") > "$work.out" 2>&1
+	(cd "$work/w" && env -i TZ=UTC0 PATH="$bin" HOME="$work/w" TESTDATA="$TESTDATA" "$bin/bsh" "../$name.bsh") > "$work.out" 2>&1
 	if diff -u "${t%.bsh}.out" "$work.out" > "$work.diff"; then
 		pass=$((pass + 1))
 	else

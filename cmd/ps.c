@@ -155,7 +155,7 @@ static void start_time(struct proc *p, char *buf, size_t size)
 {
 	time_t t = boot + p->start / HZ, now = time(NULL);
 	struct tm tm;
-	gmtime_r(&t, &tm);
+	localtime_r(&t, &tm);
 	strftime(buf, size, now - t < 86400 ? "%H:%M" : "%b%d", &tm);
 }
 

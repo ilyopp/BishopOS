@@ -23,7 +23,7 @@ static int parse(const char *s, time_t *t)
 	struct tm tm;
 	const char *p = s;
 	char *end;
-	int y, mo, d, h = 0, mi = 0, sec = 0;
+	int y, mo, d, h = 0, mi = 0, sec = 0, utc = 0;
 	while (*p == ' ')
 		p++;
 	if (*p == '@') {
@@ -43,8 +43,10 @@ static int parse(const char *s, time_t *t)
 	}
 	while (*p == ' ')
 		p++;
-	if (*p == 'Z' || !strcmp(p, "UTC"))
+	if (*p == 'Z' || !strcmp(p, "UTC")) {
 		p += strlen(p);
+		utc = 1;
+	}
 	if (*p || mo < 1 || mo > 12 || d < 1 || h > 23 || mi > 59 || sec > 60)
 		return -1;
 	{
@@ -60,7 +62,8 @@ static int parse(const char *s, time_t *t)
 	tm.tm_hour = h;
 	tm.tm_min = mi;
 	tm.tm_sec = sec;
-	*t = timegm(&tm);
+	tm.tm_isdst = -1;
+	*t = utc ? timegm(&tm) : mktime(&tm);
 	return 0;
 }
 
@@ -80,16 +83,17 @@ int main(int argc, char **argv)
 		if (a[0] == '+') {
 			fmt = a + 1;
 		} else if (!strcmp(a, "-u") || !strcmp(a, "--utc")) {
+			setenv("TZ", "UTC0", 1);
 		} else if (!strcmp(a, "-R")) {
 			fmt = "%a, %d %b %Y %H:%M:%S %z";
 		} else if (!strcmp(a, "-I") || !strcmp(a, "-Idate")) {
 			fmt = "%Y-%m-%d";
 		} else if (!strcmp(a, "-Ihours")) {
-			fmt = "%Y-%m-%dT%H+00:00";
+			fmt = "%Y-%m-%dT%H%:z";
 		} else if (!strcmp(a, "-Iminutes")) {
-			fmt = "%Y-%m-%dT%H:%M+00:00";
+			fmt = "%Y-%m-%dT%H:%M%:z";
 		} else if (!strcmp(a, "-Iseconds")) {
-			fmt = "%Y-%m-%dT%H:%M:%S+00:00";
+			fmt = "%Y-%m-%dT%H:%M:%S%:z";
 		} else if (!strcmp(a, "-d") || !strncmp(a, "-d", 2) || !strncmp(a, "--date=", 7)) {
 			const char *v = !strncmp(a, "--date=", 7) ? a + 7 : a[2] ? a + 2 : argv[++i];
 			if (!v) {
@@ -132,7 +136,7 @@ int main(int argc, char **argv)
 			return 1;
 		}
 	}
-	gmtime_r(&t, &tm);
+	localtime_r(&t, &tm);
 	strftime(out, sizeof out, fmt, &tm);
 	printf("%s\n", out);
 	return 0;

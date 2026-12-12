@@ -107,7 +107,7 @@ static void list_long(const char *name, unsigned mode, unsigned long long uid, u
 		perm[5] = mode & 010 ? 's' : 'S';
 	if (mode & 01000)
 		perm[8] = mode & 01 ? 't' : 'T';
-	strftime(date, sizeof date, "%b %e %H:%M %Y", gmtime(&t));
+	strftime(date, sizeof date, "%b %e %H:%M %Y", localtime(&t));
 	printf("%s %llu/%llu %6llu %s %s\n", perm, uid, gid, size, date, name);
 }
 

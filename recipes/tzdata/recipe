@@ -1,0 +1,13 @@
+. "$RECIPE/../common.sh"
+name=tzdata
+desc="Time zones of the world, for /etc/localtime"
+build() { :; }
+package() {
+	src=${ZONEINFO:-/usr/share/zoneinfo}
+	mkdir -p "$PKG/usr/share/zoneinfo"
+	for f in "$src"/*; do
+		case ${f##*/} in posix | right | posixrules | localtime | *.zi | *.tab | leapseconds | leap-seconds.list | SECURITY) continue ;; esac
+		cp -RL "$f" "$PKG/usr/share/zoneinfo/"
+	done
+	cp "$src/zone1970.tab" "$PKG/usr/share/zoneinfo/"
+}

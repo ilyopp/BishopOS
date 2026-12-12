@@ -263,10 +263,14 @@ static void stamp(struct file *f)
 		t = now.tv_sec;
 		ns = now.tv_nsec;
 	}
-	tm = gmtime(&t);
-	if (!tm || !strftime(buf, sizeof buf, "%Y-%m-%d %H:%M:%S", tm))
-		strcpy(buf, "1970-01-01 00:00:00");
-	printf("%s\t%s.%09lu +0000\n", f->name, buf, ns);
+	tm = localtime(&t);
+	if (!tm || !strftime(buf, sizeof buf, "%Y-%m-%d %H:%M:%S.", tm))
+		strcpy(buf, "1970-01-01 00:00:00.");
+	{
+		char z[8];
+		strftime(z, sizeof z, "%z", tm);
+		printf("%s\t%s%09lu %s\n", f->name, buf, ns, z);
+	}
 }
 
 static void normal(void)

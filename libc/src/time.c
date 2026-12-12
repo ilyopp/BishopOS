@@ -68,16 +68,6 @@ struct tm *gmtime(const time_t *t)
 	return gmtime_r(t, &tm);
 }
 
-struct tm *localtime_r(const time_t *t, struct tm *tm)
-{
-	return gmtime_r(t, tm);
-}
-
-struct tm *localtime(const time_t *t)
-{
-	return gmtime(t);
-}
-
 time_t timegm(struct tm *tm)
 {
 	long y = tm->tm_year + 1900L, m = tm->tm_mon;
@@ -92,11 +82,6 @@ time_t timegm(struct tm *tm)
 	t = t * 86400 + tm->tm_hour * 3600L + tm->tm_min * 60L + tm->tm_sec;
 	gmtime_r(&t, tm);
 	return t;
-}
-
-time_t mktime(struct tm *tm)
-{
-	return timegm(tm);
 }
 
 static const char *const wday[] = { "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday" };
@@ -223,7 +208,30 @@ static void fmt(struct sink *k, const char *f, const struct tm *tm)
 			else
 				num(k, iso_year % 100, 2, P('0'));
 			break;
-		case 'z': put(k, "+0000", 5); break;
+		case 'z':
+		case ':': {
+			long o = tm->tm_gmtoff < 0 ? -tm->tm_gmtoff : tm->tm_gmtoff;
+			char z[8];
+			if (c == ':' && f[1] != 'z') {
+				put(k, f - 1, 2);
+				break;
+			}
+			if (c == ':')
+				f++;
+			z[0] = tm->tm_gmtoff < 0 ? '-' : '+';
+			z[1] = '0' + o / 36000;
+			z[2] = '0' + o / 3600 % 10;
+			z[3] = ':';
+			z[4] = '0' + o / 600 % 6;
+			z[5] = '0' + o / 60 % 10;
+			if (c == ':')
+				put(k, z, 6);
+			else {
+				put(k, z, 3);
+				put(k, z + 4, 2);
+			}
+			break;
+		}
 		case 'Z': put(k, tm->tm_zone ? tm->tm_zone : "UTC", strlen(tm->tm_zone ? tm->tm_zone : "UTC")); break;
 		case '%': put(k, "%", 1); break;
 		default:
