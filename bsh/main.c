@@ -181,7 +181,10 @@ static void stream_loop(int fd, const char *name)
 			break;
 		if (r > 0 && check_source(buf.s, name) == P_INCOMPLETE)
 			continue;
-		run_source(buf.s, name);
+		if (syntax_only)
+			status = check_syntax(buf.s, name) ? 2 : status;
+		else
+			run_source(buf.s, name);
 		buf.len = 0;
 		buf.s[0] = 0;
 		if (r <= 0)
@@ -200,6 +203,7 @@ static int set_flags(const char *s)
 		case 'x': opt_xtrace = on; break;
 		case 'f': opt_noglob = on; break;
 		case 'i': interactive = on; break;
+		case 'n': syntax_only = on; break;
 		case 'l':
 		case 's':
 		case 'v':
@@ -256,6 +260,8 @@ int main(int argc, char **argv)
 			arg0 = argv[i++];
 		pos_set(argc - i, argv + i);
 		dash_c = 1;
+		if (syntax_only)
+			return check_syntax(cmd, NULL);
 		run_source(cmd, NULL);
 		shell_exit(status);
 	}
@@ -267,6 +273,8 @@ int main(int argc, char **argv)
 			dprintf(2, "bsh: %s: %s\n", file, strerror(errno));
 			return errno == ENOENT ? 127 : 126;
 		}
+		if (syntax_only)
+			return check_syntax(text, file);
 		run_source(text, file);
 		free(text);
 		shell_exit(status);

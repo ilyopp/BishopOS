@@ -926,12 +926,22 @@ static void recover(void)
 }
 
 static int lock_fd = -1;
+static char **lock_paths;
+static int nlock_paths;
 
 void lock_db(void)
 {
 	char *path;
 	setup_db();
 	path = fmt("%s/" DB_DIR "/lock", root);
+	{
+		int i;
+		for (i = 0; i < nlock_paths; i++)
+			if (!strcmp(path, lock_paths[i])) {
+				free(path);
+				return;
+			}
+	}
 	lock_fd = open(path, O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0644);
 	if (lock_fd < 0)
 		die("%s: %s", path, strerror(errno));
@@ -942,7 +952,8 @@ void lock_db(void)
 		if (flock(lock_fd, LOCK_EX) < 0)
 			die("%s: %s", path, strerror(errno));
 	}
-	free(path);
+	lock_paths = xrealloc(lock_paths, (nlock_paths + 1) * sizeof *lock_paths);
+	lock_paths[nlock_paths++] = path;
 	recover();
 }
 

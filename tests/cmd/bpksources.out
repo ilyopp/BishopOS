@@ -62,7 +62,7 @@ depends = so:libgreet.so.1 libgreet>=1.2
 provides =
 conflicts = hello-old
 url = alpine/main/x86_64/hello-2.12-r0.apk
-size = 710
+size = 711
 hash = sha1ctl:63996fb2c134bc141f9e2df2457e64c51629bc8c
 desc = Friendly greeter
 bpk: arm-only: not in the index of debian (try 'bpk update')

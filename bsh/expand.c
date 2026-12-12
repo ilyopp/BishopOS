@@ -956,6 +956,19 @@ static void walk(struct ex *x, const char *p, const char *end, int dq)
 			p = dollar(x, p + 1, end, dq);
 			continue;
 		}
+		if (!dq && (*p == '<' || *p == '>') && end - p > 2 && p[1] == '(' && p[2] == '\002') {
+			char *src, *path;
+			q = skip_group(p + 1, end, '(', ')');
+			src = xstrndup(p + 3, q - p >= 4 ? q - p - 4 : 0);
+			path = run_procsub(src, *p == '<');
+			for (save = 0; path[save]; save++)
+				put(x, path[save], A_Q);
+			mark(x);
+			free(path);
+			free(src);
+			p = q < end ? q + 1 : q;
+			continue;
+		}
 		put(x, *p++, lit);
 	}
 }

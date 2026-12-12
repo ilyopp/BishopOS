@@ -131,10 +131,10 @@ static int add_packages(struct buf *ix, char *text, const char *base)
 	char *stanza = text, *next;
 	int count = 0;
 	for (; stanza && *stanza; stanza = next) {
-		char *f[12];
+		char *f[13];
 		static const char *const keys[] = { "Package", "Version", "Architecture", "Depends", "Pre-Depends",
 						    "Provides", "Conflicts", "Breaks", "Filename", "Size", "SHA256",
-						    "Description" };
+						    "Description", "Essential" };
 		struct buf deps = { 0 }, prov = { 0 }, conf = { 0 };
 		struct fpkg p;
 		int i;
@@ -147,7 +147,7 @@ static int add_packages(struct buf *ix, char *text, const char *base)
 			stanza++;
 		if (!*stanza)
 			continue;
-		for (i = 0; i < 12; i++)
+		for (i = 0; i < 13; i++)
 			f[i] = field(stanza, keys[i]);
 		if (f[0] && f[1] && f[2] && f[8] && f[9] && f[10] && (!strcmp(f[2], "amd64") || !strcmp(f[2], "all")) &&
 		    !strstr(f[8], "..") && f[8][0] != '/') {
@@ -167,12 +167,13 @@ static int add_packages(struct buf *ix, char *text, const char *base)
 			p.f[F_SIZE] = f[9];
 			p.f[F_HASH] = fmt("sha256:%s", f[10]);
 			p.f[F_DESC] = f[11];
+			p.f[F_EXTRA] = f[12] && !strcmp(f[12], "yes") ? "essential" : NULL;
 			ix_add(ix, &p);
 			free(p.f[F_URL]);
 			free(p.f[F_HASH]);
 			count++;
 		}
-		for (i = 0; i < 12; i++)
+		for (i = 0; i < 13; i++)
 			free(f[i]);
 		free(deps.s);
 		free(prov.s);
@@ -279,12 +280,23 @@ int deb_update(struct source *s, struct buf *ix, const char *tmp)
 			free(until);
 		}
 		for (ci = 1; ci < m->nargs; ci++) {
-			char sha[65], *rel = fmt("%s/binary-amd64/Packages.xz", m->args[ci]);
-			char *purl = fmt("%s/dists/%s/%s", m->url, m->args[0], rel), *xz = fmt("%s/Packages.xz", tmp);
-			char *plain = fmt("%s/Packages", tmp), *ptext;
-			char *argv[] = { "xz", "-dc", xz, NULL };
-			unsigned long long size;
-			int bad = release_entry(text, rel, sha, &size) || fetch_checked(purl, xz, size, sha) || run(argv, plain);
+			static const char *const ext[][2] = { { ".xz", "xz" }, { ".gz", "gzip" }, { "", NULL } };
+			char sha[65], *rel = NULL, *purl, *packed, *plain = fmt("%s/Packages", tmp), *ptext = NULL;
+			unsigned long long size = 0;
+			int e, bad;
+			for (e = 0; e < 3; e++) {
+				free(rel);
+				rel = fmt("%s/binary-amd64/Packages%s", m->args[ci], ext[e][0]);
+				if (!release_entry(text, rel, sha, &size))
+					break;
+			}
+			purl = fmt("%s/dists/%s/%s", m->url, m->args[0], rel);
+			packed = e < 2 ? fmt("%s/Packages%s", tmp, ext[e][0]) : xstrdup(plain);
+			bad = e == 3 || fetch_checked(purl, packed, size, sha);
+			if (!bad && e < 2) {
+				char *argv[] = { (char *)ext[e][1], "-dc", packed, NULL };
+				bad = run(argv, plain);
+			}
 			if (bad || !(ptext = read_file(plain))) {
 				warn("%s: cannot get %s", s->name, purl);
 				free(text);
@@ -294,7 +306,7 @@ int deb_update(struct source *s, struct buf *ix, const char *tmp)
 			free(ptext);
 			free(rel);
 			free(purl);
-			free(xz);
+			free(packed);
 			free(plain);
 		}
 		free(text);

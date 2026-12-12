@@ -8,6 +8,7 @@ tmp
 host
 merged
 libgreet
+svc=1 root=1
 kept
 libgreet 1.4-1
 bpk: nothing-here: no source provides this command any more

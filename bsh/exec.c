@@ -1496,10 +1496,64 @@ static int dispatch(struct node *n, int flags)
 	return 1;
 }
 
+static struct procsub {
+	int fd;
+	pid_t pid;
+} *procsubs;
+static int nprocsubs;
+
+static void procsub_end(int base)
+{
+	int st;
+	while (nprocsubs > base) {
+		struct procsub *ps = &procsubs[--nprocsubs];
+		close(ps->fd);
+		while (waitpid(ps->pid, &st, 0) < 0 && errno == EINTR)
+			;
+	}
+}
+
+char *run_procsub(const char *src, int reading)
+{
+	char buf[32];
+	pid_t pid;
+	int p[2];
+	if (pipe(p) < 0) {
+		sherr("pipe: %s\n", strerror(errno));
+		return xstrdup("/dev/null");
+	}
+	pid = fork();
+	if (pid == 0) {
+		int mine = reading ? p[1] : p[0], k;
+		for (k = 0; k < nprocsubs; k++)
+			close(procsubs[k].fd);
+		close(reading ? p[0] : p[1]);
+		dup2(mine, reading ? 1 : 0);
+		close(mine);
+		in_child();
+		opt_errexit = 0;
+		src_depth = 0;
+		nprocsubs = 0;
+		run_source(src, NULL);
+		shell_exit(status);
+	}
+	close(reading ? p[1] : p[0]);
+	if (pid < 0) {
+		close(reading ? p[0] : p[1]);
+		sherr("fork: %s\n", strerror(errno));
+		return xstrdup("/dev/null");
+	}
+	procsubs = xrealloc(procsubs, (nprocsubs + 1) * sizeof *procsubs);
+	procsubs[nprocsubs].fd = reading ? p[0] : p[1];
+	procsubs[nprocsubs++].pid = pid;
+	snprintf(buf, sizeof buf, "/dev/fd/%d", reading ? p[0] : p[1]);
+	return xstrdup(buf);
+}
+
 int exec_node(struct node *n, int flags)
 {
 	struct rstack rs = { 0 };
-	int st;
+	int st, base = nprocsubs;
 
 	if (!n || abort_line)
 		return status;
@@ -1510,6 +1564,7 @@ int exec_node(struct node *n, int flags)
 		exp_failed = 0;
 		if (apply_redirs(n->redirs, n->nredirs, &rs) < 0) {
 			restore_fds(&rs);
+			procsub_end(base);
 			return status = 1;
 		}
 		st = dispatch(n, flags & ~F_NOFORK);
@@ -1517,6 +1572,7 @@ int exec_node(struct node *n, int flags)
 	} else {
 		st = dispatch(n, flags);
 	}
+	procsub_end(base);
 	status = st;
 	trap_check();
 	if (opt_errexit && st && !(flags & F_COND) && !brk && !cont && !returning &&
@@ -1570,6 +1626,22 @@ int run_source(const char *text, const char *name)
 	arena_free(&a);
 	parser_free(p);
 	return r == P_OK || r == P_EOF ? status : 2;
+}
+
+int syntax_only;
+
+int check_syntax(const char *text, const char *name)
+{
+	struct parser *p = parser_new(text, name, 0, 1);
+	struct arena a = { 0 };
+	struct node *n;
+	int r;
+	do {
+		r = parse_next(p, &a, &n);
+		arena_free(&a);
+	} while (r == P_OK);
+	parser_free(p);
+	return r == P_EOF ? 0 : 2;
 }
 
 int check_source(const char *text, const char *name)

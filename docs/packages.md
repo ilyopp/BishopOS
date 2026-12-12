@@ -86,7 +86,9 @@ Each program runs in the view of its source: a private mount namespace (a user n
 not root) where `/usr`, `/var`, `/opt` and the rest are the source's tree, so its own C library and
 data files are used and Bishop's are never touched. `/dev`, `/proc`, `/sys`, `/tmp`, `/home`,
 `/root`, `/mnt` and `/media` are Bishop's, `/etc` is the source's own and persistent, with Bishop's
-`passwd`, `group`, `resolv.conf`, `hosts`, `hostname` and `localtime` mounted read-only on top,
+`resolv.conf`, `hosts`, `hostname` and `localtime` mounted read-only on top. Bishop's accounts are
+added to the source's own `passwd` and `group` (by name, skipping ids already taken), so packages
+can still create their system users;
 `/run` is fresh, and all of Bishop is reachable under `/run/host`. The view shares files with the
 system on purpose; it is not a sandbox.
 
@@ -98,7 +100,10 @@ Programs downloaded outside bpk run directly too: once a deb source has `libc6`,
 Maintainer scripts run in the view of their source: `preinst`/`postinst`/`prerm`/`postrm` for deb,
 the functions of `.INSTALL` for Arch, `.pre-install` and the rest for Alpine. A failing pre-install
 script stops the install; other failures, or a script whose interpreter is not installed in the
-source, are reported. `-s` skips them.
+source, are reported. Post-install scripts run once the whole batch is unpacked, as dpkg does.
+The first install into a source brings its base system first, so these scripts find a shell: the
+packages Debian marks Essential, or the provider of `sh` for Arch and of `/bin/sh` for Alpine.
+`-s` skips scripts and the base system.
 
 ### Third-party repositories
 

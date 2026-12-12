@@ -135,10 +135,10 @@ write(os.path.join(tp_root, "pool/extra-tool_0.5-1_amd64.deb"), tdeb)
 tpk = ("Package: extra-tool\nVersion: 0.5-1\nArchitecture: amd64\nDepends: libgreet (>= 1.2)\n"
        "Filename: pool/extra-tool_0.5-1_amd64.deb\nSize: %d\nSHA256: %s\nDescription: Third-party tool\n\n"
        % (len(tdeb), hashlib.sha256(tdeb).hexdigest()))
-txz = lzma.compress(tpk.encode(), format=lzma.FORMAT_XZ)
-write(os.path.join(tp_root, "dists", "stable", "main", "binary-amd64", "Packages.xz"), txz)
-trel = ("Suite: stable\nDate: Sat, 01 Jan 2026 00:00:00 UTC\nSHA256:\n %s %d main/binary-amd64/Packages.xz\n"
-        % (hashlib.sha256(txz).hexdigest(), len(txz)))
+tgz = gzip.compress(tpk.encode(), mtime=0)
+write(os.path.join(tp_root, "dists", "stable", "main", "binary-amd64", "Packages.gz"), tgz)
+trel = ("Suite: stable\nDate: Sat, 01 Jan 2026 00:00:00 UTC\nSHA256:\n %s %d main/binary-amd64/Packages.gz\n"
+        % (hashlib.sha256(tgz).hexdigest(), len(tgz)))
 write(os.path.join(tp_root, "dists", "stable", "InRelease"), gpg("-u", "other@test", "--clearsign", data=trel.encode()))
 
 arch_base = os.path.join(out, "arch", "core", "os", "x86_64")

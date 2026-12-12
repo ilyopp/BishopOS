@@ -318,6 +318,10 @@ int main(int argc, char **argv, char **envp)
 			shell = -1;
 	} else {
 		mnt("devtmpfs", "/dev", MS_NOSUID);
+		symlink("/proc/self/fd", "/dev/fd");
+		symlink("/proc/self/fd/0", "/dev/stdin");
+		symlink("/proc/self/fd/1", "/dev/stdout");
+		symlink("/proc/self/fd/2", "/dev/stderr");
 		console();
 		mkdir("/dev/pts", 0755);
 		if (mount("devpts", "/dev/pts", "devpts", MS_NOSUID | MS_NOEXEC, "mode=620,ptmxmode=666") < 0 && errno != EBUSY)

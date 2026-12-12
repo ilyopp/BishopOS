@@ -271,6 +271,7 @@ static void hook(struct source *s, const char *dir, const char *pkg, int phase, 
 		if (!strcmp(s->type, "deb")) {
 			setenv("DPKG_MAINTSCRIPT_PACKAGE", pkg, 1);
 			setenv("DPKG_MAINTSCRIPT_NAME", deb[phase][0], 1);
+			setenv("DEBIAN_FRONTEND", "noninteractive", 1);
 		}
 		run_in(s, argv);
 		_exit(127);
@@ -284,7 +285,7 @@ static void hook(struct source *s, const char *dir, const char *pkg, int phase, 
 		if ((phase == PRE_INSTALL || phase == PRE_UPGRADE) && code != 127)
 			die("%s/%s: the %s script failed, nothing was installed", s->name, pkg, what);
 		warn("%s/%s: the %s script %s", s->name, pkg, what,
-		     code == 127 ? "could not start (its interpreter is not installed in this source)" : "failed");
+		     code == 127 ? "needs a program this source does not have yet" : "failed");
 	}
 	free(script);
 }
@@ -401,11 +402,6 @@ static void install_fpkg(struct source *s, const struct fpkg *fp, char **batch, 
 		free(md);
 		free(mp);
 	}
-	{
-		char *dir = fmt("/var/lib/bpk/scripts/%s", fp->f[F_NAME]);
-		hook(s, dir, fp->f[F_NAME], old ? POST_UPGRADE : POST_INSTALL, fp->f[F_VERSION], old);
-		free(dir);
-	}
 	free(line.s);
 	rm_rf(tmp);
 	free(tmp);
@@ -468,6 +464,29 @@ static char **source_holds(const struct source *s, int *n)
 	return v;
 }
 
+static int in_base;
+
+static int offers(const struct fpkg *p, const char *name)
+{
+	size_t l = strlen(name);
+	const char *t = p->f[F_PROVIDES];
+	if (!strcmp(p->f[F_NAME], name))
+		return 1;
+	for (; t && (t = strstr(t, name)); t += l)
+		if ((t == p->f[F_PROVIDES] || t[-1] == ' ' || t[-1] == ',') && strchr(" \t,=(<>", t[l]))
+			return 1;
+	return 0;
+}
+
+static int has_shell(const char *sroot)
+{
+	char *a = fmt("%s/usr/bin/sh", sroot), *b = fmt("%s/bin/sh", sroot);
+	int ok = access(a, F_OK) == 0 || access(b, F_OK) == 0;
+	free(a);
+	free(b);
+	return ok;
+}
+
 static int install_source(struct source *s, char **names, int n, int upgrade)
 {
 	const char *saved = root;
@@ -486,6 +505,23 @@ static int install_source(struct source *s, char **names, int n, int upgrade)
 		free(etc);
 	}
 	inst = read_installed(&ninst);
+	if (!noscripts && !in_base && !ninst && !has_shell(sroot)) {
+		char **base = xmalloc((nix + 1) * sizeof *base);
+		int nb = 0;
+		for (k = 0; k < nix; k++)
+			if (!strcmp(s->type, "deb") ? ix[k].f[F_EXTRA] && !strcmp(ix[k].f[F_EXTRA], "essential")
+						    : offers(&ix[k], !strcmp(s->type, "apk") ? "/bin/sh" : "sh"))
+				base[nb++] = ix[k].f[F_NAME];
+		if (nb) {
+			printf("%s: installing its base system first\n", s->name);
+			in_base = 1;
+			install_source(s, base, strcmp(s->type, "deb") ? 1 : nb, 0);
+			in_base = 0;
+			free_index(inst, ninst);
+			inst = read_installed(&ninst);
+		}
+		free(base);
+	}
 	{
 		int nh;
 		char **h = source_holds(s, &nh);
@@ -502,6 +538,17 @@ static int install_source(struct source *s, char **names, int n, int upgrade)
 			if (!strcmp(inst[m].f[F_NAME], nm))
 				old = inst[m].f[F_VERSION];
 		install_fpkg(s, &ix[plan[k]], batch, count, old);
+	}
+	for (k = 0; k < count; k++) {
+		const struct fpkg *fp = &ix[plan[k]];
+		const char *old = NULL;
+		char *dir = fmt("/var/lib/bpk/scripts/%s", fp->f[F_NAME]);
+		size_t m;
+		for (m = 0; m < ninst; m++)
+			if (!strcmp(inst[m].f[F_NAME], fp->f[F_NAME]))
+				old = inst[m].f[F_VERSION];
+		hook(s, dir, fp->f[F_NAME], old ? POST_UPGRADE : POST_INSTALL, fp->f[F_VERSION], old);
+		free(dir);
 	}
 	{
 		int na;

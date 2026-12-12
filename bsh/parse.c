@@ -473,6 +473,11 @@ static char *scan_word(struct parser *p)
 			scan_compound(p, &b);
 			continue;
 		}
+		if ((c == '<' || c == '>') && peekc_at(p, 1) == '(' && peekc_at(p, 2) != '(') {
+			put_adv(p, &b);
+			scan_cmdsub(p, &b);
+			continue;
+		}
 		if (is_meta(c))
 			break;
 		if (c == '\\') {
@@ -703,7 +708,7 @@ static void lex(struct parser *p)
 		t->type = T_RPAREN;
 		return;
 	}
-	if (c == '<' || c == '>') {
+	if ((c == '<' || c == '>') && !(peekc_at(p, 1) == '(' && peekc_at(p, 2) != '(')) {
 		lex_redir(p, t, -1);
 		return;
 	}

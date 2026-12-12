@@ -12,8 +12,9 @@ bpk: cannot install selfish: rival 1.0-1 conflicts with selfish
 bpk: nothing: no such package in this source
 bpk: debian/libgreet is still needed by debian/hello (use -f to override)
 removed hello 2.10-3
-installed libgreet 1.5-2
+arch: installing its base system first
 installed tiny-sh 1.0-1
+installed libgreet 1.5-2
 installed hello 2.12-1
 installed libgreet 1.5-r1
 installed hello 2.12-r0
@@ -23,8 +24,8 @@ bpk: cannot install hello-old: hello-old 1.0-r0 conflicts with hello
 bpk: cannot install hello-old: hello-old 1.0-r0 conflicts with hello
 debian/libgreet 1.4-1
 debian/greet-data 1.0-1
-arch/libgreet 1.5-2
 arch/tiny-sh 1.0-1
+arch/libgreet 1.5-2
 arch/hello 2.12-1
 alpine/libgreet 1.5-r1
 alpine/hello 2.12-r0
@@ -57,8 +58,8 @@ libgreet
 removed libgreet 1.6-1
 nothing to remove
 removed greet-data 1.0-1
-arch/libgreet 1.5-2
 arch/tiny-sh 1.0-1
+arch/libgreet 1.5-2
 arch/hello 2.12-1
 alpine/libgreet 1.5-r1
 alpine/hello 2.12-r0

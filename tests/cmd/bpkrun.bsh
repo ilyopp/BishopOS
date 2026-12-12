@@ -13,6 +13,8 @@ ls root/var/lib/bpk/bin
 bpk -r root run debian greet /usr/share/greet-data/version
 bpk -r root run debian sh -c 'echo $PATH; test -d /tmp && echo tmp; test -d /run/host/etc && echo host; test -L /bin && echo merged; test -e /usr/share/libgreet && echo libgreet'
 bpk -r root run debian sh -c 'echo kept > /etc/note'
+bpk -r root run debian sh -c 'echo "svc:x:990:990::/:/bin/false" >> /etc/passwd'
+bpk -r root run debian sh -c 'n=0 r=0; while IFS=: read a b; do [ "$a" = svc ] && n=$((n+1)); [ "$a" = root ] && r=$((r+1)); done < /etc/passwd; echo svc=$n root=$r'
 cat $D/etc/note
 ln -s $(command -v bpk) greet
 BPK_ROOT=$PWD/root ./greet /usr/share/libgreet/version

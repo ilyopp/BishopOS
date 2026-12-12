@@ -571,7 +571,13 @@ static int b_printf(int argc, char **argv)
 	char flags[8], *q;
 	int ai = 2, used, width, prec, nf, err = 0, stop = 0;
 	size_t len;
+	const char *into = NULL;
 
+	if (argc > 2 && !strcmp(argv[1], "-v")) {
+		into = argv[2];
+		argv += 2;
+		argc -= 2;
+	}
 	if (argc > 1 && !strcmp(argv[1], "--")) {
 		argv++;
 		argc--;
@@ -687,6 +693,11 @@ static int b_printf(int argc, char **argv)
 		}
 	} while (!stop && !err && used && ai < argc);
 	free(tmp.s);
+	if (into) {
+		int r = var_set(into, o.s ? o.s : "", 0);
+		free(o.s);
+		return r < 0 || err;
+	}
 	return flush_out(&o) || err;
 }
 

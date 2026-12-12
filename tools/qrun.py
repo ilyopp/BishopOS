@@ -12,7 +12,7 @@ import subprocess
 import sys
 import time
 
-PROMPT = re.compile(rb"bishop:[^\n]*[#$] $")
+PROMPT = re.compile(rb"bishop:[^\n]*[#$] (\x1b\[K)?$")
 
 
 def main():

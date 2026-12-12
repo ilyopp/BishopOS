@@ -14,6 +14,64 @@ static const char *const bindirs[] = { "usr/bin", "bin", "usr/sbin", "sbin", "us
 static const char *const hostdirs[] = { "dev", "proc", "sys", "tmp", "home", "root", "mnt", "media" };
 static const char *const hostetc[] = { "passwd", "group", "resolv.conf", "hosts", "hostname", "localtime" };
 
+static const char *third_field(const char *s)
+{
+	int i;
+	for (i = 0; i < 2; i++) {
+		s += strcspn(s, ":\n");
+		if (*s != ':')
+			return NULL;
+		s++;
+	}
+	return s;
+}
+
+static int same_id(const char *a, const char *b)
+{
+	const char *x = third_field(a), *y = third_field(b);
+	size_t n;
+	if (!x || !y)
+		return 0;
+	n = strcspn(x, ":\n");
+	return n && n == strcspn(y, ":\n") && !strncmp(x, y, n);
+}
+
+static int merge_ids(const char *host, const char *mine)
+{
+	char *h = read_file(host), *m, *line, *next;
+	struct stat st;
+	int fd, bad = 0;
+	if (!h)
+		return -1;
+	if ((lstat(mine, &st) == 0 && !S_ISREG(st.st_mode)) ||
+	    (fd = open(mine, O_WRONLY | O_CREAT | O_APPEND | O_NOFOLLOW | O_CLOEXEC, 0644)) < 0) {
+		free(h);
+		return -1;
+	}
+	m = read_file(mine);
+	if (m && *m && m[strlen(m) - 1] != '\n' && write(fd, "\n", 1) != 1)
+		bad = 1;
+	for (line = h; *line; line = next) {
+		size_t n = strcspn(line, ":\n");
+		const char *q;
+		int found = 0;
+		next = line + strcspn(line, "\n");
+		if (*next)
+			next++;
+		if (line[n] != ':')
+			continue;
+		for (q = m; q && *q && !found; q += strcspn(q, "\n"), q += *q == '\n')
+			found = !strncmp(q, line, n + 1) || same_id(q, line);
+		if (!found && write(fd, line, next - line) != next - line)
+			bad = 1;
+	}
+	if (close(fd) < 0)
+		bad = 1;
+	free(m);
+	free(h);
+	return bad ? -1 : 0;
+}
+
 static char *view_root(const struct source *s)
 {
 	return fmt("%s/var/lib/bpk/roots/%s", root, s->name);
@@ -148,6 +206,11 @@ static void enter_view(const struct source *s)
 			char *hr = fmt("/etc/%s", hostetc[i]), *to = fmt("%s/%s", etc, hostetc[i]);
 			struct stat st;
 			int tfd;
+			if (i < 2 && merge_ids(hr, to) == 0) {
+				free(hr);
+				free(to);
+				continue;
+			}
 			if (access(hr, R_OK) == 0 && lstat(to, &st) < 0 &&
 			    (tfd = open(to, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0644)) >= 0)
 				close(tfd);
@@ -176,8 +239,8 @@ int run_in(const struct source *s, char **argv)
 {
 	enter_view(s);
 	execvp(argv[0], argv);
-	die("%s: %s (in %s)", argv[0], strerror(errno), s->name);
-	return 127;
+	warn("%s: %s (in %s)", argv[0], strerror(errno), s->name);
+	_exit(errno == ENOENT ? 127 : 126);
 }
 
 int cmd_run(int argc, char **argv)

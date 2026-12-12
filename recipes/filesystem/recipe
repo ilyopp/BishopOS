@@ -1,7 +1,7 @@
 . "$RECIPE/../common.sh"
 name=filesystem
 desc="Base directory layout and system configuration"
-backup="etc/bpk.conf etc/os-release etc/rc etc/hosts"
+backup="etc/bpk.conf etc/os-release etc/rc etc/hosts etc/passwd etc/group"
 build() { :; }
 package() {
 	for d in bin sbin dev proc sys etc usr/bin usr/lib usr/include usr/src var/lib/bpk var/cache/bpk; do
@@ -15,6 +15,33 @@ package() {
 	echo "VERSION=\"$version\"" >> "$PKG/etc/os-release"
 	echo 'ID=bishop' >> "$PKG/etc/os-release"
 	printf '127.0.0.1 localhost\n' > "$PKG/etc/hosts"
+	cat > "$PKG/etc/passwd" <<'PW'
+root:x:0:0:root:/root:/bin/sh
+daemon:x:1:1:daemon:/usr/sbin:/sbin/nologin
+bin:x:2:2:bin:/bin:/sbin/nologin
+sys:x:3:3:sys:/dev:/sbin/nologin
+nobody:x:65534:65534:nobody:/nonexistent:/sbin/nologin
+PW
+	cat > "$PKG/etc/group" <<'GR'
+root:x:0:
+daemon:x:1:
+bin:x:2:
+sys:x:3:
+adm:x:4:
+tty:x:5:
+disk:x:6:
+lp:x:7:
+mail:x:8:
+kmem:x:15:
+dialout:x:20:
+cdrom:x:24:
+audio:x:29:
+utmp:x:43:
+video:x:44:
+staff:x:50:
+users:x:100:
+nogroup:x:65534:
+GR
 	cat > "$PKG/etc/rc" <<'RC'
 ip link set lo up
 ip addr add 127.0.0.1/8 dev lo

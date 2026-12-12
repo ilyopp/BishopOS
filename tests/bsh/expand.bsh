@@ -34,3 +34,15 @@ arr="one two three"; set -- $arr; echo $2
 [[ $$ =~ ^[0-9]+$ ]] && echo pid
 v="tool-2.1.3-linux-x64"; [[ $v =~ ^([a-z]+)-([0-9.]+)-(.*)$ ]] && echo "${BASH_REMATCH[0]}|${BASH_REMATCH[1]}|${BASH_REMATCH[2]}|${BASH_REMATCH[3]}|${#BASH_REMATCH[@]}"
 [[ abc =~ x ]]; echo "n=${#BASH_REMATCH[@]}"
+while read x; do echo "[$x]"; done < <(printf '%s\n' \
+  a b)
+cat <(echo one) <(echo two)
+echo data > >(tr a-z A-Z)
+f() { while read l; do echo "<$l>"; done < <(printf '1\n2\n'); }; f
+echo $(cat <(echo inner))
+bsh -n -c 'if then' 2>/dev/null; echo n=$?
+bsh -n -c 'echo should-not-run'; echo n=$?
+printf -v pv '%s-%03d' a 7; echo "[$pv]"
+cat <(cat <(echo nested))
+echo 'echo no' | bsh -n; echo n=$?
+cat < <(echo ok) > /nonexistent/x 2>/dev/null; echo r=$?
