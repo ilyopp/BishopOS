@@ -106,7 +106,7 @@ int main(void)
 {
 	int futex_word = 0, fd, ns;
 	unsigned long mask = 0;
-	unsigned char uring[120], rseq_area[64] __attribute__((aligned(32)));
+	unsigned char uring[120], rseq_buf[96], *rseq_area = (unsigned char *)(((unsigned long)rseq_buf + 31) & ~31UL);
 	long id, action = 0x7fff0000L, buf = 42, got = 0;
 	struct {
 		void *base;
@@ -126,7 +126,7 @@ int main(void)
 		fd = 0;
 	check("io_uring", closing(fd));
 	check("membarrier", syscall(324, 0, 0, 0));
-	memset(rseq_area, 0, sizeof rseq_area);
+	memset(rseq_area, 0, 32);
 	id = syscall(334, rseq_area, 32, 0, 0x53053053);
 	if (id < 0 && errno == EBUSY)
 		id = 0;
