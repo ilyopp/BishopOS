@@ -31,6 +31,7 @@ struct x509_store {
 };
 
 int x509_parse(struct x509 *, const unsigned char *der, size_t len);
+int x509_public_key(struct x509 *, const unsigned char *der, size_t len);
 int x509_signed_by(const struct x509 *cert, const struct x509 *issuer);
 int x509_check_host(const struct x509 *, const char *host);
 int x509_verify(const struct x509 *chain, int n, const char *host, long long now, const struct x509_store *roots);

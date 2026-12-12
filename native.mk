@@ -56,7 +56,7 @@ $(O)/bin/bsh: $(wildcard bsh/*.c) bsh/bsh.h $(CRT0) $(LIBS)
 	@mkdir -p $(@D)
 	$(LINK) $(wildcard bsh/*.c) $(LIBS) -o $@
 
-$(O)/bin/bpk: $(wildcard bpk/*.c) bpk/bpk.h $(CRT0) $(LIBS)
+$(O)/bin/bpk: $(wildcard bpk/*.c) bpk/bpk.h bpk/source.h $(CRT0) $(LIBS)
 	@mkdir -p $(@D)
 	$(LINK) $(wildcard bpk/*.c) $(LIBS) -o $@
 

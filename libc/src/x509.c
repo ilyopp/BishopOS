@@ -277,6 +277,15 @@ int x509_parse(struct x509 *c, const unsigned char *der, size_t len)
 	return tbs.p == tbs.end ? 0 : -1;
 }
 
+int x509_public_key(struct x509 *c, const unsigned char *der, size_t len)
+{
+	struct der d = { der, der + len };
+	memset(c, 0, sizeof *c);
+	if (spki(&d, c) || d.p != d.end || c->key_type == KEY_NONE)
+		return -1;
+	return 0;
+}
+
 int pubkey_verify(int key_type, const unsigned char *key, size_t keylen, const unsigned char *e, size_t elen, int scheme,
 		  const void *msg, size_t msglen, const unsigned char *sig, size_t siglen)
 {

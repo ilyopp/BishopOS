@@ -23,7 +23,7 @@ static const unsigned char dist_extra[30] = { 0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4
 static const unsigned char cl_order[19] = { 16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15 };
 
 static const char *prog = "gzip";
-static int to_stdout, decompress, force, keep, quiet, test, verbose, no_name, level = 6, status;
+static int to_stdout, decompress, force, keep, quiet, test, members, verbose, no_name, level = 6, status;
 static jmp_buf fail_jmp;
 static char fail_msg[512];
 static int fail_nl;
@@ -459,6 +459,8 @@ static void gunzip_stream(void)
 			fail("%s: invalid compressed data--crc error", cur_name);
 		if (want_len != (uint32_t)total_out)
 			fail("%s: invalid compressed data--length error", cur_name);
+		if (members)
+			printf("%llu\n", total_in - (unsigned long long)(iend - ip));
 		member++;
 	}
 }
@@ -1190,6 +1192,8 @@ static void long_opt(const char *o)
 		keep = 1;
 	else if (!strcmp(o, "quiet"))
 		quiet = 1, verbose = 0;
+	else if (!strcmp(o, "members"))
+		members = test = decompress = 1;
 	else if (!strcmp(o, "test"))
 		test = 1;
 	else if (!strcmp(o, "verbose"))

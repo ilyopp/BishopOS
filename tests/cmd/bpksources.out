@@ -1,0 +1,80 @@
+debian: 3 packages
+arch: 3 packages
+alpine: 2 packages
+debian/hello 2.10-3
+    Friendly greeter
+debian/libgreet 1.4-1
+    Greeting library
+arch/hello 2.12-1
+    Friendly greeter
+arch/libgreet 1.5-2
+    Greeting library
+alpine/hello 2.12-r0
+    Friendly greeter
+alpine/libgreet 1.5-r1
+    Greeting library
+source = debian
+name = hello
+version = 2.10-3
+arch = amd64
+depends = libgreet>=1.2 base-files|base-tools
+provides =
+conflicts =
+url = debian/pool/main/h/hello_2.10-3_amd64.deb
+size = 13
+hash = sha256:ebba7247a84d69e66e5ea014818e525850ef489edda1d5794ce5784367be72dc
+desc = Friendly greeter
+
+source = debian
+name = tools-doc
+version = 1:0.9~rc1-2
+arch = all
+depends =
+provides =
+conflicts = tools-doc-old hello<2.0
+url = debian/pool/main/t/tools-doc_0.9~rc1-2_all.deb
+size = 22
+hash = sha256:af5b90ca488372683933c0f1c8aae39010503ec90e45e6d715a5057777b828b8
+desc = Tool manuals
+source = arch
+name = libgreet
+version = 1.5-2
+arch = x86_64
+depends =
+provides = libgreet.so=1-64
+conflicts =
+url = arch/core/os/x86_64/libgreet-1.5-2-x86_64.pkg.tar.zst
+size = 10
+hash = sha256:0000000000000000000000000000000000000000000000000000000000000000
+desc = Greeting library
+
+source = alpine
+name = hello
+version = 2.12-r0
+arch = x86_64
+depends = so:libc.musl-x86_64.so.1 libgreet>=1.2
+provides =
+conflicts = hello-old
+url = alpine/main/x86_64/hello-2.12-r0.apk
+size = 100
+hash = sha1ctl:0000000000000000000000000000000000000000
+desc = Friendly greeter
+bpk: arm-only: not in the index of debian (try 'bpk update')
+status 1
+bpk: debian/dists/old/InRelease: expired on Wed, 01 Jan 2020 00:00:00 UTC (an old copy, or a wrong clock)
+bpk: debian: not updated, keeping the previous index
+bpk: debian/dists/tampered/main/binary-amd64/Packages.xz: size or checksum does not match the signed index
+bpk: debian: cannot get debian/dists/tampered/main/binary-amd64/Packages.xz
+bpk: debian: not updated, keeping the previous index
+debian/hello 2.10-3
+bpk: debian/dists/wrong/InRelease: signed for suite stable, not wrong
+bpk: debian: not updated, keeping the previous index
+debian: 3 packages
+1
+bpk: alpine: alpine/bad/x86_64/APKINDEX.tar.gz has no valid signature from the keys of alpine
+bpk: alpine: not updated, keeping the previous index
+alpine/hello 2.12-r0
+bpk: http://example.org: Arch databases are not signed, use an https or file mirror
+bpk: arch: not updated, keeping the previous index
+1
+1

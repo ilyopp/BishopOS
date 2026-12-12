@@ -68,7 +68,7 @@ build/rootfs/bin/bsh: $(BSH_SRC) bsh/bsh.h $(CRT0) out/libc.a $(LIBC_HDR)
 	mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) $(LDFLAGS) $(CRT0) $(BSH_SRC) out/libc.a -lgcc -o $@
 
-build/rootfs/bin/bpk: $(BPK_SRC) bpk/bpk.h $(CRT0) out/libc.a $(LIBC_HDR)
+build/rootfs/bin/bpk: $(BPK_SRC) bpk/bpk.h bpk/source.h $(CRT0) out/libc.a $(LIBC_HDR)
 	mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) $(LDFLAGS) $(CRT0) $(BPK_SRC) out/libc.a -lgcc -o $@
 

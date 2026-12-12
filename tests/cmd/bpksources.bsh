@@ -1,0 +1,42 @@
+S=$TESTDATA/sources
+short() {
+	while read -r l; do
+		case $l in
+		*file://*) echo "${l%%file://*}${l##*sources/}" ;;
+		*) echo "$l" ;;
+		esac
+	done
+}
+mkdir -p root/etc/bpk/keys
+cp -r $S/keys/debian $S/keys/arch $S/keys/alpine root/etc/bpk/keys/
+echo "source debian deb file://$S/debian stable main" > root/etc/bpk.conf
+echo "source arch arch file://$S/arch core" >> root/etc/bpk.conf
+echo "source alpine apk file://$S/alpine main" >> root/etc/bpk.conf
+bpk -r root update
+bpk -r root search greet
+bpk -r root info debian/hello debian/tools-doc | short
+bpk -r root info arch/libgreet alpine/hello | short
+bpk -r root info debian/arm-only
+echo "status $?"
+echo "source debian deb file://$S/debian old main" > root/etc/bpk.conf
+bpk -r root update debian 2>&1 | short
+echo "source debian deb file://$S/debian tampered main" > root/etc/bpk.conf
+bpk -r root update debian 2>&1 | short
+bpk -r root search hello | grep debian
+echo "source debian deb file://$S/debian wrong main" > root/etc/bpk.conf
+bpk -r root update debian 2>&1 | short
+cp -r $S/debian mirror
+echo "source debian deb file://$PWD/mirror stable main" > root/etc/bpk.conf
+bpk -r root update debian
+cp mirror/older-InRelease mirror/dists/stable/InRelease
+bpk -r root update debian 2>&1 | grep -c "older than the copy already seen"
+echo "source alpine apk file://$S/alpine bad" > root/etc/bpk.conf
+bpk -r root update 2>&1 | short
+bpk -r root search hello | grep alpine
+echo "source arch arch http://example.org core" > root/etc/bpk.conf
+bpk -r root update 2>&1
+mv root/etc/bpk/keys/debian root/etc/bpk/keys/gone
+echo "source debian deb file://$S/debian stable main" > root/etc/bpk.conf
+bpk -r root update 2>&1 | grep -c "no keys for source debian"
+echo "source debian deb ftp://x stable main" > root/etc/bpk.conf
+bpk -r root update 2>&1 | grep -c "not an http, https or file URL"

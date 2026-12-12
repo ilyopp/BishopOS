@@ -14,8 +14,10 @@ recipe; installed packages are recorded in `/var/lib/bpk`.
 | `bpk upgrade` | moves every installed package to the newest version in the repositories |
 | `bpk remove name...` | removes packages, refusing if another package depends on them |
 | `bpk list` | installed packages |
-| `bpk search [word]` | packages offered by the repositories |
+| `bpk update [source...]` | downloads and checks the package lists of foreign sources |
+| `bpk search [word...]` | packages offered by the repositories and the foreign sources |
 | `bpk info name...` | version, description, dependencies, size |
+| `bpk info source/name...` | a package of a foreign source, as its index describes it |
 | `bpk files name...` | files installed by a package |
 | `bpk owner path...` | package that installed a file |
 | `bpk check [name...]` | compares installed files with their recorded SHA-256, type, mode and link target |
@@ -23,6 +25,43 @@ recipe; installed packages are recorded in `/var/lib/bpk`.
 Options, before the command: `-r root` works on another root directory (used to assemble the disk image),
 `-R dir` adds a repository, `-f` overrides conflict and dependency checks or reinstalls the same version,
 `-v` reports successful checks.
+
+## Foreign sources
+
+bpk also reads the repositories of Debian (and Ubuntu), Arch and Alpine. Each source is a line of
+`/etc/bpk.conf`; several lines with the same name form one source:
+
+    source debian deb https://deb.debian.org/debian trixie main contrib
+    source debian deb https://security.debian.org/debian-security trixie-security main
+    source arch arch https://geo.mirror.pkgbuild.com core extra
+    source alpine apk https://dl-cdn.alpinelinux.org/alpine/v3.23 main community
+
+The words after the URL are the suite and components (deb) or the repository names (arch, apk).
+URLs may be `https://`, `http://` or `file:///` (a local mirror or a USB stick).
+
+Trust comes from keys in `/etc/bpk/keys/SOURCE/`, never from the network:
+
+| Type | Keys | What is signed |
+|------|------|----------------|
+| deb | OpenPGP `*.asc`, `*.gpg` | `InRelease`, which lists the SHA-256 of `Packages.xz`; a `Valid-Until` in the past is refused |
+| arch | OpenPGP `*.asc`, `*.gpg`, plus `revoked` (one fingerprint per line) | each package; the database itself is unsigned, so only https or file mirrors are allowed |
+| apk | RSA public keys `NAME.rsa.pub` | `APKINDEX.tar.gz` (RSA with SHA-1 or SHA-256, as Alpine signs) |
+
+A Debian `InRelease` must also be signed for the suite asked for (its `Suite` or `Codename`), and its
+`Date` may never go back from the last one accepted (`/var/lib/bpk/sources/NAME/dates`), so a mirror
+cannot replay an old, signed but vulnerable state. Names and versions with unexpected characters are
+dropped and control characters in descriptions become spaces.
+
+`bpk vercmp deb|arch|apk A B` compares two versions as dpkg, pacman or apk would (pacman's rules
+were checked against its own `vercmp` on thousands of random pairs).
+
+`bpk update` turns each source into one tab-separated index in `/var/lib/bpk/sources/NAME/index`,
+written atomically: when a download or a check fails, the previous index stays. Dependencies are
+kept in one notation for all formats (`name>=1.2`, alternatives joined by `|`), and each package keeps
+the checksum its format provides for the later download. The three public sources above give about
+115,000 packages and update in about ten seconds.
+
+`tools/gen-source-fixtures.py` builds small signed repositories for `tests/cmd/bpksources.bsh`.
 
 ## Recipes
 

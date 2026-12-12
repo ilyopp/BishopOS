@@ -12,7 +12,7 @@
 #include <sys/file.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
-#include "bpk.h"
+#include "source.h"
 
 const char *root = "";
 int force, verbose;
@@ -1246,7 +1246,7 @@ static void load_repos(void)
 	}
 	free(text);
 	free(conf);
-	if (!nrepo)
+	if (!nrepo && !nsources)
 		die("no package repository (add 'repo /path' to /etc/bpk.conf or use -R dir)");
 }
 
@@ -1447,6 +1447,7 @@ static int cmd_upgrade(void)
 static int cmd_search(int argc, char **argv)
 {
 	size_t i, j;
+	load_sources();
 	load_repos();
 	for (i = 0; i < nrepo; i++) {
 		struct repo_pkg *rp = &repo[i];
@@ -1468,7 +1469,7 @@ static int cmd_search(int argc, char **argv)
 		printf("\n    %s\n", rp->desc);
 		free_pkg(inst);
 	}
-	return 0;
+	return foreign_search(argc, argv);
 }
 
 static int cmd_index(int argc, char **argv)
@@ -1640,8 +1641,15 @@ static int cmd_info(int argc, char **argv)
 {
 	int i;
 	for (i = 0; i < argc; i++) {
-		struct pkg *p = need(argv[i]);
+		struct pkg *p;
 		struct buf b = { 0 };
+		if (strchr(argv[i], '/') > argv[i] && argv[i][0] != '.' && !strstr(argv[i], ".bpk")) {
+			foreign_info(argv[i]);
+			if (i + 1 < argc)
+				putchar('\n');
+			continue;
+		}
+		p = need(argv[i]);
 		size_t k, files = 0;
 		info_text(&b, p);
 		for (k = 0; k < p->nent; k++)
@@ -2022,14 +2030,16 @@ static void usage(void)
 		   "  build [-o dir] recipe-dir   build a package from a recipe\n"
 		   "  install name|file.bpk...    install packages and their dependencies\n"
 		   "  upgrade                     upgrade every package with a newer version\n"
-		   "  search [word]               list packages available in the repositories\n"
+		   "  update [source...]          download the package lists of foreign sources\n"
+		   "  search [word...]            list packages available in the repositories\n"
 		   "  index dir                   write the index of a package directory\n"
 		   "  remove name...              remove packages\n"
 		   "  list                        list installed packages\n"
-		   "  info name...                show package details\n"
+		   "  info name|source/name...    show package details\n"
 		   "  files name...               list the files of packages\n"
 		   "  owner path...               find the package owning a file\n"
-		   "  check [name...]             verify installed files\n");
+		   "  check [name...]             verify installed files\n"
+		   "  vercmp deb|arch|apk A B     compare two versions the way that format does\n");
 	exit(2);
 }
 
@@ -2074,6 +2084,10 @@ int main(int argc, char **argv)
 		return cmd_install(argc, argv);
 	if (!strcmp(cmd, "upgrade"))
 		return cmd_upgrade();
+	if (!strcmp(cmd, "vercmp"))
+		return cmd_vercmp(argc, argv);
+	if (!strcmp(cmd, "update"))
+		return cmd_update(argc, argv);
 	if (!strcmp(cmd, "search"))
 		return cmd_search(argc, argv);
 	if (!strcmp(cmd, "index"))

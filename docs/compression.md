@@ -4,7 +4,7 @@ Bishop reads the archive formats other systems ship software in, with tools writ
 
 | Command | Reads | Writes | Also installed as |
 |---------|-------|--------|-------------------|
-| `gzip` | `.gz`, `.tgz` (several members, every header field) | `.gz`, levels 1-9 | `gunzip`, `zcat` |
+| `gzip` | `.gz`, `.tgz` (several members, every header field; `--members` prints where each member ends) | `.gz`, levels 1-9 | `gunzip`, `zcat` |
 | `xz -d` | `.xz`, `.txz` (LZMA2, x86 and delta filters, CRC32/CRC64/SHA-256 checks, several blocks and streams) | — | `unxz`, `xzcat` |
 | `zstd -d` | `.zst`, `.tzst` (every block type, skippable frames, XXH64 checksum, windows up to 2 GiB) | — | `unzstd`, `zstdcat` |
 | `tar` | plain or compressed archives | plain or `-z` | |
