@@ -38,6 +38,7 @@ struct dir {
 
 struct tls {
 	int fd, failed, eof, alg, aead_type, cert_requested;
+	unsigned char req_ctx[256];
 	size_t hl;
 	uint16_t suite;
 	char err[160];
@@ -316,10 +317,12 @@ static size_t client_hello(unsigned char *buf, const char *host, const unsigned 
 		__aes_ni = __aesni_ok();
 	ni = __aes_ni;
 	put16(&p, 0x0303);
-	getentropy(p, 32);
+	if (getentropy(p, 32))
+		return 0;
 	p += 32;
 	*p++ = 32;
-	getentropy(p, 32);
+	if (getentropy(p, 32))
+		return 0;
 	p += 32;
 	put16(&p, 6);
 	put16(&p, ni ? 0x1301 : 0x1303);
@@ -388,7 +391,7 @@ static int server_hello(struct tls *t, const unsigned char *b, size_t n, const u
 					       0x02, 0x1e, 0x65, 0xb8, 0x91, 0xc2, 0xa2, 0x11, 0x16, 0x7a, 0xbb,
 					       0x8c, 0x5e, 0x07, 0x9e, 0x09, 0xe2, 0xc8, 0xa8, 0x33, 0x9c };
 	const unsigned char *end = b + n, *e, *eend;
-	int version = 0, have_key = 0;
+	int version = 0, have_key = 0, have_version = 0;
 	if (n < 2 + 32 + 1 + 32 + 3 + 2 || b[0] != 3 || b[1] != 3)
 		return fail(t, "malformed server hello");
 	if (!memcmp(b + 2, hrr, 32))
@@ -420,14 +423,15 @@ static int server_hello(struct tls *t, const unsigned char *b, size_t n, const u
 		eend = e + len;
 		if (eend > end)
 			return fail(t, "malformed server hello extension");
-		if (type == 43 && len == 2)
+		if (type == 43 && len == 2 && !have_version) {
 			version = e[0] << 8 | e[1];
-		else if (type == 51) {
+			have_version = 1;
+		} else if (type == 51 && !have_key) {
 			if (len != 36 || (e[0] << 8 | e[1]) != 0x001d || (e[2] << 8 | e[3]) != 32)
 				return fail(t, "server key share is not X25519");
 			memcpy(peer, e + 4, 32);
 			have_key = 1;
-		} else if (type != 41)
+		} else
 			return fail(t, "unexpected extension %u in server hello", type);
 	}
 	if (version != 0x0304)
@@ -542,6 +546,10 @@ static int handshake(struct tls *t, const char *host, const struct x509_store *r
 		return fail(t, "no randomness available");
 	x25519_base(pub, priv);
 	chlen = client_hello(ch, host, pub);
+	if (!chlen) {
+		fail(t, "no randomness available");
+		goto out;
+	}
 	memcpy(sid, ch + 4 + 2 + 32 + 1, 32);
 	if (send_record(t, CT_HANDSHAKE, ch, chlen))
 		goto out;
@@ -590,7 +598,12 @@ static int handshake(struct tls *t, const char *host, const struct x509_store *r
 		if (next_hs(t, &type, &body, &len))
 			goto out;
 		if (type == HS_CERTIFICATE_REQUEST && !count && !t->cert_requested) {
+			if (!len || (size_t)body[0] + 1 > len) {
+				fail(t, "malformed certificate request");
+				goto out;
+			}
 			t->cert_requested = 1;
+			memcpy(t->req_ctx, body, body[0] + 1);
 			add_transcript(t, type, body, len);
 			continue;
 		}
@@ -633,6 +646,10 @@ static int handshake(struct tls *t, const char *host, const struct x509_store *r
 		fail(t, "server finished message does not verify");
 		goto out;
 	}
+	if (t->hspos != t->hslen) {
+		fail(t, "handshake data left over before the key change");
+		goto out;
+	}
 	add_transcript(t, type, body, len);
 	snapshot(t, th);
 	saved = t->transcript;
@@ -647,9 +664,13 @@ static int handshake(struct tls *t, const char *host, const struct x509_store *r
 			goto out;
 		set_keys(t, &t->wr, cs);
 		if (t->cert_requested) {
-			static const unsigned char none[] = { HS_CERTIFICATE, 0, 0, 4, 0, 0, 0, 0 };
-			hash_update(&saved, none, sizeof none);
-			if (send_record(t, CT_HANDSHAKE, none, sizeof none))
+			unsigned char none[4 + 256 + 3];
+			size_t cl = t->req_ctx[0], nl = 1 + cl + 3;
+			none[0] = HS_CERTIFICATE, none[1] = 0, none[2] = nl >> 8, none[3] = nl;
+			memcpy(none + 4, t->req_ctx, 1 + cl);
+			memset(none + 5 + cl, 0, 3);
+			hash_update(&saved, none, 4 + nl);
+			if (send_record(t, CT_HANDSHAKE, none, 4 + nl))
 				goto out;
 		}
 		hash_final(&saved, th);
@@ -691,8 +712,8 @@ struct tls *tls_connect(int fd, const char *host, const struct x509_store *roots
 		return NULL;
 	}
 	t->fd = fd;
-	if (!(flags & TLS_INSECURE) && (!roots || !roots->n)) {
-		snprintf(err, errlen, "no trusted certificate authorities");
+	if (!(flags & TLS_INSECURE) && (!roots || !roots->n || !host || !*host)) {
+		snprintf(err, errlen, !host || !*host ? "no host name to check the certificate against" : "no trusted certificate authorities");
 		free(t->hs);
 		free(t);
 		return NULL;
@@ -730,8 +751,10 @@ static int post_handshake(struct tls *t, const unsigned char *d, size_t n)
 			set_keys(t, &t->rd, next);
 			if (h[4] == 1) {
 				static const unsigned char ku[] = { HS_KEY_UPDATE, 0, 0, 1, 0 };
-				if (send_record(t, CT_HANDSHAKE, ku, sizeof ku))
+				if (send_record(t, CT_HANDSHAKE, ku, sizeof ku)) {
+					wipe(next, sizeof next);
 					return -1;
+				}
 				expand_label(t->alg, t->wr.secret, "traffic upd", NULL, 0, next, t->hl);
 				set_keys(t, &t->wr, next);
 			}

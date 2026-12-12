@@ -368,7 +368,7 @@ static int dated(const struct x509 *c, long long now)
 	return now >= c->not_before && now <= c->not_after;
 }
 
-static int anchored(const struct x509 *c, long long now, const struct x509_store *roots)
+static int anchored(const struct x509 *c, int depth, long long now, const struct x509_store *roots)
 {
 	int i;
 	for (i = 0; i < roots->n; i++) {
@@ -378,6 +378,8 @@ static int anchored(const struct x509 *c, long long now, const struct x509_store
 	}
 	for (i = 0; i < roots->n; i++) {
 		const struct x509 *r = &roots->certs[i];
+		if (!r->is_ca || (r->key_usage >= 0 && !(r->key_usage & 0x0400)) || (r->pathlen >= 0 && r->pathlen < depth))
+			continue;
 		if (dated(r, now) && !x509_signed_by(c, r))
 			return 1;
 	}
@@ -393,13 +395,13 @@ int x509_verify(const struct x509 *chain, int n, const char *host, long long now
 	cur = &chain[0];
 	if (!dated(cur, now))
 		return X509_EXPIRED;
-	if (host && x509_check_host(cur, host))
+	if (!host || x509_check_host(cur, host))
 		return X509_BAD_HOST;
 	if (!cur->server_auth || (cur->key_usage >= 0 && !(cur->key_usage & 0x8000)))
 		return X509_BAD_USAGE;
 	for (depth = 0; depth < 10; depth++) {
 		int i, found = -1;
-		if (anchored(cur, now, roots))
+		if (anchored(cur, depth, now, roots))
 			return X509_OK;
 		for (i = 1; i < n && found < 0; i++) {
 			const struct x509 *c = &chain[i];

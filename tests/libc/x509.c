@@ -59,6 +59,15 @@ int main(void)
 	run("signed by non-ca", fake, 3, "example.test", now, &roots);
 	run("pathlen exceeded", deep, 3, "example.test", now, &roots);
 	run("no san", nosan, 2, "nosan", now, &roots);
+	run("no host", ok, 2, NULL, now, &roots);
+	{
+		struct x509_store bad = { 0 };
+		static const char *const under[] = { "under-fake" };
+		snprintf(path, sizeof path, "%s/x509/fake-ca.pem", getenv("TESTDATA"));
+		x509_store_load(&bad, path);
+		run("non-ca root", under, 1, "example.test", now, &bad);
+		x509_store_free(&bad);
+	}
 	c = load("leaf");
 	((unsigned char *)c.tbs)[c.tbslen - 3] ^= 1;
 	{

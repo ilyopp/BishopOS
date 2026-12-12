@@ -275,6 +275,8 @@ int main(int argc, char **argv)
 			}
 			if (strlen(next) >= sizeof url - 1)
 				fail(4, "redirect URL too long", NULL);
+			if (secure && strncasecmp(next, "https://", 8))
+				fail(4, next, "refusing to follow a redirect from HTTPS to an unencrypted URL");
 			strcpy(url, next);
 			if (!quiet)
 				dprintf(2, "Location: %s [following]\n", url);

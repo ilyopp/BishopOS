@@ -18,5 +18,7 @@ client only                  certificate is not meant for a TLS server
 signed by non-ca             issuer is not a certificate authority
 pathlen exceeded             issuer is not a certificate authority
 no san                       certificate does not match the host name
+no host                      certificate does not match the host name
+non-ca root                  certificate is not signed by a trusted authority
 tampered                     certificate is not signed by a trusted authority
 garbage -1
