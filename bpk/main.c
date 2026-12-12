@@ -12,35 +12,14 @@
 #include <sys/file.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
+#include "bpk.h"
 
-#define DB_DIR "var/lib/bpk"
-
-struct entry {
-	char type;
-	unsigned mode;
-	char *data;
-	char *path;
-};
-
-struct pkg {
-	char *name, *version, *release, *desc;
-	char **depends, **makedepends, **backup;
-	int ndepends, nmakedepends, nbackup;
-	unsigned long long size;
-	struct entry *ent;
-	size_t nent;
-};
-
-struct buf {
-	char *s;
-	size_t len, cap;
-};
-
-static const char *root = "";
-static int force, verbose, recovering;
+const char *root = "";
+int force, verbose;
+static int recovering;
 static unsigned tmp_counter;
 
-static void die(const char *fmt, ...)
+void die(const char *fmt, ...)
 {
 	va_list ap;
 	char msg[1024];
@@ -55,7 +34,7 @@ static void die(const char *fmt, ...)
 	exit(1);
 }
 
-static void warn(const char *fmt, ...)
+void warn(const char *fmt, ...)
 {
 	va_list ap;
 	char msg[1024];
@@ -66,7 +45,7 @@ static void warn(const char *fmt, ...)
 	dprintf(2, "bpk: %s\n", msg);
 }
 
-static void *xmalloc(size_t n)
+void *xmalloc(size_t n)
 {
 	void *p = malloc(n ? n : 1);
 	if (!p)
@@ -74,7 +53,7 @@ static void *xmalloc(size_t n)
 	return p;
 }
 
-static void *xrealloc(void *p, size_t n)
+void *xrealloc(void *p, size_t n)
 {
 	p = realloc(p, n ? n : 1);
 	if (!p)
@@ -82,13 +61,13 @@ static void *xrealloc(void *p, size_t n)
 	return p;
 }
 
-static char *xstrdup(const char *s)
+char *xstrdup(const char *s)
 {
 	size_t n = strlen(s) + 1;
 	return memcpy(xmalloc(n), s, n);
 }
 
-static char *fmt(const char *f, ...)
+char *fmt(const char *f, ...)
 {
 	va_list ap;
 	int n;
@@ -103,7 +82,7 @@ static char *fmt(const char *f, ...)
 	return s;
 }
 
-static void bput(struct buf *b, const char *s, size_t n)
+void bput(struct buf *b, const char *s, size_t n)
 {
 	if (b->len + n + 1 > b->cap) {
 		b->cap = (b->len + n + 1) * 2;
@@ -114,7 +93,7 @@ static void bput(struct buf *b, const char *s, size_t n)
 	b->s[b->len] = 0;
 }
 
-static void bprintf(struct buf *b, const char *f, ...)
+void bprintf(struct buf *b, const char *f, ...)
 {
 	va_list ap;
 	char small[512];
@@ -136,12 +115,12 @@ static void bprintf(struct buf *b, const char *f, ...)
 	}
 }
 
-static char *rp(const char *rel)
+char *rp(const char *rel)
 {
 	return fmt("%s/%s", root, rel);
 }
 
-static char *read_file(const char *path)
+char *read_file(const char *path)
 {
 	int fd = open(path, O_RDONLY | O_CLOEXEC);
 	struct buf b = { 0 };
@@ -180,7 +159,7 @@ static void fsync_dir(const char *path)
 	free(d);
 }
 
-static void write_atomic(const char *path, const char *data, size_t len)
+void write_atomic(const char *path, const char *data, size_t len)
 {
 	const char *base = strrchr(path, '/');
 	char *tmp = base ? fmt("%.*s/.%s.tmp", (int)(base - path), path, base + 1) : fmt(".%s.tmp", path);
@@ -204,7 +183,7 @@ static void write_atomic(const char *path, const char *data, size_t len)
 	free(tmp);
 }
 
-static void mkdir_p(const char *path, unsigned mode)
+void mkdir_p(const char *path, unsigned mode)
 {
 	char *p = xstrdup(path), *s;
 	for (s = p + 1; *s; s++) {
@@ -220,7 +199,7 @@ static void mkdir_p(const char *path, unsigned mode)
 	free(p);
 }
 
-static void rm_rf(const char *path)
+void rm_rf(const char *path)
 {
 	struct stat st;
 	if (lstat(path, &st) < 0)
@@ -245,7 +224,7 @@ static void rm_rf(const char *path)
 	}
 }
 
-static char *make_temp_dir(const char *base)
+char *make_temp_dir(const char *base)
 {
 	for (;;) {
 		char *p = fmt("%s/%d.%u.%ld", base, (int)getpid(), tmp_counter++, (long)time(NULL));
@@ -257,7 +236,7 @@ static char *make_temp_dir(const char *base)
 	}
 }
 
-static int run(char *const argv[], const char *out_path)
+int run(char *const argv[], const char *out_path)
 {
 	pid_t pid = fork();
 	int st;
@@ -281,7 +260,7 @@ static int run(char *const argv[], const char *out_path)
 	return 128 + WTERMSIG(st);
 }
 
-static int hash_file(const char *path, char hex[65])
+int hash_file(const char *path, char hex[65])
 {
 	static unsigned char buf[1 << 16];
 	struct sha256 s;
@@ -306,7 +285,7 @@ static int hash_file(const char *path, char hex[65])
 	return 0;
 }
 
-static char **split_words(const char *s, int *n)
+char **split_words(const char *s, int *n)
 {
 	char **v = NULL;
 	*n = 0;
@@ -360,7 +339,7 @@ static int valid_release(const char *s)
 	return 1;
 }
 
-static int has_word(char **v, int n, const char *w)
+int has_word(char **v, int n, const char *w)
 {
 	int i;
 	for (i = 0; i < n; i++)
@@ -458,7 +437,7 @@ static struct pkg *parse_pkg(char *text, int has_manifest_section, char *manifes
 	return p;
 }
 
-static void free_words(char **v, int n)
+void free_words(char **v, int n)
 {
 	int i;
 	for (i = 0; i < n; i++)
@@ -466,7 +445,7 @@ static void free_words(char **v, int n)
 	free(v);
 }
 
-static void free_pkg(struct pkg *p)
+void free_pkg(struct pkg *p)
 {
 	size_t i;
 	if (!p)
@@ -491,7 +470,7 @@ static char *db_path(const char *name)
 	return fmt("%s/" DB_DIR "/installed/%s", root, name);
 }
 
-static struct pkg *db_load(const char *name)
+struct pkg *db_load(const char *name)
 {
 	char *path, *text;
 	struct pkg *p;
@@ -596,7 +575,7 @@ static void journal_clear(void)
 	free(j);
 }
 
-static void setup_db(void)
+void setup_db(void)
 {
 	char *d = fmt("%s/" DB_DIR "/installed", root);
 	char *t = fmt("%s/" DB_DIR "/tmp", root);
@@ -823,7 +802,7 @@ static struct pkg *load_staged(const char *staging)
 	return p;
 }
 
-static int path_ok(const char *path)
+int path_ok(const char *path)
 {
 	const char *s = path;
 	if (!*s || *s == '/')
@@ -878,8 +857,8 @@ static void verify_staged(const char *staging, const struct pkg *p)
 	}
 }
 
-static void load_all(char ***names, int *n, struct pkg ***all);
-static void free_all(char **names, int n, struct pkg **all);
+void load_all(char ***names, int *n, struct pkg ***all);
+void free_all(char **names, int n, struct pkg **all);
 static void remove_files(struct pkg *p, char **names, int n, struct pkg **all);
 
 static void recover(void)
@@ -948,7 +927,7 @@ static void recover(void)
 
 static int lock_fd = -1;
 
-static void lock_db(void)
+void lock_db(void)
 {
 	char *path;
 	setup_db();
@@ -967,7 +946,7 @@ static void lock_db(void)
 	recover();
 }
 
-static void load_all(char ***names, int *n, struct pkg ***all)
+void load_all(char ***names, int *n, struct pkg ***all)
 {
 	int i;
 	*names = db_names(n);
@@ -976,7 +955,7 @@ static void load_all(char ***names, int *n, struct pkg ***all)
 		(*all)[i] = db_load((*names)[i]);
 }
 
-static void free_all(char **names, int n, struct pkg **all)
+void free_all(char **names, int n, struct pkg **all)
 {
 	int i;
 	for (i = 0; i < n; i++) {
@@ -997,12 +976,9 @@ static int running_bishop(void)
 
 static int install_one(const char *file, const char *want_sha, char **batch, int nbatch)
 {
-	char *abs = realpath(file, NULL), *tmpbase, *staging, *jtext, *copy;
+	char *abs = realpath(file, NULL), *tmpbase, *staging, *copy;
 	char *argv[] = { "tar", "-xf", NULL, "-C", NULL, NULL };
-	struct pkg *p, *old, **all;
-	char **names;
-	int n, i, problems = 0;
-	size_t k;
+	struct pkg *p;
 	if (!abs)
 		die("%s: %s", file, strerror(errno));
 	tmpbase = fmt("%s/" DB_DIR "/tmp", root);
@@ -1028,6 +1004,20 @@ static int install_one(const char *file, const char *want_sha, char **batch, int
 	free(copy);
 	p = load_staged(staging);
 	verify_staged(staging, p);
+	install_staged(staging, p, batch, nbatch);
+	free(staging);
+	free(tmpbase);
+	free(abs);
+	return 0;
+}
+
+void install_staged(char *staging, struct pkg *p, char **batch, int nbatch)
+{
+	char *jtext;
+	struct pkg *old, **all;
+	char **names;
+	int n, i, problems = 0;
+	size_t k;
 	old = db_load(p->name);
 	for (i = 0; i < p->ndepends && !force; i++) {
 		struct pkg *d = db_load(p->depends[i]);
@@ -1095,10 +1085,6 @@ static int install_one(const char *file, const char *want_sha, char **batch, int
 	free_pkg(p);
 	free_pkg(old);
 	free(jtext);
-	free(staging);
-	free(tmpbase);
-	free(abs);
-	return 0;
 }
 
 struct repo_pkg {
@@ -1761,13 +1747,7 @@ static int cmd_check(int argc, char **argv)
 	return ret;
 }
 
-struct walk {
-	struct pkg *p;
-	const char *base;
-	unsigned long long size;
-};
-
-static void walk_tree(struct walk *w, const char *rel)
+void walk_tree(struct walk *w, const char *rel)
 {
 	char *dir = *rel ? fmt("%s/%s", w->base, rel) : xstrdup(w->base);
 	DIR *d = opendir(dir);

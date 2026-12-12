@@ -15,7 +15,7 @@ DESTDIR  = /tmp/bishop-root
 
 .PHONY: all test install
 
-all: $(O)/bin/bsh $(O)/bin/sh $(O)/bin/gunzip $(O)/bin/zcat $(O)/bin/unxz $(O)/bin/xzcat $(O)/bin/unzstd $(O)/bin/zstdcat $(O)/bin/sha384sum $(O)/bin/sha512sum $(CMDS:%=$(O)/bin/%) $(O)/sbin/init $(O)/init $(O)/tcc
+all: $(O)/bin/bsh $(O)/bin/bpk $(O)/bin/sh $(O)/bin/gunzip $(O)/bin/zcat $(O)/bin/unxz $(O)/bin/xzcat $(O)/bin/unzstd $(O)/bin/zstdcat $(O)/bin/sha384sum $(O)/bin/sha512sum $(CMDS:%=$(O)/bin/%) $(O)/sbin/init $(O)/init $(O)/tcc
 
 $(O)/bin/sh: $(O)/bin/bsh
 	ln -sf bsh $@
@@ -56,6 +56,10 @@ $(O)/bin/bsh: $(wildcard bsh/*.c) bsh/bsh.h $(CRT0) $(LIBS)
 	@mkdir -p $(@D)
 	$(LINK) $(wildcard bsh/*.c) $(LIBS) -o $@
 
+$(O)/bin/bpk: $(wildcard bpk/*.c) bpk/bpk.h $(CRT0) $(LIBS)
+	@mkdir -p $(@D)
+	$(LINK) $(wildcard bpk/*.c) $(LIBS) -o $@
+
 $(O)/bin/%: cmd/%.c $(CRT0) $(LIBS)
 	@mkdir -p $(@D)
 	$(LINK) $< $(LIBS) -o $@
@@ -92,5 +96,5 @@ install: all $(O)/crti.o $(O)/crtn.o $(O)/runmain.o
 	cp $(CRT0) $(DESTDIR)/usr/lib/crt1.o
 	cp $(RT) $(O)/runmain.o $(DESTDIR)/usr/lib/tcc/
 	cp -a tcc/include/* $(DESTDIR)/usr/lib/tcc/include/
-	cp -a libc bsh cmd init tests recipes native.mk $(DESTDIR)/usr/src/bishop/
+	cp -a libc bsh bpk cmd init tests recipes native.mk $(DESTDIR)/usr/src/bishop/
 	cp -a $(wildcard tcc/*.c tcc/*.h tcc/*.def) tcc/lib tcc/include $(DESTDIR)/usr/src/bishop/tcc/
