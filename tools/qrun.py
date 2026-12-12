@@ -20,7 +20,7 @@ def main():
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     lines = open(sys.argv[1]).read().splitlines()
     qemu = subprocess.Popen(
-        ["qemu-system-x86_64", "-accel", "kvm", "-accel", "tcg", "-cpu", "max", "-m", "512M", "-nographic", "-no-reboot",
+        ["qemu-system-x86_64", "-accel", "kvm", "-accel", "tcg", "-cpu", "max", "-m", "512M", "-smp", "2", "-nographic", "-no-reboot",
          "-kernel", "out/bzImage", "-initrd", "out/initramfs.cpio",
          "-drive", "file=out/disk.img,if=virtio,format=raw", "-nic", "user,model=virtio-net-pci",
          "-append", "console=ttyS0 quiet root=/dev/vda rootfstype=ext4"],

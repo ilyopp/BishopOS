@@ -110,6 +110,21 @@ unsigned int getuid(void)
 	return __syscall(SYS_getuid, 0, 0, 0, 0, 0, 0);
 }
 
+unsigned int geteuid(void)
+{
+	return __syscall(107, 0, 0, 0, 0, 0, 0);
+}
+
+unsigned int getgid(void)
+{
+	return __syscall(104, 0, 0, 0, 0, 0, 0);
+}
+
+unsigned int getegid(void)
+{
+	return __syscall(108, 0, 0, 0, 0, 0, 0);
+}
+
 pid_t getpid(void)
 {
 	return syscall0(SYS_getpid);
@@ -247,4 +262,15 @@ int getentropy(void *buf, size_t len)
 		len -= n;
 	}
 	return 0;
+}
+
+long syscall(long n, ...)
+{
+	va_list ap;
+	long a, b, c, d, e, f;
+	va_start(ap, n);
+	a = va_arg(ap, long), b = va_arg(ap, long), c = va_arg(ap, long);
+	d = va_arg(ap, long), e = va_arg(ap, long), f = va_arg(ap, long);
+	va_end(ap);
+	return syscall6(n, a, b, c, d, e, f);
 }

@@ -52,6 +52,9 @@ ssize_t readlink(const char *, char *, size_t);
 int isatty(int);
 int access(const char *, int);
 unsigned int getuid(void);
+unsigned int geteuid(void);
+unsigned int getgid(void);
+unsigned int getegid(void);
 void sync(void);
 int fsync(int);
 int fchown(int, unsigned int, unsigned int);
@@ -60,5 +63,7 @@ int lchown(const char *, unsigned int, unsigned int);
 int sethostname(const char *, size_t);
 
 unsigned sleep(unsigned);
+
+long syscall(long, ...);
 
 #endif

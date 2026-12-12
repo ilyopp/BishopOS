@@ -1,0 +1,23 @@
+futex                ok
+epoll                ok
+eventfd              ok
+signalfd             ok
+timerfd              ok
+inotify              ok
+memfd                ok
+io_uring             ok
+membarrier           ok
+rseq                 ok
+timer_create         ok
+sysv shm             ok
+posix mqueue         ok
+seccomp              ok
+kcmp                 ok
+process_vm_readv     ok
+sysctl               ok
+pty                  ok
+ia32 syscalls        ok
+ipv6 socket          ok
+nftables netlink     ok
+user+mount ns        ok (0)
+pid ns               ok (0)

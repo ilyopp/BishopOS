@@ -319,6 +319,9 @@ int main(int argc, char **argv, char **envp)
 	} else {
 		mnt("devtmpfs", "/dev", MS_NOSUID);
 		console();
+		mkdir("/dev/pts", 0755);
+		if (mount("devpts", "/dev/pts", "devpts", MS_NOSUID | MS_NOEXEC, "mode=620,ptmxmode=666") < 0 && errno != EBUSY)
+			dprintf(2, "init: cannot mount /dev/pts: %s\n", strerror(errno));
 		mnt("proc", "/proc", MS_NOSUID | MS_NODEV | MS_NOEXEC);
 		mnt("sysfs", "/sys", MS_NOSUID | MS_NODEV | MS_NOEXEC);
 		root_rw();
