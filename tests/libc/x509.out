@@ -1,0 +1,22 @@
+loaded 1
+loaded 1
+ok                           ok
+upper case                   ok
+wildcard                     ok
+wildcard two labels          certificate does not match the host name
+wildcard bare                certificate does not match the host name
+ip                           ok
+other ip                     certificate does not match the host name
+wrong host                   certificate does not match the host name
+not yet valid                certificate expired or not yet valid
+expired                      certificate expired or not yet valid
+extra and unordered          ok
+missing intermediate         certificate is not signed by a trusted authority
+ed25519 leaf                 ok
+ed25519 root rsa leaf        ok
+client only                  certificate is not meant for a TLS server
+signed by non-ca             issuer is not a certificate authority
+pathlen exceeded             issuer is not a certificate authority
+no san                       certificate does not match the host name
+tampered                     certificate is not signed by a trusted authority
+garbage -1
