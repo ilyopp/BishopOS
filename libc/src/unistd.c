@@ -26,6 +26,16 @@ ssize_t write(int fd, const void *buf, size_t n)
 	return syscall3(SYS_write, fd, buf, n);
 }
 
+ssize_t pread(int fd, void *buf, size_t n, off_t off)
+{
+	return syscall4(SYS_pread64, fd, buf, n, off);
+}
+
+ssize_t pwrite(int fd, const void *buf, size_t n, off_t off)
+{
+	return syscall4(SYS_pwrite64, fd, buf, n, off);
+}
+
 int open(const char *path, int flags, ...)
 {
 	mode_t mode = 0;

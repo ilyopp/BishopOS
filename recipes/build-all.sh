@@ -13,6 +13,7 @@ if [ -z "$BISHOP_TREE" ]; then
 	export BISHOP_TREE
 fi
 for r in "$here"/*; do
+	[ "$r" = "$here/linux" ] && [ ! -f "$BISHOP_TREE/boot/bishop.efi" ] && continue
 	[ -f "$r/recipe" ] && bpk build -o "$out" "$r"
 done
 bpk index "$out"

@@ -1,0 +1,8 @@
+. "$RECIPE/../common.sh"
+name=linux
+desc="The Linux kernel, started directly by the EFI firmware"
+build() { :; }
+package() {
+	mkdir -p "$PKG/boot/efi/EFI/bishop"
+	cp "$(tree)/boot/bishop.efi" "$PKG/boot/efi/EFI/bishop/bishop.efi"
+}

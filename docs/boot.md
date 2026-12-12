@@ -66,7 +66,10 @@ and the root partition copied from `out/disk.img`. Write it to a USB stick:
 
     dd if=out/bishop-usb.img of=/dev/sdX bs=4M conv=fsync
 
-The firmware must boot in UEFI mode with Secure Boot off.
+The firmware must boot in UEFI mode with Secure Boot off. `bishop-install` then puts Bishop on a disk of the
+computer: see [install.md](install.md). The kernel's own command line is a default: arguments
+from a boot entry come after it and win. `init` starts `login` on every console the kernel
+uses (the screen and a serial port, for example).
 
 Built-in drivers: SATA (AHCI, PIIX), NVMe, USB (xHCI, EHCI, OHCI, mass storage,
 UAS, HID keyboards), Intel e1000, e1000e and igb, Realtek r8169, virtio, PS/2

@@ -15,7 +15,7 @@ CRT0     := build/libc/arch/x86_64/crt0.o
 BSH_SRC  := $(wildcard bsh/*.c)
 BPK_SRC  := $(wildcard bpk/*.c)
 CMDS     := $(basename $(notdir $(wildcard cmd/*.c)))
-BINS     := build/rootfs/init build/rootfs/sbin/init build/rootfs/bin/bsh build/rootfs/bin/bpk $(CMDS:%=build/rootfs/bin/%) build/rootfs/bin/gunzip build/rootfs/bin/zcat build/rootfs/bin/unxz build/rootfs/bin/xzcat build/rootfs/bin/unzstd build/rootfs/bin/zstdcat build/rootfs/bin/sha384sum build/rootfs/bin/sha512sum build/rootfs/bin/userdel build/rootfs/bin/usermod build/rootfs/bin/groupadd build/rootfs/bin/groupdel build/rootfs/bin/whoami
+BINS     := build/rootfs/init build/rootfs/sbin/init build/rootfs/bin/bsh build/rootfs/bin/bpk $(CMDS:%=build/rootfs/bin/%) build/rootfs/bin/gunzip build/rootfs/bin/zcat build/rootfs/bin/unxz build/rootfs/bin/xzcat build/rootfs/bin/unzstd build/rootfs/bin/zstdcat build/rootfs/bin/sha384sum build/rootfs/bin/sha512sum build/rootfs/bin/userdel build/rootfs/bin/usermod build/rootfs/bin/groupadd build/rootfs/bin/groupdel build/rootfs/bin/whoami build/rootfs/bin/bishop-install
 TCC_SRC  := $(wildcard tcc/*.c tcc/*.h) tcc/config.h
 SYSROOT  := $(CURDIR)/build/sysroot
 TCCDEFS  := -DONE_SOURCE=1 -w -fno-strict-aliasing
@@ -94,6 +94,11 @@ build/rootfs/bin/userdel build/rootfs/bin/usermod build/rootfs/bin/groupadd buil
 build/rootfs/bin/whoami: build/rootfs/bin/id
 	ln -sf id $@
 
+build/rootfs/bin/bishop-install: init/bishop-install
+	mkdir -p $(dir $@)
+	cp $< $@
+	chmod 755 $@
+
 build/rootfs/bin/%: cmd/%.c $(CRT0) out/libc.a $(LIBC_HDR)
 	$(LINK)
 
@@ -160,6 +165,7 @@ test-tcc: sysroot $(TB)/libc.a $(TB)/libc/arch/x86_64/crt0.o
 	ln -sf sha256sum $(TB)/bin/sha512sum
 	for c in userdel usermod groupadd groupdel; do ln -sf useradd $(TB)/bin/$$c; done
 	ln -sf id $(TB)/bin/whoami
+	cp init/bishop-install $(TB)/bin/bishop-install
 	build/tcc-cross -nostdlib -Ilibc/include $(TB)/crt0.o init/init.c $(TB)/libc.a $(SYSROOT)/usr/lib/tcc/libtcc1.a -o $(TB)/sbin/init
 	build/tcc-cross -nostdlib -Ilibc/include $(TB)/crt0.o init/boot.c $(TB)/libc.a $(SYSROOT)/usr/lib/tcc/libtcc1.a -o $(TB)/init
 	LIBC_CC="$(CURDIR)/build/tcc-cross -nostdlib -w -I$(CURDIR)/libc/include $(CURDIR)/$(TB)/crt0.o" \
@@ -175,12 +181,13 @@ DISK_SIZE := 256M
 DISKROOT  := build/diskroot
 
 STAGE     := build/stage
+UKDIR     := build/linux-usb
 PKGDIR    := out/packages
 PACKAGES  := filesystem libc bsh utils make bpk bedit tcc init bishop-src ca-certificates bpk-keys
 SRC_TREE  := $(sort $(shell find libc bsh cmd init tests recipes tcc/lib tcc/include -type f) $(TCC_SRC) $(wildcard tcc/*.def) native.mk)
 OURPATH   := PATH=$(CURDIR)/build/rootfs/bin:$(PATH)
 
-$(STAGE)/.stamp: $(BINS) build/usr/bin/tcc $(SYSROOT)/usr/lib/tcc/libtcc1.a $(SRC_TREE)
+$(STAGE)/.stamp: $(BINS) build/usr/bin/tcc $(SYSROOT)/usr/lib/tcc/libtcc1.a $(SRC_TREE) $(UKDIR)/arch/x86/boot/bzImage
 	rm -rf $(STAGE)
 	mkdir -p $(STAGE)/sbin $(STAGE)/usr/bin $(STAGE)/usr/src/bishop
 	cp -a build/rootfs/bin $(STAGE)/
@@ -190,6 +197,8 @@ $(STAGE)/.stamp: $(BINS) build/usr/bin/tcc $(SYSROOT)/usr/lib/tcc/libtcc1.a $(SR
 	cp build/usr/bin/tcc $(STAGE)/usr/bin/tcc
 	ln -sf tcc $(STAGE)/usr/bin/cc
 	cp --parents $(SRC_TREE) $(STAGE)/usr/src/bishop/
+	mkdir -p $(STAGE)/boot
+	cp $(UKDIR)/arch/x86/boot/bzImage $(STAGE)/boot/bishop.efi
 	touch $@
 
 $(PKGDIR)/INDEX: $(STAGE)/.stamp
@@ -240,7 +249,6 @@ run: all $(DISK)
 test: $(BINS)
 	sh tests/run.sh
 
-UKDIR := build/linux-usb
 USB   := out/bishop-usb.img
 
 $(UKDIR)/Makefile: build/linux-$(KVER).tar.xz
@@ -250,7 +258,7 @@ $(UKDIR)/Makefile: build/linux-$(KVER).tar.xz
 
 $(UKDIR)/arch/x86/boot/bzImage: $(UKDIR)/Makefile $(KDIR)/.config out/initramfs.cpio
 	cp $(KDIR)/.config $(UKDIR)/.config
-	cd $(UKDIR) && scripts/config -e CMDLINE_BOOL -e CMDLINE_OVERRIDE --set-str CMDLINE "console=ttyS0 console=tty0 root=LABEL=bishop rootwait" \
+	cd $(UKDIR) && scripts/config -e CMDLINE_BOOL -d CMDLINE_OVERRIDE --set-str CMDLINE "console=ttyS0 console=tty0 quiet root=LABEL=bishop rootwait" \
 		--set-str INITRAMFS_SOURCE $(CURDIR)/out/initramfs.cpio
 	$(MAKE) -C $(UKDIR) olddefconfig
 	$(MAKE) -C $(UKDIR) -j$(JOBS) bzImage

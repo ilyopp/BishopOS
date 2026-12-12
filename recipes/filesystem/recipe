@@ -4,7 +4,7 @@ desc="Base directory layout and system configuration"
 backup="etc/bpk.conf etc/os-release etc/rc etc/hosts etc/passwd etc/group etc/shadow etc/doas.conf"
 build() { :; }
 package() {
-	for d in bin sbin dev proc sys run home etc usr/bin usr/lib usr/include usr/src var/lib/bpk var/cache/bpk; do
+	for d in bin sbin dev proc sys run home mnt boot etc usr/bin usr/lib usr/include usr/src var/lib/bpk var/cache/bpk; do
 		mkdir -p "$PKG/$d"
 	done
 	mkdir "$PKG/tmp" "$PKG/root"
@@ -50,7 +50,12 @@ GR
 	done < "$PKG/etc/passwd" > "$PKG/etc/shadow"
 	chmod 600 "$PKG/etc/shadow"
 	echo 'permit persist :wheel' > "$PKG/etc/doas.conf"
+	mkdir -p "$PKG/usr/share/keymaps"
+	cp "$RECIPE/../../init/keymaps/"*.bmap "$PKG/usr/share/keymaps/"
 	cat > "$PKG/etc/rc" <<'RC'
+mount -a
+[ -s /etc/hostname ] && read -r h < /etc/hostname && hostname "$h"
+[ -s /etc/keymap ] && read -r k < /etc/keymap && keymap "$k"
 ip link set lo up
 ip addr add 127.0.0.1/8 dev lo
 for dev in /sys/class/net/*; do

@@ -4,7 +4,8 @@
 Each line of the script is sent once the shell prompt is back. A line "@N"
 lets the next command run for up to N seconds instead of the default 60.
 A line starting with "?" answers a question: the next line is sent as soon
-as a prompt ending in ": " shows up. The boot logs in as root.
+as a prompt ending in ": " shows up. The boot logs in as root, with the
+password QRUN_PASSWORD if one is asked.
 """
 import os
 import shlex
@@ -14,7 +15,7 @@ import subprocess
 import sys
 import time
 
-PROMPT = re.compile(rb"bishop:[^\n]*[#$] (\x1b\[K)?$")
+PROMPT = re.compile(rb"[\w.-]+:[^\n]*[#$] (\x1b\[K)?$")
 
 
 def main():
@@ -39,10 +40,14 @@ def main():
         while time.time() < end:
             if b"\n" in buf and PROMPT.search(buf[-200:]):
                 return True
-            if ask and buf.endswith(b": "):
+            if ask and buf.endswith(b": ") and not select.select([qemu.stdout], [], [], 0.5)[0]:
                 return True
             if boot and buf.endswith(b" login: "):
                 qemu.stdin.write(b"root\n")
+                qemu.stdin.flush()
+                buf = b""
+            if boot and buf.endswith(b"Password: ") and os.environ.get("QRUN_PASSWORD"):
+                qemu.stdin.write(os.environ["QRUN_PASSWORD"].encode() + b"\n")
                 qemu.stdin.flush()
                 buf = b""
             r, _, _ = select.select([qemu.stdout], [], [], 0.2)

@@ -21,6 +21,8 @@
 #define SYS_rt_sigprocmask 14
 #define SYS_rt_sigsuspend 130
 #define SYS_ioctl        16
+#define SYS_pread64      17
+#define SYS_pwrite64     18
 #define SYS_access       21
 #define SYS_pipe         22
 #define SYS_dup          32

@@ -81,24 +81,25 @@ static void root_rw(void)
 		dprintf(2, "init: cannot remount / read-write: %s\n", strerror(errno));
 }
 
-static void console_path(char *buf, size_t size)
+#define MAXCON 4
+
+static char ttys[MAXCON][64];
+static int ncon;
+
+static void consoles(void)
 {
-	char active[128], *name;
+	char active[256], *name, *save;
 	ssize_t n = -1;
 	int fd = open("/sys/class/tty/console/active", O_RDONLY);
 	if (fd >= 0) {
 		n = read(fd, active, sizeof active - 1);
 		close(fd);
 	}
-	if (n <= 0) {
-		snprintf(buf, size, "/dev/console");
-		return;
-	}
-	active[n] = 0;
-	while (n > 0 && (active[n - 1] == '\n' || active[n - 1] == ' '))
-		active[--n] = 0;
-	name = strrchr(active, ' ');
-	snprintf(buf, size, "/dev/%s", name ? name + 1 : active);
+	active[n > 0 ? n : 0] = 0;
+	for (name = strtok_r(active, " \n", &save); name && ncon < MAXCON; name = strtok_r(NULL, " \n", &save))
+		snprintf(ttys[ncon++], sizeof ttys[0], "/dev/%s", name);
+	if (!ncon)
+		snprintf(ttys[ncon++], sizeof ttys[0], "/dev/console");
 }
 
 static void setup_env(char **envp)
@@ -144,7 +145,8 @@ static pid_t spawn(const char *tty, const char *path, char *const *argv)
 		dup2(fd, 2);
 		if (fd > 2)
 			close(fd);
-	}
+	} else if (strcmp(tty, "/dev/console"))
+		_exit(1);
 	execve(path, argv, shell_env);
 	dprintf(2, "init: %s: %s\n", path, strerror(errno));
 	_exit(127);
@@ -160,11 +162,13 @@ static void on_signal(int sig)
 	request = sig == SIGINT ? SIGTERM : sig;
 }
 
-static void reexec(char **envp, pid_t shell)
+static void reexec(char **envp, const pid_t *sess)
 {
-	char pid[24];
+	char pid[24 * MAXCON] = "";
 	char *argv[] = { "init", "--reexec", pid, NULL };
-	snprintf(pid, sizeof pid, "%d", (int)shell);
+	int i;
+	for (i = 0; i < ncon; i++)
+		snprintf(pid + strlen(pid), sizeof pid - strlen(pid), "%s%d", i ? "," : "", (int)sess[i]);
 	execve("/sbin/init", argv, envp);
 	dprintf(2, "init: cannot restart /sbin/init: %s\n", strerror(errno));
 }
@@ -282,11 +286,11 @@ int main(int argc, char **argv, char **envp)
 	struct stat st;
 	struct sigaction sa;
 	sigset_t block, none;
-	char tty[64];
+	char *tty;
 	const char *host = getenv("hostname");
-	struct timespec start = { 0, 0 }, pause_for;
-	pid_t shell = -1, pid;
-	int status, wait_ms = 0, warned = 0;
+	struct timespec start[MAXCON], pause_for;
+	pid_t sess[MAXCON], pid;
+	int status, wait_ms[MAXCON], warned = 0, i, idle;
 
 	int again = argc == 3 && !strcmp(argv[1], "--reexec");
 	if (getpid() != 1) {
@@ -314,10 +318,22 @@ int main(int argc, char **argv, char **envp)
 	sigaction(SIGCHLD, &sa, NULL);
 	reboot(RB_DISABLE_CAD);
 
+	consoles();
+	tty = ttys[ncon - 1];
+	for (i = 0; i < MAXCON; i++) {
+		sess[i] = -1;
+		wait_ms[i] = 0;
+		start[i].tv_sec = start[i].tv_nsec = 0;
+	}
 	if (again) {
-		shell = atoi(argv[2]);
-		if (shell <= 0)
-			shell = -1;
+		char *p = argv[2];
+		for (i = 0; i < ncon && *p; i++) {
+			sess[i] = atoi(p);
+			if (sess[i] <= 0)
+				sess[i] = -1;
+			p += strcspn(p, ",");
+			p += *p == ',';
+		}
 	} else {
 		mnt("devtmpfs", "/dev", MS_NOSUID);
 		symlink("/proc/self/fd", "/dev/fd");
@@ -332,6 +348,8 @@ int main(int argc, char **argv, char **envp)
 		mnt("sysfs", "/sys", MS_NOSUID | MS_NODEV | MS_NOEXEC);
 		root_rw();
 		mnt("tmpfs", "/tmp", MS_NOSUID | MS_NODEV);
+		if (access("/sys/firmware/efi/efivars", F_OK) == 0)
+			mount("efivarfs", "/sys/firmware/efi/efivars", "efivarfs", MS_NOSUID | MS_NODEV | MS_NOEXEC, NULL);
 		mkdir("/run", 0755);
 		mnt("tmpfs", "/run", MS_NOSUID | MS_NODEV);
 		chmod("/run", 0755);
@@ -339,7 +357,6 @@ int main(int argc, char **argv, char **envp)
 			sethostname(host, strlen(host));
 	}
 	setup_env(envp);
-	console_path(tty, sizeof tty);
 	if (!again && access("/etc/rc", R_OK) == 0) {
 		static char *const rc_argv[] = { "bsh", "/etc/rc", NULL };
 		pid_t rc = spawn(tty, SHELL, rc_argv);
@@ -357,29 +374,39 @@ int main(int argc, char **argv, char **envp)
 	for (;;) {
 		if (request == SIGHUP) {
 			request = 0;
-			reexec(envp, shell);
+			reexec(envp, sess);
 		}
 		if (request)
 			shutdown_system(request);
 		while ((pid = waitpid(-1, &status, WNOHANG)) > 0)
-			if (pid == shell) {
-				shell = -1;
-				wait_ms = ms_since(&start) < 1000 ? 1000 : 0;
-				clock_gettime(CLOCK_MONOTONIC, &start);
+			for (i = 0; i < ncon; i++)
+				if (pid == sess[i]) {
+					sess[i] = -1;
+					wait_ms[i] = ms_since(&start[i]) < 1000 ? 1000 : 0;
+					clock_gettime(CLOCK_MONOTONIC, &start[i]);
+				}
+		idle = 0;
+		for (i = 0; i < ncon; i++) {
+			if (sess[i] >= 0)
+				continue;
+			if (wait_ms[i] && ms_since(&start[i]) < wait_ms[i]) {
+				idle = 1;
+				continue;
 			}
-		if (shell < 0 && (!wait_ms || ms_since(&start) >= wait_ms)) {
 			if (stat(SHELL, &st) < 0) {
 				if (!warned++)
 					dprintf(2, "init: %s: %s\n", SHELL, strerror(errno));
 			} else {
-				shell = access(LOGIN, X_OK) ? spawn(tty, SHELL, shell_argv) : spawn(tty, LOGIN, login_argv);
-				if (shell < 0)
+				sess[i] = access(LOGIN, X_OK) ? spawn(ttys[i], SHELL, shell_argv)
+							      : spawn(ttys[i], LOGIN, login_argv);
+				if (sess[i] < 0)
 					dprintf(2, "init: fork: %s\n", strerror(errno));
 			}
-			clock_gettime(CLOCK_MONOTONIC, &start);
-			wait_ms = shell < 0 ? 1000 : 0;
+			clock_gettime(CLOCK_MONOTONIC, &start[i]);
+			wait_ms[i] = sess[i] < 0 ? 1000 : 0;
+			idle |= sess[i] < 0;
 		}
-		if (shell < 0) {
+		if (idle) {
 			pause_for.tv_sec = 0;
 			pause_for.tv_nsec = 100000000;
 			sigprocmask(SIG_SETMASK, &none, NULL);
