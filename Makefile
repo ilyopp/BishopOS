@@ -213,7 +213,7 @@ disk-reset:
 run: all $(DISK)
 	qemu-system-x86_64 -accel kvm -accel tcg -m 256M -nographic -no-reboot \
 		-kernel out/bzImage -initrd out/initramfs.cpio \
-		-drive file=$(DISK),if=virtio,format=raw \
+		-drive file=$(DISK),if=virtio,format=raw -nic user,model=virtio-net-pci \
 		-append "console=ttyS0 quiet root=/dev/vda rootfstype=ext4"
 
 test: $(BINS)

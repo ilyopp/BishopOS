@@ -22,7 +22,7 @@ def main():
     qemu = subprocess.Popen(
         ["qemu-system-x86_64", "-accel", "kvm", "-accel", "tcg", "-m", "512M", "-nographic", "-no-reboot",
          "-kernel", "out/bzImage", "-initrd", "out/initramfs.cpio",
-         "-drive", "file=out/disk.img,if=virtio,format=raw",
+         "-drive", "file=out/disk.img,if=virtio,format=raw", "-nic", "user,model=virtio-net-pci",
          "-append", "console=ttyS0 quiet root=/dev/vda rootfstype=ext4"],
         cwd=root, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     buf = b""
@@ -43,24 +43,29 @@ def main():
                 buf += chunk
         return False
 
-    wait(120)
-    limit = 60
-    for line in lines:
-        if line.startswith("@"):
-            limit = int(line[1:])
-            continue
-        buf = b""
-        qemu.stdin.write(line.encode() + b"\n")
-        qemu.stdin.flush()
-        if not wait(limit):
-            break
-        limit = 60
     try:
+        wait(120)
+        limit = 60
+        for line in lines:
+            if line.startswith("@"):
+                head, _, line = line[1:].partition(" ")
+                limit = int(head)
+                if not line:
+                    continue
+            buf = b""
+            qemu.stdin.write(line.encode() + b"\n")
+            qemu.stdin.flush()
+            if not wait(limit):
+                break
+            limit = 60
         out, _ = qemu.communicate(timeout=30)
         sys.stdout.buffer.write(out or b"")
-    except subprocess.TimeoutExpired:
-        qemu.terminate()
-        qemu.wait()
+    except (subprocess.TimeoutExpired, BrokenPipeError):
+        pass
+    finally:
+        if qemu.poll() is None:
+            qemu.terminate()
+            qemu.wait()
 
 
 main()

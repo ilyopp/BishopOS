@@ -96,5 +96,7 @@ static inline long __ret(long r)
 #define syscall4(n, a, b, c, d) __ret(__syscall(n, (long)(a), (long)(b), (long)(c), (long)(d), 0, 0))
 #define syscall5(n, a, b, c, d, e) \
 	__ret(__syscall(n, (long)(a), (long)(b), (long)(c), (long)(d), (long)(e), 0))
+#define syscall6(n, a, b, c, d, e, f) \
+	__ret(__syscall(n, (long)(a), (long)(b), (long)(c), (long)(d), (long)(e), (long)(f)))
 
 #endif

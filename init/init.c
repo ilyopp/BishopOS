@@ -118,7 +118,7 @@ static void setup_env(char **envp)
 	shell_env[n] = NULL;
 }
 
-static pid_t spawn(const char *tty)
+static pid_t spawn(const char *tty, const char *path, char *const *argv)
 {
 	pid_t pid = fork();
 	sigset_t none;
@@ -143,8 +143,8 @@ static pid_t spawn(const char *tty)
 		if (fd > 2)
 			close(fd);
 	}
-	execve(SHELL, shell_argv, shell_env);
-	dprintf(2, "init: %s: %s\n", SHELL, strerror(errno));
+	execve(path, argv, shell_env);
+	dprintf(2, "init: %s: %s\n", path, strerror(errno));
 	_exit(127);
 }
 
@@ -328,6 +328,16 @@ int main(int argc, char **argv, char **envp)
 	}
 	setup_env(envp);
 	console_path(tty, sizeof tty);
+	if (!again && access("/etc/rc", R_OK) == 0) {
+		static char *const rc_argv[] = { "bsh", "/etc/rc", NULL };
+		pid_t rc = spawn(tty, SHELL, rc_argv);
+		struct timespec tick = { 0, 50000000 };
+		int left = 600;
+		while (rc > 0 && left-- > 0 && waitpid(rc, &status, WNOHANG) == 0)
+			nanosleep(&tick, NULL);
+		if (left < 0)
+			dprintf(2, "init: /etc/rc still running after 30 seconds, starting the shell\n");
+	}
 
 	if (!again)
 		printf("\n  Bishop OS\n\n");
@@ -350,7 +360,7 @@ int main(int argc, char **argv, char **envp)
 				if (!warned++)
 					dprintf(2, "init: %s: %s\n", SHELL, strerror(errno));
 			} else {
-				shell = spawn(tty);
+				shell = spawn(tty, SHELL, shell_argv);
 				if (shell < 0)
 					dprintf(2, "init: fork: %s\n", strerror(errno));
 			}

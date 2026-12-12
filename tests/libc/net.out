@@ -1,0 +1,29 @@
+pton 1.2.3.4            1 1.2.3.4
+pton 255.255.255.255    1 255.255.255.255
+pton 0.0.0.0            1 0.0.0.0
+pton 256.1.1.1          0 -
+pton 1.2.3              0 -
+pton 1.2.3.4.5          0 -
+pton 01.2.3.4           0 -
+pton 1..2.3             0 -
+pton  1.2.3.4           0 -
+pton 1.2.3.4            0 -
+pton 10.0.2.15          1 10.0.2.15
+pton                    0 -
+htons 3412 htonl 78563412 ntohs 0050
+inet_addr c0a80102 bad ffffffff
+tok [a]
+tok [b]
+tok [c]
+gai 10.1.2.3 80: 10.1.2.3:80/1/6 10.1.2.3:80/2/17
+gai 10.1.2.3 http: 10.1.2.3:80/1/6
+gai (null) 8080: 0.0.0.0:8080/2/17
+gai (null) 8080: 127.0.0.1:8080/2/17
+gai 10.1.2.3 nosuch: Servname not supported for ai_socktype
+gai 10.1.2.3 70000: Servname not supported for ai_socktype
+gai not.numeric (null): Name or service not known
+gai 10.1.2.3 http: Name or service not known
+poll 1
+udp 4 ping from 127.0.0.1
+tcp 5 hello eof 0
+so_error 0

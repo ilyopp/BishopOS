@@ -28,4 +28,7 @@ size_t strspn(const char *, const char *);
 size_t strcspn(const char *, const char *);
 char *strerror(int);
 
+char *strtok_r(char *, const char *, char **);
+char *strtok(char *, const char *);
+
 #endif

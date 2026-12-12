@@ -263,3 +263,11 @@ int gettimeofday(struct timeval *tv, void *tz)
 	}
 	return 0;
 }
+
+unsigned sleep(unsigned secs)
+{
+	struct timespec t = { secs, 0 };
+	if (nanosleep(&t, &t) < 0)
+		return t.tv_sec + (t.tv_nsec > 0);
+	return 0;
+}

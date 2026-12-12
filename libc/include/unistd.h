@@ -59,4 +59,6 @@ int chown(const char *, unsigned int, unsigned int);
 int lchown(const char *, unsigned int, unsigned int);
 int sethostname(const char *, size_t);
 
+unsigned sleep(unsigned);
+
 #endif

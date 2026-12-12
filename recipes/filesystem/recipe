@@ -1,7 +1,7 @@
 . "$RECIPE/../common.sh"
 name=filesystem
 desc="Base directory layout and system configuration"
-backup="etc/bpk.conf etc/os-release"
+backup="etc/bpk.conf etc/os-release etc/rc etc/hosts"
 build() { :; }
 package() {
 	for d in bin sbin dev proc sys etc usr/bin usr/lib usr/include usr/src var/lib/bpk var/cache/bpk; do
@@ -14,4 +14,13 @@ package() {
 	echo 'NAME="Bishop OS"' > "$PKG/etc/os-release"
 	echo "VERSION=\"$version\"" >> "$PKG/etc/os-release"
 	echo 'ID=bishop' >> "$PKG/etc/os-release"
+	printf '127.0.0.1 localhost\n' > "$PKG/etc/hosts"
+	cat > "$PKG/etc/rc" <<'RC'
+ip link set lo up
+ip addr add 127.0.0.1/8 dev lo
+for dev in /sys/class/net/*; do
+	dev=${dev##*/}
+	[ "$dev" = lo ] || dhcp -b "$dev"
+done
+RC
 }
