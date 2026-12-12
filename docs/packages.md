@@ -37,10 +37,18 @@ bpk also reads the repositories of Debian (and Ubuntu), Arch and Alpine. Each so
 `bpk-keys` package installs the keys below and these defaults in `/etc/bpk/sources` (edit or empty
 it to choose your own; `stable` and `latest-stable` follow each new release):
 
-    source debian deb https://deb.debian.org/debian stable main
+    source debian deb https://deb.debian.org/debian,https://ftp.debian.org/debian stable main
     source debian deb https://security.debian.org/debian-security stable-security main
-    source arch arch https://geo.mirror.pkgbuild.com core extra
-    source alpine apk https://dl-cdn.alpinelinux.org/alpine/latest-stable main community
+    source arch arch https://geo.mirror.pkgbuild.com,https://mirror.rackspace.com/archlinux core extra
+    source alpine apk https://dl-cdn.alpinelinux.org/alpine/latest-stable,https://mirrors.edge.kernel.org/alpine/latest-stable main community
+
+URLs separated by commas are mirrors of the same repository: when a download fails, bpk tries the
+next one; what it gets is still checked against the same keys. A line bpk cannot read is reported
+and ignored, so a typo never blocks Bishop's own packages. Every download is capped: a package at
+the size its signed index gives, anything else at 1 GiB (`wget --max-size`). Debian and Alpine
+indexes must never be older than the copy already accepted (the Date field, or the time of
+`APKINDEX` inside the signed archive). In `/etc/bpk/keys/alpine/revoked`, a key file name or the
+SHA-256 of a key file stops that key from signing anything.
 
 The words after the URL are the suite and components (deb) or the repository names (arch, apk).
 URLs may be `https://`, `http://` or `file:///` (a local mirror or a USB stick).

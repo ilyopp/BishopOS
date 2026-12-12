@@ -62,7 +62,7 @@ depends = so:libgreet.so.1 libgreet>=1.2
 provides =
 conflicts = hello-old
 url = alpine/main/x86_64/hello-2.12-r0.apk
-size = 709
+size = 712
 hash = sha1ctl:63996fb2c134bc141f9e2df2457e64c51629bc8c
 desc = Friendly greeter
 bpk: arm-only: not in the index of debian (try 'bpk update')
@@ -86,3 +86,14 @@ bpk: http://example.org: Arch databases are not signed, use an https or file mir
 bpk: arch: not updated, keeping the previous index
 1
 1
+bpk: root/etc/bpk.conf:2: expected 'source NAME TYPE URL[,URL...] ARGS...', line ignored
+bpk: alpine
+alpine: 4 packages
+bpk: root/etc/bpk.conf:2: expected 'source NAME TYPE URL[,URL...] ARGS...', line ignored
+bpk: alpine
+bpk: alpine/main/x86_64/APKINDEX.tar.gz: older than the copy already seen (replayed or stale mirror)
+bpk: alpine: not updated, keeping the previous index
+bpk: alpine: signed with the revoked key test@bishop-1.rsa.pub
+bpk: alpine: alpine/main/x86_64/APKINDEX.tar.gz has no valid signature from the keys of alpine
+bpk: alpine: not updated, keeping the previous index
+bpk: alpine: signed with the revoked key test@bishop-1.rsa.pub

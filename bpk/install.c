@@ -234,7 +234,7 @@ static void install_fpkg(struct source *s, const struct fpkg *fp, char **batch, 
 			if (fetch_checked(url, file, size, fp->f[F_HASH] + 7))
 				die("%s: download failed", fp->f[F_NAME]);
 		}
-	} else if (fetch(url, file))
+	} else if (fetch_max(url, file, size ? size : FETCH_MAX))
 		die("%s: download failed", url);
 	tmp = make_temp_dir(tmpbase);
 	staging = fmt("%s/root", tmp);
@@ -502,15 +502,21 @@ char *foreign_installed(const char *name)
 		return NULL;
 	free(main_root);
 	main_root = xstrdup(root);
-	for (i = 0; i < nsources; i++) {
-		char *sroot = sroot_of(&sources[i]), *mp = fmt("%s/var/lib/bpk/foreign/%s", sroot, name);
-		int found = access(mp, F_OK) == 0;
-		free(sroot);
-		free(mp);
-		if (found)
-			return fmt("%s/%s", sources[i].name, name);
+	{
+		char *spec = NULL;
+		for (i = 0; i < nsources; i++) {
+			char *sroot = sroot_of(&sources[i]), *mp = fmt("%s/var/lib/bpk/foreign/%s", sroot, name);
+			int found = access(mp, F_OK) == 0;
+			free(sroot);
+			free(mp);
+			if (found && spec)
+				die("%s is installed from %.*s and %s, say which one (SOURCE/%s)", name,
+				    (int)(strchr(spec, '/') - spec), spec, sources[i].name, name);
+			if (found)
+				spec = fmt("%s/%s", sources[i].name, name);
+		}
+		return spec;
 	}
-	return NULL;
 }
 
 static void remove_in_source(struct source *s, char **names, int k, int check)

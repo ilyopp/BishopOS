@@ -20,7 +20,7 @@ def gpg(*args, data=None):
                            "--passphrase", ""] + list(args), input=data, check=True, capture_output=True).stdout
 
 
-def tar_bytes(files, gz=True, end=True):
+def tar_bytes(files, gz=True, end=True, mtime=1700000000):
     buf = io.BytesIO()
     with tarfile.open(fileobj=buf, mode="w", format=tarfile.USTAR_FORMAT) as t:
         for name, data in files:
@@ -31,7 +31,7 @@ def tar_bytes(files, gz=True, end=True):
             else:
                 info.size = len(data)
                 info.mode = 0o644
-            info.mtime = 1700000000
+            info.mtime = mtime
             t.addfile(info, io.BytesIO(data) if data is not None else None)
     raw = buf.getvalue()
     if not end:
@@ -187,6 +187,9 @@ signature = tar_bytes([(".SIGN.RSA.test@bishop-1.rsa.pub", rsa_sign(content))])
 write(os.path.join(apk_dir, "APKINDEX.tar.gz"), signature + content)
 forged = tar_bytes([("DESCRIPTION", b"test"), ("APKINDEX", index.replace("2.12-r0", "9.99-r0").encode())])
 write(os.path.join(out, "alpine", "bad", "x86_64", "APKINDEX.tar.gz"), signature + forged)
+older = tar_bytes([("DESCRIPTION", b"test"), ("APKINDEX", index.encode())], mtime=1600000000)
+write(os.path.join(out, "alpine", "older-APKINDEX.tar.gz"),
+      tar_bytes([(".SIGN.RSA.test@bishop-1.rsa.pub", rsa_sign(older))]) + older)
 subprocess.run(["gpgconf", "--homedir", home, "--kill", "all"], check=False)
 shutil.rmtree(home)
 print("fixtures written to", out, file=sys.stderr)

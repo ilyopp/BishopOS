@@ -44,6 +44,30 @@ static int untar(const char *archive, const char *dir)
 	return run(argv, NULL);
 }
 
+static int revoked_key(const char *kd, const char *name, const char *kpath)
+{
+	char *rpath = fmt("%s/revoked", kd), *list = read_file(rpath), hex[65], *line, *next;
+	int found = 0, hashed = hash_file(kpath, hex) == 0;
+	for (line = list; line && *line && !found; line = next) {
+		next = strchr(line, '\n');
+		if (next)
+			*next++ = 0;
+		else
+			next = line + strlen(line);
+		{
+			size_t l = strlen(line);
+			while (l && (line[l - 1] == ' ' || line[l - 1] == '\t' || line[l - 1] == '\r'))
+				line[--l] = 0;
+			while (*line == ' ' || *line == '\t')
+				line++;
+		}
+		found = !strcmp(line, name) || (hashed && !strcasecmp(line, hex));
+	}
+	free(list);
+	free(rpath);
+	return found;
+}
+
 int apk_check_signature(struct source *s, const unsigned char *data, size_t len, unsigned long long sigend,
 			const char *tmp)
 {
@@ -74,6 +98,11 @@ int apk_check_signature(struct source *s, const unsigned char *data, size_t len,
 			continue;
 		kpath = fmt("%s/%s", kd, key);
 		pem = read_file(kpath);
+		if (pem && revoked_key(kd, key, kpath)) {
+			warn("%s: signed with the revoked key %s", s->name, key);
+			free(pem);
+			pem = NULL;
+		}
 		free(kpath);
 		if (!pem)
 			continue;
@@ -173,8 +202,44 @@ static void add_index(struct buf *ix, char *text, const char *base)
 	}
 }
 
+static unsigned long long octal(const unsigned char *p, int n)
+{
+	unsigned long long v = 0;
+	for (; n > 0 && (*p == ' ' || *p == '0'); p++, n--)
+		;
+	for (; n > 0 && *p >= '0' && *p <= '7'; p++, n--)
+		v = v * 8 + (*p - '0');
+	return v;
+}
+
+static long long index_time(const char *gz, const char *tmp)
+{
+	char *plain = fmt("%s/rest.tar", tmp);
+	char *argv[] = { "gzip", "-dc", (char *)gz, NULL };
+	unsigned char *t = NULL;
+	size_t len = 0, off = 0;
+	long long r = -1;
+	if (!run(argv, plain) && (t = read_bin(plain, &len)))
+		while (off + 512 <= len && t[off]) {
+			unsigned long long size = octal(t + off + 124, 12);
+			if (!strncmp((char *)t + off, "APKINDEX", 100)) {
+				r = (long long)octal(t + off + 136, 12);
+				break;
+			}
+			if (size > len)
+				break;
+			off += 512 + (size + 511) / 512 * 512;
+		}
+	free(t);
+	unlink(plain);
+	free(plain);
+	return r;
+}
+
 int apk_update(struct source *s, struct buf *ix, const char *tmp)
 {
+	char *dpath = source_dir(s, "dates"), *seen = read_file(dpath), *line;
+	struct buf dates = { 0 };
 	int mi, ri;
 	for (mi = 0; mi < s->nm; mi++) {
 		struct mirror *m = &s->m[mi];
@@ -191,7 +256,21 @@ int apk_update(struct source *s, struct buf *ix, const char *tmp)
 			free(data);
 			if (bad) {
 				warn("%s: %s has no valid signature from the keys of %s", s->name, url, s->name);
-				return -1;
+				goto fail;
+			}
+			{
+				long long t = index_time(rest, tmp), old = -1;
+				size_t ul = strlen(url);
+				for (line = seen; line && *line; line = strchr(line, '\n') ? strchr(line, '\n') + 1 : NULL)
+					if (!strncmp(line, url, ul) && line[ul] == ' ')
+						old = strtoll(line + ul + 1, NULL, 10);
+				if (t < 0 || t < old) {
+					warn(t < 0 ? "%s: no APKINDEX in the signed archive" :
+						     "%s: older than the copy already seen (replayed or stale mirror)", url);
+					free(text);
+					goto fail;
+				}
+				bprintf(&dates, "%s %lld\n", url, t);
 			}
 			add_index(ix, text, base);
 			free(text);
@@ -204,5 +283,14 @@ int apk_update(struct source *s, struct buf *ix, const char *tmp)
 			free(ipath);
 		}
 	}
+	save_dates(dpath, seen, &dates);
+	free(dates.s);
+	free(seen);
+	free(dpath);
 	return 0;
+fail:
+	free(dates.s);
+	free(seen);
+	free(dpath);
+	return -1;
 }

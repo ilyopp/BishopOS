@@ -64,3 +64,4 @@ alpine/libgreet 1.5-r1
 alpine/hello 2.12-r0
 tiny-sh 1.0-1 is already installed
 libgreet
+bpk: hello is installed from arch and alpine, say which one (SOURCE/hello)

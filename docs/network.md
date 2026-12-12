@@ -29,7 +29,7 @@ Edit it to use static addresses, skip interfaces, or start anything else at boot
 | `ip route`, `ip route add\|del default\|NET/N [via GW] [dev IFACE]` | Show or change routes |
 | `dhcp [-b] [-d] [-q] IFACE` | Get an address. Alone it configures once and exits; `-d` stays to renew the lease; `-b` does the same in the background, returning as soon as the first lease is set (or after two failed tries) |
 | `ping [-c N] [-i S] [-W S] [-q] HOST` | Send ICMP echo requests |
-| `wget [-q] [-O FILE] [-T S] [--no-check-certificate] URL` | Download over HTTP or HTTPS, following redirects. `-O -` writes to standard output |
+| `wget [-q] [-O FILE] [-T S] [--max-size=BYTES] [--no-check-certificate] URL` | Download over HTTP or HTTPS, following redirects. `-O -` writes to standard output; `--max-size` stops (exit 5) once the body passes that many bytes |
 
 An interface holds one IPv4 address: `ip addr add` replaces it, `ip addr del` removes it only if it matches.
 

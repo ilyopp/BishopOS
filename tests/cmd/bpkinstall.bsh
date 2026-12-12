@@ -50,3 +50,4 @@ bpk -r root remove greet-data
 bpk -r root list
 bpk -r root install arch/sh
 cat root/var/lib/bpk/roots/arch/var/lib/bpk/auto
+bpk -r root remove hello

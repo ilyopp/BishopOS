@@ -302,7 +302,7 @@ int deb_update(struct source *s, struct buf *ix, const char *tmp)
 		free(url);
 		free(path);
 	}
-	write_atomic(dpath, dates.s ? dates.s : "", dates.len);
+	save_dates(dpath, seen, &dates);
 	free(dates.s);
 	free(seen);
 	free(dpath);

@@ -4,8 +4,11 @@
 #include <pgp.h>
 #include "bpk.h"
 
+#define FETCH_MAX (1ULL << 30)
+
 struct mirror {
-	char *url;
+	char *url, **alts;
+	int nalts;
 	char **args;
 	int nargs;
 };
@@ -43,6 +46,8 @@ char *source_dir(const struct source *, const char *sub);
 char *key_dir(const struct source *);
 struct pgp_keyring *source_keys(struct source *);
 int fetch(const char *url, const char *dest);
+void save_dates(const char *path, const char *seen, struct buf *dates);
+int fetch_max(const char *url, const char *dest, unsigned long long max);
 int fetch_checked(const char *url, const char *dest, unsigned long long size, const char *sha256);
 int ix_add(struct buf *, const struct fpkg *);
 struct fpkg *read_index(const struct source *, size_t *n);

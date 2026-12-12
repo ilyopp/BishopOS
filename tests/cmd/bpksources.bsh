@@ -39,4 +39,17 @@ mv root/etc/bpk/keys/debian root/etc/bpk/keys/gone
 echo "source debian deb file://$S/debian stable main" > root/etc/bpk.conf
 bpk -r root update 2>&1 | grep -c "no keys for source debian"
 echo "source debian deb ftp://x stable main" > root/etc/bpk.conf
-bpk -r root update 2>&1 | grep -c "not an http, https or file URL"
+bpk -r root update 2>&1 | grep -c "is not http, https or file"
+mkdir -p m/sources
+cp -r $S/alpine m/sources/
+echo "source alpine apk file:///nowhere/sources/alpine,file://$PWD/m/sources/alpine main" > root/etc/bpk.conf
+echo "source broken" >> root/etc/bpk.conf
+bpk -r root update alpine 2>&1 | short
+cp $S/alpine/older-APKINDEX.tar.gz m/sources/alpine/main/x86_64/APKINDEX.tar.gz
+bpk -r root update alpine 2>&1 | short
+echo "source alpine apk file://$S/alpine main" > root/etc/bpk.conf
+echo "test@bishop-1.rsa.pub" > root/etc/bpk/keys/alpine/revoked
+bpk -r root update alpine 2>&1 | short
+h=$(sha256sum root/etc/bpk/keys/alpine/test@bishop-1.rsa.pub)
+echo "  ${h%% *} " > root/etc/bpk/keys/alpine/revoked
+bpk -r root update alpine 2>&1 | short | head -1

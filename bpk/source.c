@@ -78,49 +78,64 @@ static void load_file(const char *rel)
 		lineno++;
 		w = split_words(line, &n);
 		if (n && !strcmp(w[0], "pin")) {
-			if (n != 3)
-				die("%s:%d: expected 'pin NAME SOURCE'", conf, lineno);
+			if (n != 3) {
+				warn("%s:%d: expected 'pin NAME SOURCE', line ignored", conf, lineno);
+				goto next;
+			}
 			pin_names = xrealloc(pin_names, (npins + 1) * sizeof *pin_names);
 			pin_srcs = xrealloc(pin_srcs, (npins + 1) * sizeof *pin_srcs);
 			pin_names[npins] = xstrdup(w[1]);
 			pin_srcs[npins++] = xstrdup(w[2]);
 		} else if (n && !strcmp(w[0], "hold")) {
 			int i;
-			if (n < 2)
-				die("%s:%d: expected 'hold NAME...'", conf, lineno);
 			holds = xrealloc(holds, (nholds + n) * sizeof *holds);
 			for (i = 1; i < n; i++)
 				holds[nholds++] = xstrdup(w[i]);
-		}
-		if (n && !strcmp(w[0], "source")) {
+		} else if (n && !strcmp(w[0], "source")) {
+			char *alt, *comma;
+			struct mirror *m;
+			const char *err = NULL;
+			s = NULL;
 			if (n < 5)
-				die("%s:%d: expected 'source NAME TYPE URL ARGS...'", conf, lineno);
-			if (!valid_source_name(w[1]) || !strcmp(w[1], "bishop"))
-				die("%s:%d: invalid source name %s", conf, lineno, w[1]);
-			if (strcmp(w[2], "deb") && strcmp(w[2], "arch") && strcmp(w[2], "apk"))
-				die("%s:%d: unknown source type %s (deb, arch or apk)", conf, lineno, w[2]);
-			if (strncmp(w[3], "https://", 8) && strncmp(w[3], "http://", 7) && strncmp(w[3], "file:///", 8))
-				die("%s:%d: %s is not an http, https or file URL", conf, lineno, w[3]);
-			s = find_source(w[1]);
+				err = "expected 'source NAME TYPE URL[,URL...] ARGS...'";
+			else if (!valid_source_name(w[1]) || !strcmp(w[1], "bishop"))
+				err = "invalid source name";
+			else if (strcmp(w[2], "deb") && strcmp(w[2], "arch") && strcmp(w[2], "apk"))
+				err = "unknown source type (deb, arch or apk)";
+			else if ((s = find_source(w[1])) && strcmp(s->type, w[2]))
+				err = "a source of that name already has another type";
+			for (alt = n >= 5 ? w[3] : ""; !err && alt; alt = comma ? comma + 1 : NULL) {
+				comma = strchr(alt, ',');
+				if (strncmp(alt, "https://", 8) && strncmp(alt, "http://", 7) && strncmp(alt, "file:///", 8))
+					err = "a URL is not http, https or file";
+			}
+			if (err) {
+				warn("%s:%d: %s, line ignored", conf, lineno, err);
+				goto next;
+			}
 			if (!s) {
 				sources = xrealloc(sources, (nsources + 1) * sizeof *sources);
 				s = &sources[nsources++];
 				memset(s, 0, sizeof *s);
 				s->name = xstrdup(w[1]);
 				s->type = xstrdup(w[2]);
-			} else if (strcmp(s->type, w[2]))
-				die("%s:%d: source %s already has type %s", conf, lineno, w[1], s->type);
-			s->m = xrealloc(s->m, (s->nm + 1) * sizeof *s->m);
-			s->m[s->nm].url = xstrdup(w[3]);
-			{
-				size_t l = strlen(s->m[s->nm].url);
-				while (l > 8 && s->m[s->nm].url[l - 1] == '/')
-					s->m[s->nm].url[--l] = 0;
 			}
-			s->m[s->nm].nargs = n - 4;
-			s->m[s->nm].args = xmalloc((n - 4) * sizeof(char *));
-			memcpy(s->m[s->nm].args, w + 4, (n - 4) * sizeof(char *));
-			s->nm++;
+			s->m = xrealloc(s->m, (s->nm + 1) * sizeof *s->m);
+			m = &s->m[s->nm++];
+			memset(m, 0, sizeof *m);
+			for (alt = w[3]; alt; alt = comma ? comma + 1 : NULL) {
+				size_t l;
+				comma = strchr(alt, ',');
+				l = comma ? (size_t)(comma - alt) : strlen(alt);
+				while (l > 8 && alt[l - 1] == '/')
+					l--;
+				m->alts = xrealloc(m->alts, (m->nalts + 1) * sizeof *m->alts);
+				m->alts[m->nalts++] = fmt("%.*s", (int)l, alt);
+			}
+			m->url = m->alts[0];
+			m->nargs = n - 4;
+			m->args = xmalloc((n - 4) * sizeof(char *));
+			memcpy(m->args, w + 4, (n - 4) * sizeof(char *));
 			free(w[0]);
 			free(w[1]);
 			free(w[2]);
@@ -128,6 +143,7 @@ static void load_file(const char *rel)
 			free(w);
 			continue;
 		}
+	next:
 		free_words(w, n);
 	}
 	free(text);
@@ -245,25 +261,94 @@ struct pgp_keyring *source_keys(struct source *s)
 	return &s->keys;
 }
 
-int fetch(const char *url, const char *dest)
+void save_dates(const char *path, const char *seen, struct buf *dates)
 {
+	const char *line, *nl;
+	for (line = seen; line && *line; line = nl ? nl + 1 : line + strlen(line)) {
+		const char *sp = strchr(line, ' ');
+		char *key;
+		nl = strchr(line, '\n');
+		if (!sp || (nl && sp > nl))
+			continue;
+		key = fmt("%.*s ", (int)(sp - line), line);
+		{
+			char *nk = fmt("\n%s", key);
+			int have = dates->s && (!strncmp(dates->s, key, strlen(key)) || strstr(dates->s, nk));
+			if (!have)
+				bprintf(dates, "%.*s\n", (int)(nl ? nl - line : (long)strlen(line)), line);
+			free(nk);
+		}
+		free(key);
+	}
+	write_atomic(path, dates->s ? dates->s : "", dates->len);
+}
+
+static int fetch_one(const char *url, const char *dest, unsigned long long max)
+{
+	struct stat st;
+	int r;
+	if (!max)
+		max = 1;
 	unlink(dest);
 	if (!strncmp(url, "file://", 7)) {
 		char *argv[] = { "cp", (char *)url + 7, (char *)dest, NULL };
-		return run(argv, NULL);
+		r = access(url + 7, R_OK) < 0 ? -1 : run(argv, NULL);
 	} else {
-		char *argv[] = { "wget", "-q", "-O", (char *)dest, (char *)url, NULL };
+		char *limit = fmt("--max-size=%llu", max);
+		char *argv[] = { "wget", "-q", limit, "-O", (char *)dest, (char *)url, NULL };
 		if (verbose)
 			printf("fetching %s\n", url);
-		return run(argv, NULL);
+		r = run(argv, NULL);
+		free(limit);
 	}
+	if (!r && (stat(dest, &st) < 0 || (unsigned long long)st.st_size > max))
+		r = -1;
+	if (r)
+		unlink(dest);
+	return r;
+}
+
+int fetch_max(const char *url, const char *dest, unsigned long long max)
+{
+	int i, j, k;
+	if (!fetch_one(url, dest, max))
+		return 0;
+	for (i = 0; i < nsources; i++)
+		for (j = 0; j < sources[i].nm; j++) {
+			struct mirror *m = &sources[i].m[j];
+			for (k = 0; k < m->nalts; k++) {
+				size_t l = strlen(m->alts[k]);
+				int a;
+				if (strncmp(url, m->alts[k], l) || url[l] != '/')
+					continue;
+				for (a = 0; a < m->nalts; a++) {
+					char *other;
+					int r;
+					if (a == k)
+						continue;
+					other = fmt("%s%s", m->alts[a], url + l);
+					warn("%s failed, trying %s", url, m->alts[a]);
+					r = fetch_one(other, dest, max);
+					free(other);
+					if (!r)
+						return 0;
+				}
+				return -1;
+			}
+		}
+	return -1;
+}
+
+int fetch(const char *url, const char *dest)
+{
+	return fetch_max(url, dest, FETCH_MAX);
 }
 
 int fetch_checked(const char *url, const char *dest, unsigned long long size, const char *sha256)
 {
 	struct stat st;
 	char hex[65];
-	if (fetch(url, dest)) {
+	if (fetch_max(url, dest, size)) {
 		warn("%s: download failed", url);
 		return -1;
 	}

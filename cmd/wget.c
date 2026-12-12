@@ -10,6 +10,7 @@
 #include <unistd.h>
 
 static int quiet, insecure, timeout_ms = 30000;
+static unsigned long long max_size, written;
 static struct tls *conn;
 static struct x509_store roots;
 static char buf[65536];
@@ -57,6 +58,9 @@ static int get_line(int fd, char *line, size_t size)
 
 static void put(int out, const char *p, size_t n)
 {
+	written += n;
+	if (max_size && written > max_size)
+		fail(5, "file larger than the size allowed by --max-size", NULL);
 	while (n) {
 		ssize_t w = write(out, p, n);
 		if (w < 0) {
@@ -177,8 +181,14 @@ int main(int argc, char **argv)
 			insecure = 1;
 		else if (!strcmp(argv[i], "-T") && i + 1 < argc)
 			timeout_ms = atoi(argv[++i]) * 1000;
+		else if (!strncmp(argv[i], "--max-size=", 11)) {
+			char *end;
+			max_size = strtoull(argv[i] + 11, &end, 10);
+			if (!max_size || *end)
+				fail(2, "--max-size needs a positive number of bytes", NULL);
+		}
 		else if (argv[i][0] == '-' && argv[i][1])
-			fail(2, "usage: wget [-q] [-O FILE] [-T SECONDS] [--no-check-certificate] URL", NULL);
+			fail(2, "usage: wget [-q] [-O FILE] [-T SECONDS] [--max-size=BYTES] [--no-check-certificate] URL", NULL);
 		else if (url_arg)
 			fail(2, "only one URL is supported", NULL);
 		else
