@@ -64,5 +64,9 @@ for dev in /sys/class/net/*; do
 	[ "$(cat /sys/class/net/$dev/type)" = 1 ] && dhcp -b "$dev"
 done
 [ -s /etc/wifi.conf ] && wifi -b
+for f in /etc/rc.d/*; do
+	[ -x "$f" ] && "$f"
+done
 RC
+	mkdir -p "$PKG/etc/rc.d"
 }

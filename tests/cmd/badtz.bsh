@@ -1,0 +1,2 @@
+TZ=$TESTDATA/bad-count.tzif date +%Z
+TZ=XXX999999999 date +%Z

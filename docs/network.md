@@ -9,13 +9,24 @@ machine a QEMU user-mode network card (address 10.0.2.15, gateway 10.0.2.2, DNS 
 package installs a default one, kept across upgrades like any other configuration file:
 
 ```sh
+mount -a
+[ -s /etc/hostname ] && read -r h < /etc/hostname && hostname "$h"
+[ -s /etc/keymap ] && read -r k < /etc/keymap && keymap "$k"
 ip link set lo up
 ip addr add 127.0.0.1/8 dev lo
 for dev in /sys/class/net/*; do
 	dev=${dev##*/}
+	[ -d "/sys/class/net/$dev/wireless" ] && continue
 	[ "$(cat /sys/class/net/$dev/type)" = 1 ] && dhcp -b "$dev"
 done
+[ -s /etc/wifi.conf ] && wifi -b
+for f in /etc/rc.d/*; do
+	[ -x "$f" ] && "$f"
+done
 ```
+
+To start something of your own at boot without touching `/etc/rc`, drop an executable script in `/etc/rc.d/`:
+they run one after the other, in name order (`10-fan`, `20-server`, ...).
 
 Edit it to use static addresses, skip interfaces, or start anything else at boot. If it is still running after
 30 seconds, the shell starts anyway.

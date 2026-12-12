@@ -11,7 +11,8 @@
 static char pool[1 << 16];
 static char *names[NAMES_MAX];
 static unsigned char dirs[NAMES_MAX];
-static int all, lng, tty;
+static int all, lng, tty, one, self;
+static char *dot[] = { ".", NULL };
 
 static void put_name(const char *name, int dir)
 {
@@ -65,7 +66,7 @@ static void columns(int n)
 	struct winsize ws;
 	int width = 80, max = 0, cols, rows, r, c, i, len;
 
-	if (!tty) {
+	if (!tty || one) {
 		for (i = 0; i < n; i++)
 			printf("%s\n", names[i]);
 		return;
@@ -124,7 +125,7 @@ static int list_dir(const char *dir)
 		return 1;
 	}
 	while ((e = readdir(d))) {
-		if (e->d_name[0] == '.' && !all)
+		if (e->d_name[0] == '.' && (!all || (all == 2 && (!e->d_name[1] || (e->d_name[1] == '.' && !e->d_name[2])))))
 			continue;
 		len = strlen(e->d_name) + 1;
 		if (n == NAMES_MAX || used + len > sizeof pool) {
@@ -163,8 +164,14 @@ int main(int argc, char **argv)
 		for (j = 1; argv[i][j]; j++) {
 			if (argv[i][j] == 'a')
 				all = 1;
+			else if (argv[i][j] == 'A')
+				all = 2;
 			else if (argv[i][j] == 'l')
 				lng = 1;
+			else if (argv[i][j] == '1')
+				one = 1;
+			else if (argv[i][j] == 'd')
+				self = 1;
 			else {
 				dprintf(2, "ls: unknown option -%c\n", argv[i][j]);
 				return 2;
@@ -172,15 +179,20 @@ int main(int argc, char **argv)
 		}
 	}
 	nops = argc - i;
-	if (nops == 0)
-		return list_dir(".");
+	if (nops == 0) {
+		if (!self)
+			return list_dir(".");
+		argv = dot;
+		argc = 1;
+		i = 0;
+	}
 	for (first = 1; i < argc; i++) {
 		if (stat(argv[i], &st) < 0) {
 			dprintf(2, "ls: %s: %s\n", argv[i], strerror(errno));
 			ret = 1;
 			continue;
 		}
-		if (!S_ISDIR(st.st_mode)) {
+		if (!S_ISDIR(st.st_mode) || self) {
 			if (lng)
 				ret |= show_long(argv[i], argv[i]);
 			else

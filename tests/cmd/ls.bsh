@@ -1,0 +1,8 @@
+touch .h f
+mkdir d
+ls -A
+ls -d d
+ls -d
+ls -ld d | head -c 10; echo
+ls -1 d .
+ls -a | head -2

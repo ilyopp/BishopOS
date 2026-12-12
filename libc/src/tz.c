@@ -75,6 +75,8 @@ static const char *hms(const char *s, long *v)
 			for (s++; *s >= '0' && *s <= '9';)
 				x = x * 10 + *s++ - '0';
 	}
+	if (h > 167 || m > 59 || x > 59)
+		return NULL;
 	*v = sign * (h * 3600 + m * 60 + x);
 	return s;
 }
@@ -151,7 +153,8 @@ static int load(const char *path)
 	v2 = buf[4] >= '2';
 	for (;;) {
 		for (i = 0; i < 6; i++)
-			cnt[i] = be(p + 20 + 4 * i, 4);
+			if ((cnt[i] = be(p + 20 + 4 * i, 4)) < 0)
+				return -1;
 		tsz = p == buf ? 4 : 8;
 		{
 			long len = cnt[3] * tsz + cnt[3] + cnt[4] * 6 + cnt[5] + cnt[2] * (tsz + 4) + cnt[1] + cnt[0];
