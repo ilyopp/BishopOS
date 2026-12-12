@@ -14,6 +14,7 @@ if [ -z "$BISHOP_TREE" ]; then
 fi
 for r in "$here"/*; do
 	[ "$r" = "$here/linux" ] && [ ! -f "$BISHOP_TREE/boot/bishop.efi" ] && continue
+	[ "$r" = "$here/firmware" ] && [ ! -f "$BISHOP_TREE/boot/firmware.list" ] && continue
 	[ -f "$r/recipe" ] && bpk build -o "$out" "$r"
 done
 bpk index "$out"

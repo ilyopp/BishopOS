@@ -33,5 +33,6 @@ void chacha20_xor(const unsigned char key[32], const unsigned char nonce[12], ui
 void poly1305(const unsigned char key[32], const void *, size_t, unsigned char tag[16]);
 int aes_expand(const unsigned char *key, size_t keylen, unsigned char rk[240]);
 void aes_encrypt(const unsigned char *rk, int rounds, unsigned char *blocks, size_t n);
+void aes_decrypt(const unsigned char *rk, int rounds, unsigned char *blocks, size_t n);
 
 #endif

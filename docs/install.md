@@ -22,6 +22,25 @@ whole disk is erased. Then it asks a name for the computer, a keyboard layout, a
 No boot loader is involved: the firmware starts the kernel directly, and the kernel carries its
 own small initramfs. Nothing is copied from the internet.
 
+## On a real computer
+
+1. Write the image to a USB stick of 1 GB or more (everything on it is erased; check the name
+   of the stick with `lsblk` first):
+
+       sudo dd if=out/bishop-usb.img of=/dev/sdX bs=4M conv=fsync status=progress
+
+2. In the firmware setup of the computer (often F2, Del or F10 at power on): boot in UEFI mode,
+   turn Secure Boot off, and set the storage mode to AHCI rather than RAID or Intel RST, which
+   hides NVMe disks from Linux.
+3. Start from the stick (often F12, F11 or Esc opens the boot menu), log in as `root`.
+4. If there is no cable, join a Wi-Fi network first (`wifi connect NAME`): it is not needed to
+   install, but the installed system will know it.
+5. Run `bishop-install`, then restart without the stick.
+
+If something is missing, `dmesg | grep -i -e firmware -e error` names the driver or file at
+fault. The screen uses the display the firmware set up (no graphics driver yet), the keyboard
+follows `/etc/keymap`, and the clock is read as UTC.
+
 ## Tools
 
 | Command | Effect |
@@ -51,3 +70,30 @@ takes seconds. The result passes `e2fsck -f` at every size from 8 MiB to 2 TiB.
     python3 tools/qrun.py script.txt
 
 then boot `target.img` alone with the same `vars.fd`, which keeps the boot entry.
+
+## Wi-Fi
+
+    wifi                      lists the networks in range
+    wifi connect "My network" asks the password, joins and remembers the network
+    wifi forget "My network"
+    wifi off
+
+`wifi connect` saves the network in `/etc/wifi.conf` (readable by root only; it keeps the key
+derived from the password, not the password) and starts a small background process that stays
+connected, reconnects to the strongest saved network after a loss, renews the keys when the
+access point asks and runs `dhcp` on the card. `/etc/rc` starts it at boot when
+`/etc/wifi.conf` exists, and `bishop-install` copies the networks known on the stick to the
+installed system.
+
+Bishop handles WPA2-Personal and open networks itself, over the kernel's nl80211 interface;
+WPA3-only, enterprise and WEP networks are listed with the reason they cannot be joined yet.
+
+The kernel has the drivers of common cards: Intel, Realtek (rtw88, rtw89, rtl8xxxu),
+MediaTek (mt7921, mt7922, mt7925 and older USB keys), Qualcomm Atheros (ath9k to ath12k) and
+Broadcom (brcmfmac). Most of them need a firmware file from their maker: the `firmware` package
+holds the files those drivers ask for, taken from the build machine's `/usr/lib/firmware`, and
+`init` restarts the network cards once the system disk is mounted, so that drivers which looked
+for their firmware too early find it.
+
+In QEMU the kernel of `make run` has two simulated radios (`wlan0`, `wlan1`): a test access
+point can run on `wlan1`, for example with hostapd from Alpine (`bpk install alpine/hostapd`).

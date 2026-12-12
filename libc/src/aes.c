@@ -316,3 +316,48 @@ int aead_open(const struct aead *a, const unsigned char *nonce, const void *ad, 
 		gcm_ctr(a, nonce, in, len, out);
 	return 0;
 }
+
+static unsigned char gm(unsigned char a, unsigned char b)
+{
+	unsigned char r = 0;
+	while (b) {
+		if (b & 1)
+			r ^= a;
+		a = (a << 1) ^ ((a >> 7) * 0x1b);
+		b >>= 1;
+	}
+	return r;
+}
+
+void aes_decrypt(const unsigned char *rk, int rounds, unsigned char *blocks, size_t n)
+{
+	static unsigned char inv[256];
+	static int ready;
+	unsigned char t[16];
+	int r, i, c;
+	if (!ready) {
+		for (i = 0; i < 256; i++)
+			inv[sub((uint64_t)i) & 0xff] = i;
+		ready = 1;
+	}
+	for (; n; n--, blocks += 16) {
+		unsigned char *s = blocks;
+		for (i = 0; i < 16; i++)
+			s[i] ^= rk[16 * rounds + i];
+		for (r = rounds - 1; r >= 0; r--) {
+			for (i = 0; i < 16; i++)
+				t[i] = inv[s[(i & 3) + 4 * (((i >> 2) - (i & 3)) & 3)]];
+			for (i = 0; i < 16; i++)
+				s[i] = t[i] ^ rk[16 * r + i];
+			if (r)
+				for (c = 0; c < 16; c += 4) {
+					unsigned char a0 = s[c], a1 = s[c + 1], a2 = s[c + 2], a3 = s[c + 3];
+					s[c] = gm(a0, 14) ^ gm(a1, 11) ^ gm(a2, 13) ^ gm(a3, 9);
+					s[c + 1] = gm(a0, 9) ^ gm(a1, 14) ^ gm(a2, 11) ^ gm(a3, 13);
+					s[c + 2] = gm(a0, 13) ^ gm(a1, 9) ^ gm(a2, 14) ^ gm(a3, 11);
+					s[c + 3] = gm(a0, 11) ^ gm(a1, 13) ^ gm(a2, 9) ^ gm(a3, 14);
+				}
+		}
+	}
+	wipe(t, sizeof t);
+}

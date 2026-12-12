@@ -177,13 +177,13 @@ out/initramfs.cpio: $(BINS)
 	cd build/rootfs && find . | cpio -o -H newc --owner=0:0 --quiet > ../../$@
 
 DISK      := out/disk.img
-DISK_SIZE := 256M
+DISK_SIZE := 512M
 DISKROOT  := build/diskroot
 
 STAGE     := build/stage
 UKDIR     := build/linux-usb
 PKGDIR    := out/packages
-PACKAGES  := filesystem libc bsh utils make bpk bedit tcc init bishop-src ca-certificates bpk-keys tzdata
+PACKAGES  := filesystem libc bsh utils make bpk bedit tcc init bishop-src ca-certificates bpk-keys tzdata firmware
 SRC_TREE  := $(sort $(shell find libc bsh cmd init tests recipes tcc/lib tcc/include -type f) $(TCC_SRC) $(wildcard tcc/*.def) native.mk)
 OURPATH   := PATH=$(CURDIR)/build/rootfs/bin:$(PATH)
 
@@ -199,6 +199,7 @@ $(STAGE)/.stamp: $(BINS) build/usr/bin/tcc $(SYSROOT)/usr/lib/tcc/libtcc1.a $(SR
 	cp --parents $(SRC_TREE) $(STAGE)/usr/src/bishop/
 	mkdir -p $(STAGE)/boot
 	cp $(UKDIR)/arch/x86/boot/bzImage $(STAGE)/boot/bishop.efi
+	tr '\0' '\n' < $(UKDIR)/modules.builtin.modinfo | sed -n 's/^[^=]*\.firmware=//p' | sort -u > $(STAGE)/boot/firmware.list
 	touch $@
 
 $(PKGDIR)/INDEX: $(STAGE)/.stamp
@@ -258,7 +259,7 @@ $(UKDIR)/Makefile: build/linux-$(KVER).tar.xz
 
 $(UKDIR)/arch/x86/boot/bzImage: $(UKDIR)/Makefile $(KDIR)/.config out/initramfs.cpio
 	cp $(KDIR)/.config $(UKDIR)/.config
-	cd $(UKDIR) && scripts/config -e CMDLINE_BOOL -d CMDLINE_OVERRIDE --set-str CMDLINE "console=ttyS0 console=tty0 quiet root=LABEL=bishop rootwait" \
+	cd $(UKDIR) && scripts/config -e CMDLINE_BOOL -d CMDLINE_OVERRIDE -d MAC80211_HWSIM --set-str CMDLINE "console=ttyS0 console=tty0 quiet root=LABEL=bishop rootwait" \
 		--set-str INITRAMFS_SOURCE $(CURDIR)/out/initramfs.cpio
 	$(MAKE) -C $(UKDIR) olddefconfig
 	$(MAKE) -C $(UKDIR) -j$(JOBS) bzImage

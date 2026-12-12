@@ -1,3 +1,4 @@
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <signal.h>
@@ -85,6 +86,59 @@ static void root_rw(void)
 
 static char ttys[MAXCON][64];
 static int ncon;
+
+static void put_str(const char *path, const char *s)
+{
+	int fd = open(path, O_WRONLY | O_CLOEXEC);
+	if (fd >= 0) {
+		ssize_t r = write(fd, s, strlen(s));
+		(void)r;
+		close(fd);
+	}
+}
+
+static void reprobe(const char *bus, int pci)
+{
+	char path[320], drv[256], cls[16];
+	struct dirent *e;
+	DIR *d;
+	snprintf(path, sizeof path, "/sys/bus/%s/devices", bus);
+	if (!(d = opendir(path)))
+		return;
+	while ((e = readdir(d))) {
+		ssize_t n;
+		int fd;
+		if (e->d_name[0] == '.' || (!pci && !strchr(e->d_name, ':')))
+			continue;
+		if (pci) {
+			snprintf(path, sizeof path, "/sys/bus/pci/devices/%s/class", e->d_name);
+			if ((fd = open(path, O_RDONLY | O_CLOEXEC)) < 0)
+				continue;
+			n = read(fd, cls, sizeof cls - 1);
+			close(fd);
+			if (n < 6 || strncmp(cls, "0x0280", 6))
+				continue;
+			snprintf(path, sizeof path, "/sys/bus/pci/devices/%s/net", e->d_name);
+			if (access(path, F_OK) == 0)
+				continue;
+		}
+		snprintf(path, sizeof path, "/sys/bus/%s/devices/%s/driver", bus, e->d_name);
+		n = readlink(path, drv, sizeof drv - 1);
+		if (n > 0 && pci) {
+			drv[n] = 0;
+			if (!strrchr(drv, '/'))
+				continue;
+			snprintf(path, sizeof path, "/sys/bus/pci/drivers/%s/unbind", strrchr(drv, '/') + 1);
+			put_str(path, e->d_name);
+			snprintf(path, sizeof path, "/sys/bus/pci/drivers/%s/bind", strrchr(drv, '/') + 1);
+			put_str(path, e->d_name);
+		} else if (n <= 0) {
+			snprintf(path, sizeof path, "/sys/bus/%s/drivers_probe", bus);
+			put_str(path, e->d_name);
+		}
+	}
+	closedir(d);
+}
 
 static void consoles(void)
 {
@@ -347,6 +401,11 @@ int main(int argc, char **argv, char **envp)
 		mnt("proc", "/proc", MS_NOSUID | MS_NODEV | MS_NOEXEC);
 		mnt("sysfs", "/sys", MS_NOSUID | MS_NODEV | MS_NOEXEC);
 		root_rw();
+		if (access("/lib/firmware", F_OK) == 0 && fork() == 0) {
+			reprobe("pci", 1);
+			reprobe("usb", 0);
+			_exit(0);
+		}
 		mnt("tmpfs", "/tmp", MS_NOSUID | MS_NODEV);
 		if (access("/sys/firmware/efi/efivars", F_OK) == 0)
 			mount("efivarfs", "/sys/firmware/efi/efivars", "efivarfs", MS_NOSUID | MS_NODEV | MS_NOEXEC, NULL);

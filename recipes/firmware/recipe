@@ -1,0 +1,49 @@
+. "$RECIPE/../common.sh"
+name=firmware
+desc="Firmware the kernel's drivers ask for: Wi-Fi cards and some network cards"
+build() { :; }
+take() {
+	for e in "" .zst .xz; do
+		if [ -e "$src/$1$e" ]; then
+			mkdir -p "$PKG/lib/firmware/$(dirname "$1")"
+			cp -L "$src/$1$e" "$PKG/lib/firmware/$1$e"
+			return 0
+		fi
+	done
+	return 1
+}
+take_dir() {
+	for g in "$src/$1"/*; do
+		[ -f "$g" ] || continue
+		mkdir -p "$PKG/lib/firmware/$1"
+		cp -L "$g" "$PKG/lib/firmware/$1/"
+	done
+}
+package() {
+	src=${FIRMWARE:-/usr/lib/firmware}
+	list=$BISHOP_TREE/boot/firmware.list
+	[ -f "$list" ] || { echo "firmware: no $list" >&2; return 1; }
+	while read -r f; do
+		case $f in */\*) take_dir "${f%/*}"; continue ;; esac
+		take "$f" && continue
+		case $f in iwlwifi-*.ucode) ;; *) continue ;; esac
+		base=${f%-*}
+		max=${f##*-}
+		max=${max%.ucode}
+		p=
+		case $max in c*) p=c max=${max#c} ;; esac
+		best=
+		for g in "$src/$base"-*.ucode*; do
+			n=${g##*/$base-}
+			n=${n%%.*}
+			case $n in "$p"[0-9]*) n=${n#"$p"} ;; *) continue ;; esac
+			case $n in '' | *[!0-9]*) continue ;; esac
+			[ "$n" -le "$max" ] && { [ -z "$best" ] || [ "$n" -gt "$best" ]; } && best=$n
+		done
+		[ -n "$best" ] && take "$base-$p$best.ucode"
+		take "$base.pnvm" || true
+	done < "$list"
+	take_dir ath12k/WCN7850/hw2.0
+	take regulatory.db || true
+	take regulatory.db.p7s || true
+}
