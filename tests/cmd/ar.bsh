@@ -1,0 +1,20 @@
+cp "$TESTDATA"/gnu.a "$TESTDATA"/bsd.a "$TESTDATA"/pkg.deb "$TESTDATA"/evil.a .
+ar t gnu.a
+ar tv gnu.a
+ar p gnu.a short.txt a-rather-long-member-name.txt
+ar t bsd.a
+ar p bsd.a
+ar t pkg.deb
+mkdir d
+cd d
+ar x ../pkg.deb
+ls
+cat debian-binary data.tar.xz
+ar xv ../gnu.a another-long-member-name.bin
+ar x ../evil.a; echo st=$?
+ls ..
+ar t ../gnu.a missing; echo st=$?
+cd ..
+echo junk > j
+ar t j; echo st=$?
+ar t nofile; echo st=$?

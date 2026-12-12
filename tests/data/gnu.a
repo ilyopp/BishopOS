@@ -1,0 +1,12 @@
+!<arch>
+//              1700000000  0     0     100644  61        `
+a-rather-long-member-name.txt/
+another-long-member-name.bin/
+
+short.txt/      1700000000  0     0     100644  6         `
+short
+/0              1700000000  0     0     100644  9         `
+long one
+
+/31             1700000000  0     0     100755  7         `
+xxxxxxx

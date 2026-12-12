@@ -1,0 +1,32 @@
+short.txt
+a-rather-long-member-name.txt
+another-long-member-name.bin
+rw-r--r-- 0/0      6 Nov 14 22:13 2023 short.txt
+rw-r--r-- 0/0      9 Nov 14 22:13 2023 a-rather-long-member-name.txt
+rwxr-xr-x 0/0      7 Nov 14 22:13 2023 another-long-member-name.bin
+short
+long one
+a-bsd-style-long-name.txt
+bsd data
+debian-binary
+control.tar.gz
+data.tar.xz
+control.tar.gz
+data.tar.xz
+debian-binary
+2.0
+data
+x - another-long-member-name.bin
+ar: ../escape: illegal output pathname for archive member, skipping
+st=1
+bsd.a
+d
+evil.a
+gnu.a
+pkg.deb
+no entry missing in archive
+st=0
+ar: j: file format not recognized
+st=1
+ar: nofile: No such file or directory
+st=1
