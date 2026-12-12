@@ -15,7 +15,7 @@
 #include "source.h"
 
 const char *root = "";
-int force, verbose, nodeps;
+int force, verbose, nodeps, noscripts;
 static int recovering;
 static unsigned tmp_counter;
 
@@ -2114,7 +2114,7 @@ static int cmd_build(int argc, char **argv)
 
 static void usage(void)
 {
-	dprintf(2, "usage: bpk [-r root] [-R repo] [-f] [-n] [-v] command [args]\n"
+	dprintf(2, "usage: bpk [-r root] [-R repo] [-f] [-n] [-s] [-v] command [args]\n"
 		   "  build [-o dir] recipe-dir   build a package from a recipe\n"
 		   "  install name|source/name|file.bpk...\n"
 		   "                              install packages and their dependencies\n"
@@ -2124,6 +2124,7 @@ static void usage(void)
 		   "  index dir                   write the index of a package directory\n"
 		   "  remove name...              remove packages\n"
 		   "  autoremove                  remove foreign packages nothing needs any more\n"
+		   "  run source [command...]     run a command in the view of a foreign source\n"
 		   "  list                        list installed packages\n"
 		   "  info name|source/name...    show package details\n"
 		   "  files name...               list the files of packages\n"
@@ -2136,7 +2137,13 @@ static void usage(void)
 int main(int argc, char **argv)
 {
 	int i = 1;
-	const char *cmd;
+	const char *cmd, *self = argc ? strrchr(argv[0], '/') : NULL;
+	self = self ? self + 1 : argc ? argv[0] : "bpk";
+	if (strcmp(self, "bpk")) {
+		if (getenv("BPK_ROOT") && geteuid() == getuid())
+			root = getenv("BPK_ROOT");
+		return shim_main(self, argv);
+	}
 	for (; i < argc && argv[i][0] == '-'; i++) {
 		if (!strcmp(argv[i], "-r") && i + 1 < argc) {
 			char *r = argv[++i];
@@ -2153,6 +2160,8 @@ int main(int argc, char **argv)
 			verbose = 1;
 		else if (!strcmp(argv[i], "-n"))
 			nodeps = 1;
+		else if (!strcmp(argv[i], "-s"))
+			noscripts = 1;
 		else
 			usage();
 	}
@@ -2189,6 +2198,8 @@ int main(int argc, char **argv)
 		return cmd_remove(argc, argv);
 	if (!strcmp(cmd, "autoremove"))
 		return foreign_autoremove();
+	if (!strcmp(cmd, "run"))
+		return cmd_run(argc, argv);
 	if (!strcmp(cmd, "list"))
 		return cmd_list();
 	if (!strcmp(cmd, "info"))

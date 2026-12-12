@@ -1,0 +1,47 @@
+installed greet-data 1.0-1
+installed libgreet 1.4-1
+greet
+sh
+greet-data 1.0-1
+/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+tmp
+host
+merged
+libgreet
+kept
+libgreet 1.4-1
+bpk: nothing-here: no source provides this command any more
+bpk: nosuch: no such source
+bpk: no-such-command: No such file or directory (in debian)
+installed hooked 1.0-1
+installed hooked 1.0-1
+installed hooked 1.0-r0
+removed hooked 1.0-1
+removed hooked 1.0-1
+removed hooked 1.0-r0
+installed hooked 1.0-r0
+debian:
+preinst install
+postinst configure
+prerm remove
+postrm remove
+arch:
+post_install 1.0-1
+pre_remove 1.0-1
+alpine:
+.post-install 1.0-r0
+.pre-deinstall 1.0-r0
+ls: root/lib64: No such file or directory
+ls: root/etc/ld-musl-x86_64.path: No such file or directory
+greet-data 1.0-1 is already installed
+/var/lib/bpk/roots/debian/usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2
+/var/lib/bpk/roots/debian/usr/lib/x86_64-linux-gnu
+/var/lib/bpk/roots/alpine/lib/ld-musl-x86_64.so.1
+/var/lib/bpk/roots/alpine/lib
+/var/lib/bpk/roots/alpine/usr/lib
+/var/lib/bpk/roots/alpine/usr/local/lib
+removed hooked 1.0-r0
+mine
+bpk: arch: /etc is a symlink in this source, using an empty /etc
+inside
+host /etc untouched

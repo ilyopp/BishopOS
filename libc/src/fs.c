@@ -3,6 +3,7 @@
 #include <unistd.h>
 #include <unistd.h>
 #include <sys/mount.h>
+#include <sched.h>
 #include <sys/stat.h>
 #include <time.h>
 #include "syscall.h"
@@ -111,6 +112,11 @@ int mount(const char *src, const char *target, const char *type,
 	  unsigned long flags, const void *data)
 {
 	return syscall5(SYS_mount, src, target, type, flags, data);
+}
+
+int unshare(int flags)
+{
+	return syscall1(SYS_unshare, flags);
 }
 
 int umount2(const char *target, int flags)

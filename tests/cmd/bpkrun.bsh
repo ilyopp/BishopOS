@@ -1,0 +1,46 @@
+S=$TESTDATA/sources
+mkdir -p root/etc/bpk/keys
+cp -r $S/keys/debian root/etc/bpk/keys/
+echo "source debian deb file://$S/debian stable main" > root/etc/bpk.conf
+bpk -r root update > /dev/null
+bpk -r root install debian/greet-data
+D=root/var/lib/bpk/roots/debian
+mkdir -p $D/usr/bin
+cp $(command -v cat) $D/usr/bin/greet
+cp $(command -v bsh) $D/usr/bin/sh
+bpk -r root install debian/libgreet
+ls root/var/lib/bpk/bin
+bpk -r root run debian greet /usr/share/greet-data/version
+bpk -r root run debian sh -c 'echo $PATH; test -d /tmp && echo tmp; test -d /run/host/etc && echo host; test -L /bin && echo merged; test -e /usr/share/libgreet && echo libgreet'
+bpk -r root run debian sh -c 'echo kept > /etc/note'
+cat $D/etc/note
+ln -s $(command -v bpk) greet
+BPK_ROOT=$PWD/root ./greet /usr/share/libgreet/version
+ln -s $(command -v bpk) nothing-here
+BPK_ROOT=$PWD/root ./nothing-here
+bpk -r root run nosuch true
+bpk -r root run debian no-such-command
+cp -r $S/keys/arch $S/keys/alpine root/etc/bpk/keys/
+echo "source arch arch file://$S/arch core" >> root/etc/bpk.conf
+echo "source alpine apk file://$S/alpine main" >> root/etc/bpk.conf
+bpk -r root update > /dev/null
+for s in arch alpine; do mkdir -p root/var/lib/bpk/roots/$s/usr/bin; cp $(command -v bsh) root/var/lib/bpk/roots/$s/usr/bin/sh; done
+bpk -r root install debian/hooked arch/hooked alpine/hooked
+bpk -r root remove debian/hooked arch/hooked alpine/hooked
+bpk -r root -s install alpine/hooked
+for s in debian arch alpine; do echo "$s:"; cat root/var/lib/bpk/roots/$s/etc/hooks; done
+ls root/lib64 root/etc/ld-musl-x86_64.path 2>&1
+mkdir -p root/var/lib/bpk/roots/debian/usr/lib/x86_64-linux-gnu root/var/lib/bpk/roots/alpine/lib
+echo > root/var/lib/bpk/roots/debian/usr/lib/x86_64-linux-gnu/libc.so.6
+echo > root/var/lib/bpk/roots/alpine/lib/ld-musl-x86_64.so.1
+bpk -r root install debian/greet-data
+readlink root/lib64/ld-linux-x86-64.so.2 root/usr/lib/x86_64-linux-gnu root/lib/ld-musl-x86_64.so.1
+cat root/etc/ld-musl-x86_64.path
+echo mine > root/etc/ld-musl-x86_64.path
+bpk -r root remove alpine/hooked
+cat root/etc/ld-musl-x86_64.path
+A=root/var/lib/bpk/roots/arch
+mv $A/etc $A/etc.old
+ln -s /etc $A/etc
+bpk -r root run arch sh -c 'echo inside > /etc/bpk-escape-test; read l < /etc/bpk-escape-test; echo $l'
+test -e /etc/bpk-escape-test || echo "host /etc untouched"

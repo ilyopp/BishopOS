@@ -6,6 +6,7 @@
 #include <string.h>
 #include <unistd.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include "source.h"
 
 static char *main_root;
@@ -146,7 +147,7 @@ static int arch_check(struct source *s, const struct fpkg *p, const char *file)
 		return -1;
 	sig = xmalloc(strlen(p->f[F_EXTRA]) + 1);
 	slen = b64_decode(p->f[F_EXTRA], sig, strlen(p->f[F_EXTRA]));
-	r = slen ? pgp_verify(source_keys(s), data, len, sig, slen) : -1;
+	r = slen ? pgp_verify(keys_named(mirror_keys_for(s, p->f[F_URL])), data, len, sig, slen) : -1;
 	free(sig);
 	free(data);
 	return r;
@@ -212,7 +213,88 @@ static void split_version(const char *v, char **ver, char **rel)
 	*rel = xstrdup(dash ? dash + 1 : "");
 }
 
-static void install_fpkg(struct source *s, const struct fpkg *fp, char **batch, int nbatch)
+enum { PRE_INSTALL, POST_INSTALL, PRE_UPGRADE, POST_UPGRADE, PRE_REMOVE, POST_REMOVE };
+
+static void hook(struct source *s, const char *dir, const char *pkg, int phase, const char *ver, const char *old)
+{
+	static const char *const deb[][2] = { { "preinst", "install" }, { "postinst", "configure" }, { "preinst", "upgrade" },
+					      { "postinst", "configure" }, { "prerm", "remove" }, { "postrm", "remove" } };
+	static const char *const arch[] = { "pre_install", "post_install", "pre_upgrade", "post_upgrade", "pre_remove",
+					    "post_remove" };
+	static const char *const apk[] = { ".pre-install", ".post-install", ".pre-upgrade", ".post-upgrade", ".pre-deinstall",
+					   ".post-deinstall" };
+	const char *saved = root;
+	char *script, *host, *argv[10];
+	int n = 0, status;
+	pid_t pid;
+	if (noscripts)
+		return;
+	if (!strcmp(s->type, "deb"))
+		script = fmt("%s/%s", dir, deb[phase][0]);
+	else if (!strcmp(s->type, "arch"))
+		script = fmt("%s/.INSTALL", dir);
+	else
+		script = fmt("%s/%s", dir, apk[phase]);
+	host = fmt("%s%s", root, script);
+	if (access(host, F_OK) < 0) {
+		free(host);
+		free(script);
+		return;
+	}
+	free(host);
+	if (!strcmp(s->type, "deb")) {
+		argv[n++] = script;
+		argv[n++] = (char *)deb[phase][1];
+		if (phase == PRE_UPGRADE || phase == POST_UPGRADE)
+			argv[n++] = (char *)old;
+	} else if (!strcmp(s->type, "arch")) {
+		argv[n++] = "sh";
+		argv[n++] = "-c";
+		argv[n++] = ". \"$1\"; f=$2; shift 2; command -v $f > /dev/null 2>&1 || exit 0; $f \"$@\"";
+		argv[n++] = "sh";
+		argv[n++] = script;
+		argv[n++] = (char *)arch[phase];
+		argv[n++] = (char *)(phase >= PRE_REMOVE ? old : ver);
+		if (phase == PRE_UPGRADE || phase == POST_UPGRADE)
+			argv[n++] = (char *)old;
+	} else {
+		argv[n++] = script;
+		argv[n++] = (char *)(phase >= PRE_REMOVE ? old : ver);
+		if (phase == PRE_UPGRADE || phase == POST_UPGRADE)
+			argv[n++] = (char *)old;
+	}
+	argv[n] = NULL;
+	fflush(NULL);
+	root = main_root;
+	pid = fork();
+	if (pid == 0) {
+		if (!strcmp(s->type, "deb")) {
+			setenv("DPKG_MAINTSCRIPT_PACKAGE", pkg, 1);
+			setenv("DPKG_MAINTSCRIPT_NAME", deb[phase][0], 1);
+		}
+		run_in(s, argv);
+		_exit(127);
+	}
+	root = saved;
+	while (pid > 0 && waitpid(pid, &status, 0) < 0 && errno == EINTR)
+		;
+	if (pid < 0 || !WIFEXITED(status) || WEXITSTATUS(status)) {
+		const char *what = !strcmp(s->type, "arch") ? arch[phase] : script + strlen(dir) + 1;
+		int code = pid > 0 && WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+		if ((phase == PRE_INSTALL || phase == PRE_UPGRADE) && code != 127)
+			die("%s/%s: the %s script failed, nothing was installed", s->name, pkg, what);
+		warn("%s/%s: the %s script %s", s->name, pkg, what,
+		     code == 127 ? "could not start (its interpreter is not installed in this source)" : "failed");
+	}
+	free(script);
+}
+
+static char *view_path(const char *path)
+{
+	return xstrdup(path + strlen(root));
+}
+
+static void install_fpkg(struct source *s, const struct fpkg *fp, char **batch, int nbatch, const char *old)
 {
 	const char *url = fp->f[F_URL], *base = strrchr(url, '/');
 	char *cachedir = fmt("%s/var/cache/bpk/%s", main_root, s->name), *file, *tmp, *staging, *scripts;
@@ -260,7 +342,7 @@ static void install_fpkg(struct source *s, const struct fpkg *fp, char **batch, 
 		if (arch_check(s, fp, file)) {
 			unlink(fmt("%s/%s", cachedir, base + 1));
 			rm_rf(tmp);
-			die("%s: no valid signature from the keys of %s", fp->f[F_NAME], s->name);
+			die("%s: no valid signature from the keys of %s", fp->f[F_NAME], mirror_keys_for(s, fp->f[F_URL]));
 		}
 		ok = !untar(file, staging);
 	}
@@ -284,6 +366,23 @@ static void install_fpkg(struct source *s, const struct fpkg *fp, char **batch, 
 	w.base = staging;
 	walk_tree(&w, "");
 	p->size = w.size;
+	{
+		static const char *const placeholders[] = { "passwd", "group", "resolv.conf", "hosts", "hostname", "localtime" };
+		unsigned i;
+		for (i = 0; i < sizeof placeholders / sizeof *placeholders; i++) {
+			char *mine = fmt("%s/etc/%s", staging, placeholders[i]), *there = fmt("%s/etc/%s", root, placeholders[i]);
+			struct stat st;
+			if (lstat(mine, &st) == 0 && lstat(there, &st) == 0 && S_ISREG(st.st_mode) && !st.st_size)
+				unlink(there);
+			free(mine);
+			free(there);
+		}
+	}
+	{
+		char *vs = view_path(scripts);
+		hook(s, vs, fp->f[F_NAME], old ? PRE_UPGRADE : PRE_INSTALL, fp->f[F_VERSION], old);
+		free(vs);
+	}
 	install_staged(staging, p, batch, nbatch);
 	{
 		char *dst = fmt("%s/var/lib/bpk/scripts/%s", root, fp->f[F_NAME]), *dir = fmt("%s/var/lib/bpk/scripts", root);
@@ -301,6 +400,11 @@ static void install_fpkg(struct source *s, const struct fpkg *fp, char **batch, 
 		write_atomic(mp, line.s, line.len);
 		free(md);
 		free(mp);
+	}
+	{
+		char *dir = fmt("/var/lib/bpk/scripts/%s", fp->f[F_NAME]);
+		hook(s, dir, fp->f[F_NAME], old ? POST_UPGRADE : POST_INSTALL, fp->f[F_VERSION], old);
+		free(dir);
 	}
 	free(line.s);
 	rm_rf(tmp);
@@ -376,6 +480,11 @@ static int install_source(struct source *s, char **names, int n, int upgrade)
 		die("%s: no package list, run 'bpk update %s' first", s->name, s->name);
 	root = sroot;
 	lock_db();
+	{
+		char *etc = fmt("%s/etc", sroot);
+		mkdir_p(etc, 0755);
+		free(etc);
+	}
 	inst = read_installed(&ninst);
 	{
 		int nh;
@@ -386,8 +495,14 @@ static int install_source(struct source *s, char **names, int n, int upgrade)
 	batch = xmalloc((count + 1) * sizeof *batch);
 	for (k = 0; k < count; k++)
 		batch[k] = ix[plan[k]].f[F_NAME];
-	for (k = 0; k < count; k++)
-		install_fpkg(s, &ix[plan[k]], batch, count);
+	for (k = 0; k < count; k++) {
+		const char *nm = ix[plan[k]].f[F_NAME], *old = NULL;
+		size_t m;
+		for (m = 0; m < ninst; m++)
+			if (!strcmp(inst[m].f[F_NAME], nm))
+				old = inst[m].f[F_VERSION];
+		install_fpkg(s, &ix[plan[k]], batch, count, old);
+	}
 	{
 		int na;
 		size_t j;
@@ -438,6 +553,7 @@ int foreign_install(char **specs, int n)
 			install_source(&sources[i], names, k, 0);
 		free(names);
 	}
+	refresh_shims();
 	return 0;
 }
 
@@ -453,6 +569,7 @@ int foreign_upgrade(void)
 			done += install_source(&sources[i], NULL, 0, 1);
 		free(sroot);
 	}
+	refresh_shims();
 	return done;
 }
 
@@ -530,7 +647,25 @@ static void remove_in_source(struct source *s, char **names, int k, int check)
 	inst = read_installed(&ninst);
 	if (check && !force && (who = still_needed(s->type, inst, ninst, names, k)))
 		die("%s/%s is still needed by %s/%s (use -f to override)", s->name, names[0], s->name, who);
+	for (j = 0; j < k; j++) {
+		char *dir = fmt("/var/lib/bpk/scripts/%s", names[j]);
+		size_t m;
+		for (m = 0; m < ninst && strcmp(inst[m].f[F_NAME], names[j]); m++)
+			;
+		if (m < ninst)
+			hook(s, dir, names[j], PRE_REMOVE, NULL, inst[m].f[F_VERSION]);
+		free(dir);
+	}
 	remove_packages(k, names);
+	for (j = 0; j < k; j++) {
+		char *dir = fmt("/var/lib/bpk/scripts/%s", names[j]);
+		size_t m;
+		for (m = 0; m < ninst && strcmp(inst[m].f[F_NAME], names[j]); m++)
+			;
+		if (m < ninst)
+			hook(s, dir, names[j], POST_REMOVE, NULL, inst[m].f[F_VERSION]);
+		free(dir);
+	}
 	au = read_auto(&na);
 	for (j = 0; j < k; j++) {
 		char *md = meta_dir(), *mp = fmt("%s/%s", md, names[j]), *sc = fmt("%s/var/lib/bpk/scripts/%s", root, names[j]);
@@ -588,6 +723,7 @@ int foreign_autoremove(void)
 	}
 	if (!total)
 		printf("nothing to remove\n");
+	refresh_shims();
 	return 0;
 }
 
@@ -611,6 +747,7 @@ int foreign_remove(char **specs, int n)
 			remove_in_source(&sources[i], names, k, 1);
 		free(names);
 	}
+	refresh_shims();
 	return 0;
 }
 

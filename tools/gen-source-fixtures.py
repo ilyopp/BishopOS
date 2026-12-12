@@ -30,7 +30,9 @@ def tar_bytes(files, gz=True, end=True, mtime=1700000000):
                 info.mode = 0o755
             else:
                 info.size = len(data)
-                info.mode = 0o644
+                base = name.rsplit("/", 1)[-1]
+                info.mode = 0o755 if base in ("preinst", "postinst", "prerm", "postrm") or \
+                    base.startswith((".pre-", ".post-")) else 0o644
             info.mtime = mtime
             t.addfile(info, io.BytesIO(data) if data is not None else None)
     raw = buf.getvalue()
@@ -78,12 +80,15 @@ stanzas = [
     ("arm-only", "1.0-1", "arm64", "", "Not for this machine"),
     ("selfish", "1.0-1", "amd64", "Depends: rival | greet-data, rival\n", "Needs a package that refuses it"),
     ("rival", "1.0-1", "all", "Conflicts: selfish\n", "Refuses selfish"),
+    ("hooked", "1.0-1", "all", "", "Runs maintainer scripts"),
 ]
 packages = ""
 for name, ver, arch, extra, desc in stanzas:
     control = "Package: %s\nVersion: %s\nArchitecture: %s\n%sDescription: %s\n" % (name, ver, arch, extra, desc)
     deb = ar([("debian-binary", b"2.0\n"),
-              ("control.tar.xz", lzma.compress(tar_bytes([("./control", control.encode())], gz=False))),
+              ("control.tar.xz", lzma.compress(tar_bytes([("./control", control.encode())] + (
+                  [("./" + sc, ("#!/bin/sh\necho \"$DPKG_MAINTSCRIPT_NAME $*\" >> /etc/hooks\n").encode())
+                   for sc in ("preinst", "postinst", "prerm", "postrm")] if name == "hooked" else []), gz=False))),
               ("data.tar.xz", lzma.compress(tar_bytes(files_for(name, ver), gz=False)))])
     fname = "pool/main/%s/%s_%s_%s.deb" % (name[0], name, ver.split(":")[-1], arch)
     write(os.path.join(deb_root, fname), deb)
@@ -120,17 +125,36 @@ expired = release.replace("2098", "2020").replace("Suite: stable", "Suite: old")
 write(os.path.join(deb_root, "dists", "old", "InRelease"), gpg("-u", "repo@test", "--clearsign", data=expired.encode()))
 write(os.path.join(deb_root, "dists", "old", "main", "binary-amd64", "Packages.xz"), pxz)
 
+write(os.path.join(out, "keys", "thirdparty", "other.asc"), gpg("--export", "--armor", "other@test"))
+tp_root = os.path.join(out, "thirdparty")
+tcontrol = "Package: extra-tool\nVersion: 0.5-1\nArchitecture: amd64\nDescription: Third-party tool\n"
+tdeb = ar([("debian-binary", b"2.0\n"),
+           ("control.tar.xz", lzma.compress(tar_bytes([("./control", tcontrol.encode())], gz=False))),
+           ("data.tar.xz", lzma.compress(tar_bytes(files_for("extra-tool", "0.5-1"), gz=False)))])
+write(os.path.join(tp_root, "pool/extra-tool_0.5-1_amd64.deb"), tdeb)
+tpk = ("Package: extra-tool\nVersion: 0.5-1\nArchitecture: amd64\nDepends: libgreet (>= 1.2)\n"
+       "Filename: pool/extra-tool_0.5-1_amd64.deb\nSize: %d\nSHA256: %s\nDescription: Third-party tool\n\n"
+       % (len(tdeb), hashlib.sha256(tdeb).hexdigest()))
+txz = lzma.compress(tpk.encode(), format=lzma.FORMAT_XZ)
+write(os.path.join(tp_root, "dists", "stable", "main", "binary-amd64", "Packages.xz"), txz)
+trel = ("Suite: stable\nDate: Sat, 01 Jan 2026 00:00:00 UTC\nSHA256:\n %s %d main/binary-amd64/Packages.xz\n"
+        % (hashlib.sha256(txz).hexdigest(), len(txz)))
+write(os.path.join(tp_root, "dists", "stable", "InRelease"), gpg("-u", "other@test", "--clearsign", data=trel.encode()))
+
 arch_base = os.path.join(out, "arch", "core", "os", "x86_64")
 arch_files = []
 for name, ver, deps, desc, signer in [("hello", "2.12-1", ["libgreet>=1.5", "sh"], "Friendly greeter", "repo@test"),
                                       ("libgreet", "1.5-2", [], "Greeting library", "repo@test"),
                                       ("tiny-sh", "1.0-1", [], "A shell provider", "repo@test"),
                                       ("any-data", "3-1", [], "Shared data", "repo@test"),
+                                      ("hooked", "1.0-1", [], "Runs maintainer scripts", "repo@test"),
                                       ("forged", "1.0-1", [], "Signed by an unknown key", "other@test")]:
     arch = "any" if name == "any-data" else "x86_64"
     fname = "%s-%s-%s.pkg.tar.zst" % (name, ver, arch)
     pkginfo = "pkgname = %s\npkgver = %s\n" % (name, ver)
-    raw = tar_bytes([(".PKGINFO", pkginfo.encode())] + files_for(name, ver), gz=False)
+    install = [(".INSTALL", b"post_install() { echo \"post_install $*\" >> /etc/hooks; }\n"
+                            b"pre_remove() { echo \"pre_remove $*\" >> /etc/hooks; }\n")] if name == "hooked" else []
+    raw = tar_bytes([(".PKGINFO", pkginfo.encode())] + install + files_for(name, ver), gz=False)
     pkg = subprocess.run(["zstd", "-q", "-c"], input=raw, check=True, capture_output=True).stdout
     write(os.path.join(arch_base, fname), pkg)
     sig = gpg("-u", signer, "--detach-sign", data=pkg)
@@ -165,13 +189,16 @@ for name, ver, deps, prov, desc in [("hello", "2.12-r0", "so:libgreet.so.1 libgr
                                      "Friendly greeter"),
                                     ("libgreet", "1.5-r1", "", "so:libgreet.so.1=1.5", "Greeting library"),
                                     ("hello-old", "1.0-r0", "", "", "Old greeter"),
-                                    ("swapped", "1.0-r0", "", "", "Data does not match its control part")]:
+                                    ("swapped", "1.0-r0", "", "", "Data does not match its control part"),
+                                    ("hooked", "1.0-r0", "", "", "Runs maintainer scripts")]:
     data = tar_bytes(files_for(name, ver))
     claimed = data
     if name == "swapped":
         data = tar_bytes(files_for("other", ver))
     pkginfo = "pkgname = %s\npkgver = %s\ndatahash = %s\n" % (name, ver, hashlib.sha256(claimed).hexdigest())
-    control = tar_bytes([(".PKGINFO", pkginfo.encode())], end=False)
+    scripts = [(sc, ("#!/bin/sh\necho \"%s $*\" >> /etc/hooks\n" % sc).encode())
+               for sc in (".post-install", ".pre-deinstall")] if name == "hooked" else []
+    control = tar_bytes([(".PKGINFO", pkginfo.encode())] + scripts, end=False)
     signature = tar_bytes([(".SIGN.RSA.test@bishop-1.rsa.pub", rsa_sign(control))], end=False)
     write(os.path.join(apk_dir, "%s-%s.apk" % (name, ver)), signature + control + data)
     index += "C:Q1%s\nP:%s\nV:%s\nA:x86_64\nS:%d\nT:%s\n" % (

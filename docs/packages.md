@@ -22,6 +22,7 @@ recipe; installed packages are recorded in `/var/lib/bpk`.
 | `bpk remove source/name...` | removes foreign packages, refusing if another one of the source still needs them |
 | `bpk files source/name...` | files of an installed foreign package |
 | `bpk autoremove` | removes foreign packages installed only as dependencies that nothing needs any more |
+| `bpk run source [command...]` | runs a command (default `sh`) in the view of a source |
 | `bpk files name...` | files installed by a package |
 | `bpk owner path...` | package that installed a file |
 | `bpk check [name...]` | compares installed files with their recorded SHA-256, type, mode and link target |
@@ -74,6 +75,40 @@ written atomically: when a download or a check fails, the previous index stays. 
 kept in one notation for all formats (`name>=1.2`, alternatives joined by `|`), and each package keeps
 the checksum its format provides for the later download. The three public sources above give about
 115,000 packages and update in about ten seconds.
+
+### Running foreign programs
+
+After an install, every command of a source (`usr/bin`, `bin`, `usr/sbin`, `sbin`, `usr/local/bin`)
+gets a link in `/var/lib/bpk/bin`, at the end of the default `PATH`: Bishop's own commands win, then
+the sources in configuration order or as `pin` decides. Typing `htop` runs the right one.
+
+Each program runs in the view of its source: a private mount namespace (a user namespace too when
+not root) where `/usr`, `/var`, `/opt` and the rest are the source's tree, so its own C library and
+data files are used and Bishop's are never touched. `/dev`, `/proc`, `/sys`, `/tmp`, `/home`,
+`/root`, `/mnt` and `/media` are Bishop's, `/etc` is the source's own and persistent, with Bishop's
+`passwd`, `group`, `resolv.conf`, `hosts`, `hostname` and `localtime` mounted read-only on top,
+`/run` is fresh, and all of Bishop is reachable under `/run/host`. The view shares files with the
+system on purpose; it is not a sandbox.
+
+Programs downloaded outside bpk run directly too: once a deb source has `libc6`, bpk links
+`/lib64/ld-linux-x86-64.so.2` and `/usr/lib/x86_64-linux-gnu` to it, and once an apk source has
+`musl`, `/lib/ld-musl-x86_64.so.1` and `/etc/ld-musl-x86_64.path`. `pin glibc NAME` and
+`pin musl NAME` choose another source. bpk only replaces links it made.
+
+Maintainer scripts run in the view of their source: `preinst`/`postinst`/`prerm`/`postrm` for deb,
+the functions of `.INSTALL` for Arch, `.pre-install` and the rest for Alpine. A failing pre-install
+script stops the install; other failures, or a script whose interpreter is not installed in the
+source, are reported. `-s` skips them.
+
+### Third-party repositories
+
+A repository that builds on a distribution (Spotify, Google, a PPA, an Arch user repository) joins
+that source with `into`, keeping its own keys in `/etc/bpk/keys/NAME/`:
+
+    source spotify deb https://repository.spotify.com stable non-free into debian
+
+Its packages are installed as `debian/...` in Debian's tree, with dependencies taken from Debian;
+its key only ever verifies its own index, never Debian's.
 
 ### Choosing a source
 

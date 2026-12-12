@@ -7,7 +7,7 @@
 #define FETCH_MAX (1ULL << 30)
 
 struct mirror {
-	char *url, **alts;
+	char *url, **alts, *keyname;
 	int nalts;
 	char **args;
 	int nargs;
@@ -17,8 +17,6 @@ struct source {
 	char *name, *type;
 	struct mirror *m;
 	int nm;
-	struct pgp_keyring keys;
-	int keys_loaded;
 };
 
 struct fpkg {
@@ -40,11 +38,16 @@ int held(const char *spec);
 char *foreign_pick(const char *name);
 char *foreign_installed(const char *name);
 int foreign_autoremove(void);
+int cmd_run(int argc, char **argv);
+int run_in(const struct source *s, char **argv);
+int shim_main(const char *name, char **argv);
+void refresh_shims(void);
 void keep_needed(const char *type, struct fpkg *inst, size_t n, char *keep);
 struct source *find_source(const char *name);
 char *source_dir(const struct source *, const char *sub);
-char *key_dir(const struct source *);
-struct pgp_keyring *source_keys(struct source *);
+char *key_dir(const char *keyname);
+struct pgp_keyring *keys_named(const char *keyname);
+const char *mirror_keys_for(const struct source *s, const char *url);
 int fetch(const char *url, const char *dest);
 void save_dates(const char *path, const char *seen, struct buf *dates);
 int fetch_max(const char *url, const char *dest, unsigned long long max);
@@ -59,7 +62,7 @@ size_t b64_decode(const char *in, unsigned char *out, size_t max);
 int deb_update(struct source *, struct buf *ix, const char *tmp);
 int arch_update(struct source *, struct buf *ix, const char *tmp);
 int apk_update(struct source *, struct buf *ix, const char *tmp);
-int apk_check_signature(struct source *, const unsigned char *data, size_t len, unsigned long long sigend,
+int apk_check_signature(const char *keyname, const unsigned char *data, size_t len, unsigned long long sigend,
 			const char *tmp);
 
 int vercmp_type(const char *type, const char *a, const char *b);

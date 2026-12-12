@@ -1,6 +1,6 @@
-debian: 8 packages
-arch: 5 packages
-alpine: 4 packages
+debian: 9 packages
+arch: 6 packages
+alpine: 5 packages
 installed libgreet 1.4-1
 installed greet-data 1.0-1
 installed hello 2.10-3
@@ -44,7 +44,7 @@ control
 .PKGINFO
 check 0
 bpk: nosuch/hello: neither a package file nor SOURCE/NAME with a configured source
-debian: 9 packages
+debian: 10 packages
 everything is up to date
 upgraded libgreet 1.4-1 -> 1.6-1
 everything is up to date

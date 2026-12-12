@@ -71,7 +71,8 @@ static int add_repo(struct buf *ix, const char *dir, const char *base)
 int arch_update(struct source *s, struct buf *ix, const char *tmp)
 {
 	int mi, ri;
-	source_keys(s);
+	for (mi = 0; mi < s->nm; mi++)
+		keys_named(s->m[mi].keyname);
 	for (mi = 0; mi < s->nm; mi++) {
 		struct mirror *m = &s->m[mi];
 		if (!strncmp(m->url, "http://", 7)) {

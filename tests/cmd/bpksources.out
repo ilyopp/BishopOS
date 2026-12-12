@@ -1,6 +1,6 @@
-debian: 8 packages
-arch: 5 packages
-alpine: 4 packages
+debian: 9 packages
+arch: 6 packages
+alpine: 5 packages
 debian/hello 2.10-3
     Friendly greeter
 debian/libgreet 1.4-1
@@ -62,7 +62,7 @@ depends = so:libgreet.so.1 libgreet>=1.2
 provides =
 conflicts = hello-old
 url = alpine/main/x86_64/hello-2.12-r0.apk
-size = 712
+size = 710
 hash = sha1ctl:63996fb2c134bc141f9e2df2457e64c51629bc8c
 desc = Friendly greeter
 bpk: arm-only: not in the index of debian (try 'bpk update')
@@ -76,7 +76,7 @@ debian/hello 2.10-3
 debian/hello-legacy 1.0-1
 bpk: debian/dists/wrong/InRelease: signed for suite stable, not wrong
 bpk: debian: not updated, keeping the previous index
-debian: 8 packages
+debian: 9 packages
 1
 bpk: alpine: alpine/bad/x86_64/APKINDEX.tar.gz has no valid signature from the keys of alpine
 bpk: alpine: not updated, keeping the previous index
@@ -88,7 +88,7 @@ bpk: arch: not updated, keeping the previous index
 1
 bpk: root/etc/bpk.conf:2: expected 'source NAME TYPE URL[,URL...] ARGS...', line ignored
 bpk: alpine
-alpine: 4 packages
+alpine: 5 packages
 bpk: root/etc/bpk.conf:2: expected 'source NAME TYPE URL[,URL...] ARGS...', line ignored
 bpk: alpine
 bpk: alpine/main/x86_64/APKINDEX.tar.gz: older than the copy already seen (replayed or stale mirror)

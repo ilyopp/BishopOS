@@ -240,7 +240,6 @@ static int fresh(char *text, const char *url, const char *suite, const char *see
 
 int deb_update(struct source *s, struct buf *ix, const char *tmp)
 {
-	struct pgp_keyring *kr = source_keys(s);
 	char *dpath = source_dir(s, "dates"), *seen = read_file(dpath);
 	struct buf dates = { 0 };
 	int mi, ci;
@@ -258,8 +257,8 @@ int deb_update(struct source *s, struct buf *ix, const char *tmp)
 			warn("%s: cannot download", url);
 			return -1;
 		}
-		if (pgp_verify_clear(kr, (char *)raw, len, &text, &tlen)) {
-			warn("%s: no valid signature from the keys of %s", url, s->name);
+		if (pgp_verify_clear(keys_named(m->keyname), (char *)raw, len, &text, &tlen)) {
+			warn("%s: no valid signature from the keys of %s", url, m->keyname);
 			free(raw);
 			return -1;
 		}

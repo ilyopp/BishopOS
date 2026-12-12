@@ -10,6 +10,7 @@
 #define MS_MOVE   8192
 #define MS_REC    16384
 #define MS_SILENT 32768
+#define MS_PRIVATE (1 << 18)
 
 #define MNT_FORCE  1
 #define MNT_DETACH 2

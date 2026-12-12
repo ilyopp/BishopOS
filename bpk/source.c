@@ -96,13 +96,16 @@ static void load_file(const char *rel)
 			struct mirror *m;
 			const char *err = NULL;
 			s = NULL;
+			const char *into = n >= 7 && !strcmp(w[n - 2], "into") ? w[n - 1] : NULL;
 			if (n < 5)
 				err = "expected 'source NAME TYPE URL[,URL...] ARGS...'";
+			else if (into && (!valid_source_name(into) || !strcmp(into, "bishop")))
+				err = "invalid source name after 'into'";
 			else if (!valid_source_name(w[1]) || !strcmp(w[1], "bishop"))
 				err = "invalid source name";
 			else if (strcmp(w[2], "deb") && strcmp(w[2], "arch") && strcmp(w[2], "apk"))
 				err = "unknown source type (deb, arch or apk)";
-			else if ((s = find_source(w[1])) && strcmp(s->type, w[2]))
+			else if ((s = find_source(into ? into : w[1])) && strcmp(s->type, w[2]))
 				err = "a source of that name already has another type";
 			for (alt = n >= 5 ? w[3] : ""; !err && alt; alt = comma ? comma + 1 : NULL) {
 				comma = strchr(alt, ',');
@@ -117,7 +120,7 @@ static void load_file(const char *rel)
 				sources = xrealloc(sources, (nsources + 1) * sizeof *sources);
 				s = &sources[nsources++];
 				memset(s, 0, sizeof *s);
-				s->name = xstrdup(w[1]);
+				s->name = xstrdup(into ? into : w[1]);
 				s->type = xstrdup(w[2]);
 			}
 			s->m = xrealloc(s->m, (s->nm + 1) * sizeof *s->m);
@@ -133,9 +136,14 @@ static void load_file(const char *rel)
 				m->alts[m->nalts++] = fmt("%.*s", (int)l, alt);
 			}
 			m->url = m->alts[0];
-			m->nargs = n - 4;
+			m->keyname = xstrdup(w[1]);
+			m->nargs = n - (into ? 6 : 4);
 			m->args = xmalloc((n - 4) * sizeof(char *));
-			memcpy(m->args, w + 4, (n - 4) * sizeof(char *));
+			memcpy(m->args, w + 4, m->nargs * sizeof(char *));
+			if (into) {
+				free(w[n - 2]);
+				free(w[n - 1]);
+			}
 			free(w[0]);
 			free(w[1]);
 			free(w[2]);
@@ -156,9 +164,21 @@ char *source_dir(const struct source *s, const char *sub)
 		     fmt("%s/var/lib/bpk/sources/%s", sys_root, s->name);
 }
 
-char *key_dir(const struct source *s)
+char *key_dir(const char *keyname)
 {
-	return fmt("%s/etc/bpk/keys/%s", sys_root, s->name);
+	return fmt("%s/etc/bpk/keys/%s", sys_root, keyname);
+}
+
+const char *mirror_keys_for(const struct source *s, const char *url)
+{
+	int j, k;
+	for (j = 0; j < s->nm; j++)
+		for (k = 0; k < s->m[j].nalts; k++) {
+			size_t l = strlen(s->m[j].alts[k]);
+			if (!strncmp(url, s->m[j].alts[k], l) && url[l] == '/')
+				return s->m[j].keyname;
+		}
+	return s->name;
 }
 
 unsigned char *read_bin(const char *path, size_t *len)
@@ -201,14 +221,30 @@ static int hex_byte(const char *s)
 	return v;
 }
 
-struct pgp_keyring *source_keys(struct source *s)
+struct keyset {
+	char *name;
+	struct pgp_keyring keys;
+};
+
+static struct keyset *keysets;
+static int nkeysets;
+
+struct pgp_keyring *keys_named(const char *name)
 {
-	char *dir = key_dir(s), *revoked;
+	char *dir = key_dir(name), *revoked;
 	DIR *d;
 	struct dirent *e;
-	int n = 0;
-	if (s->keys_loaded)
-		return &s->keys;
+	struct keyset *s;
+	int n = 0, i;
+	for (i = 0; i < nkeysets; i++)
+		if (!strcmp(keysets[i].name, name)) {
+			free(dir);
+			return &keysets[i].keys;
+		}
+	keysets = xrealloc(keysets, (nkeysets + 1) * sizeof *keysets);
+	s = &keysets[nkeysets++];
+	memset(s, 0, sizeof *s);
+	s->name = xstrdup(name);
 	if (!(d = opendir(dir)))
 		die("%s: no keys for source %s: %s", dir, s->name, strerror(errno));
 	while ((e = readdir(d))) {
@@ -257,7 +293,6 @@ struct pgp_keyring *source_keys(struct source *s)
 	}
 	free(revoked);
 	free(dir);
-	s->keys_loaded = 1;
 	return &s->keys;
 }
 

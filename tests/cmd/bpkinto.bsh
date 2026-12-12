@@ -1,0 +1,13 @@
+S=$TESTDATA/sources
+mkdir -p root/etc/bpk/keys
+cp -r $S/keys/debian $S/keys/thirdparty root/etc/bpk/keys/
+echo "source debian deb file://$S/debian stable main" > root/etc/bpk.conf
+echo "source thirdparty deb file://$S/thirdparty stable main into debian" >> root/etc/bpk.conf
+bpk -r root update
+bpk -r root install debian/extra-tool
+bpk -r root list
+cat root/var/lib/bpk/roots/debian/usr/share/extra-tool/version
+bpk -r root install thirdparty/extra-tool
+echo "source debian deb file://$S/debian stable main" > root/etc/bpk.conf
+echo "source thirdparty deb file://$S/debian stable main into debian" >> root/etc/bpk.conf
+bpk -r root update 2>&1 | grep -c "no valid signature from the keys of thirdparty"

@@ -57,6 +57,7 @@
 #define SYS_sync         162
 #define SYS_mount        165
 #define SYS_umount2      166
+#define SYS_unshare      272
 #define SYS_chroot       161
 #define SYS_statfs       137
 #define SYS_reboot       169

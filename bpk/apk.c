@@ -68,10 +68,10 @@ static int revoked_key(const char *kd, const char *name, const char *kpath)
 	return found;
 }
 
-int apk_check_signature(struct source *s, const unsigned char *data, size_t len, unsigned long long sigend,
+int apk_check_signature(const char *keyname, const unsigned char *data, size_t len, unsigned long long sigend,
 			const char *tmp)
 {
-	char *part = fmt("%s/sig.tar.gz", tmp), *dir = fmt("%s/sig", tmp), *kd = key_dir(s);
+	char *part = fmt("%s/sig.tar.gz", tmp), *dir = fmt("%s/sig", tmp), *kd = key_dir(keyname);
 	DIR *d;
 	struct dirent *e;
 	int ok = -1;
@@ -99,7 +99,7 @@ int apk_check_signature(struct source *s, const unsigned char *data, size_t len,
 		kpath = fmt("%s/%s", kd, key);
 		pem = read_file(kpath);
 		if (pem && revoked_key(kd, key, kpath)) {
-			warn("%s: signed with the revoked key %s", s->name, key);
+			warn("%s: signed with the revoked key %s", keyname, key);
 			free(pem);
 			pem = NULL;
 		}
@@ -251,11 +251,11 @@ int apk_update(struct source *s, struct buf *ix, const char *tmp)
 			unsigned char *data = NULL;
 			size_t len;
 			int bad = fetch(url, file) || !(data = read_bin(file, &len)) || members(file, tmp, off, 4) != 2 ||
-				  apk_check_signature(s, data, len, off[0], tmp) || write_part(rest, data + off[0], len - off[0]) ||
+				  apk_check_signature(m->keyname, data, len, off[0], tmp) || write_part(rest, data + off[0], len - off[0]) ||
 				  untar(rest, dir) || !(text = read_file(ipath));
 			free(data);
 			if (bad) {
-				warn("%s: %s has no valid signature from the keys of %s", s->name, url, s->name);
+				warn("%s: %s has no valid signature from the keys of %s", s->name, url, m->keyname);
 				goto fail;
 			}
 			{
