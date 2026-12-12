@@ -408,7 +408,12 @@ static void install_fpkg(struct source *s, const struct fpkg *fp, char **batch, 
 	{
 		char *md = meta_dir(), *mp = fmt("%s/%s", md, fp->f[F_NAME]);
 		mkdir_p(md, 0755);
-		ix_add(&line, fp);
+		struct fpkg rec = *fp;
+		if (is_aur(fp) && fp->f[F_EXTRA][3]) {
+			rec.f[F_DEPENDS] = fp->f[F_EXTRA] + 4;
+			rec.f[F_EXTRA] = "aur";
+		}
+		ix_add(&line, &rec);
 		write_atomic(mp, line.s, line.len);
 		free(md);
 		free(mp);
@@ -517,19 +522,45 @@ static void post_range(struct source *s, struct fpkg *ix, long *plan, struct fpk
 	}
 }
 
+static int was_installed(const struct fpkg *inst, size_t ninst, const char *name)
+{
+	size_t m;
+	for (m = 0; m < ninst; m++)
+		if (!strcmp(inst[m].f[F_NAME], name))
+			return 1;
+	return 0;
+}
+
+static int arch_hooks(struct source *s, struct fpkg *ix, long *plan, struct fpkg *inst, size_t ninst, size_t from,
+		      size_t to, int pre)
+{
+	char **names;
+	int *ops, r;
+	size_t k;
+	struct alpm *a;
+	if (noscripts || strcmp(s->type, "arch") || to <= from)
+		return 0;
+	names = xmalloc((to - from + 1) * sizeof *names);
+	ops = xmalloc((to - from + 1) * sizeof *ops);
+	for (k = from; k < to; k++) {
+		names[k - from] = ix[plan[k]].f[F_NAME];
+		ops[k - from] = was_installed(inst, ninst, names[k - from]) ? OP_UPGRADE : OP_INSTALL;
+	}
+	a = alpm_open(s, names, ops, to - from);
+	r = alpm_run(a, main_root, pre);
+	alpm_close(a);
+	free(names);
+	free(ops);
+	return r;
+}
+
 static void post_segment(struct source *s, struct fpkg *ix, long *plan, size_t count, struct fpkg *inst, size_t ninst,
 			 size_t from, size_t to, const char *pending)
 {
 	struct buf rest = { 0 };
 	size_t k;
 	post_range(s, ix, plan, inst, ninst, from, to);
-	if (!noscripts && !strcmp(s->type, "arch") && to > from) {
-		char **names = xmalloc((to - from + 1) * sizeof *names);
-		for (k = from; k < to; k++)
-			names[k - from] = ix[plan[k]].f[F_NAME];
-		alpm_hooks(s, main_root, names, to - from, OP_INSTALL | OP_UPGRADE);
-		free(names);
-	}
+	arch_hooks(s, ix, plan, inst, ninst, from, to, 0);
 	for (k = to; k < count; k++) {
 		bput(&rest, ix[plan[k]].f[F_NAME], strlen(ix[plan[k]].f[F_NAME]));
 		bput(&rest, "\n", 1);
@@ -561,6 +592,8 @@ static int has_shell(const char *sroot)
 	free(b);
 	return ok;
 }
+
+static void remove_in_source(struct source *s, char **names, int k, int check);
 
 static int install_source(struct source *s, char **names, int n, int upgrade)
 {
@@ -635,6 +668,8 @@ static int install_source(struct source *s, char **names, int n, int upgrade)
 		}
 		free(aur);
 	}
+	if (arch_hooks(s, ix, plan, inst, ninst, 0, count, 1) < 0)
+		die("%s: a hook refused the transaction, nothing was installed", s->name);
 	{
 		size_t posted = 0;
 		struct buf pend = { 0 };
@@ -679,6 +714,39 @@ static int install_source(struct source *s, char **names, int n, int upgrade)
 		}
 		write_auto(au, na);
 		free_words(au, na);
+	}
+	for (k = 0; k < count && !is_aur(&ix[plan[k]]); k++)
+		;
+	if (k < count && !keep_build && !in_base) {
+		struct fpkg *now;
+		size_t nnow, j;
+		char *keep, **gone, **au;
+		int ng = 0, na;
+		now = read_installed(&nnow);
+		au = read_auto(&na);
+		keep = xmalloc(nnow + 1);
+		gone = xmalloc((nnow + 1) * sizeof *gone);
+		for (j = 0; j < nnow; j++) {
+			size_t m;
+			keep[j] = was_installed(inst, ninst, now[j].f[F_NAME]);
+			for (m = 0; m < nsolve_asked && !keep[j]; m++)
+				keep[j] = !strcmp(ix[solve_asked[m]].f[F_NAME], now[j].f[F_NAME]);
+			for (m = 0; m < count && !keep[j] && strcmp(ix[plan[m]].f[F_NAME], now[j].f[F_NAME]); m++)
+				;
+			keep[j] |= m == count || !has_word(au, na, now[j].f[F_NAME]);
+		}
+		keep_needed(s->type, now, nnow, keep);
+		for (j = 0; j < nnow; j++)
+			if (!keep[j])
+				gone[ng++] = now[j].f[F_NAME];
+		if (ng) {
+			printf("%s: removing what was only needed to build\n", s->name);
+			remove_in_source(s, gone, ng, 2);
+		}
+		free_words(au, na);
+		free(gone);
+		free(keep);
+		free_index(now, nnow);
 	}
 	root = saved;
 	free(pending);
@@ -802,8 +870,26 @@ static void remove_in_source(struct source *s, char **names, int k, int check)
 	int j, na;
 	root = sroot;
 	inst = read_installed(&ninst);
-	if (check && !force && (who = still_needed(s->type, inst, ninst, names, k)))
+	struct alpm *hooks = NULL;
+	if (check == 1 && !force && (who = still_needed(s->type, inst, ninst, names, k)))
 		die("%s/%s is still needed by %s/%s (use -f to override)", s->name, names[0], s->name, who);
+	if (!noscripts && !strcmp(s->type, "arch")) {
+		int *ops = xmalloc((k + 1) * sizeof *ops);
+		for (j = 0; j < k; j++)
+			ops[j] = OP_REMOVE;
+		hooks = alpm_open(s, names, ops, k);
+		free(ops);
+		if (alpm_run(hooks, main_root, 1) < 0) {
+			if (check != 2)
+				die("%s: a hook refused the transaction, nothing was removed", s->name);
+			warn("%s: a hook refused the removal, kept them", s->name);
+			alpm_close(hooks);
+			free_index(inst, ninst);
+			root = saved;
+			free(sroot);
+			return;
+		}
+	}
 	for (j = 0; j < k; j++) {
 		char *dir = fmt("/var/lib/bpk/scripts/%s", names[j]);
 		size_t m;
@@ -835,6 +921,10 @@ static void remove_in_source(struct source *s, char **names, int k, int check)
 	}
 	write_auto(au, na);
 	free_words(au, na);
+	if (hooks) {
+		alpm_run(hooks, main_root, 0);
+		alpm_close(hooks);
+	}
 	free_index(inst, ninst);
 	root = saved;
 	free(sroot);

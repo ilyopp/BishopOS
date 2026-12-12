@@ -1,5 +1,5 @@
 debian: 9 packages
-arch: 7 packages
+arch: 8 packages
 alpine: 5 packages
 debian/hello 2.10-3
     Friendly greeter
@@ -13,6 +13,8 @@ arch/hello 2.12-1
     Friendly greeter
 arch/libgreet 1.5-2
     Greeting library
+arch/compat-greet 1.0-1
+    Also answers to libgreet
 alpine/hello 2.12-r0
     Friendly greeter
 alpine/libgreet 1.5-r1

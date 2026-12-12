@@ -33,7 +33,7 @@ struct walk {
 };
 
 extern const char *root;
-extern int force, verbose, nodeps, noscripts, assume_yes;
+extern int force, verbose, nodeps, noscripts, assume_yes, keep_build;
 
 void die(const char *fmt, ...);
 void warn(const char *fmt, ...);

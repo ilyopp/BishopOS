@@ -1,6 +1,6 @@
 bpk: root/etc/bpk.conf:3: an aur source goes 'into' an arch source defined above it, line ignored
 bpk: root/etc/bpk.conf:4: an aur source needs https or file URLs, line ignored
-arch: 9 packages
+arch: 10 packages
 bpk: root/etc/bpk.conf:3: an aur source goes 'into' an arch source defined above it, line ignored
 bpk: root/etc/bpk.conf:4: an aur source needs https or file URLs, line ignored
 arch/hello 2.12-1
@@ -32,9 +32,31 @@ package() { mkdir -p "$pkgdir/usr/share/hello-aur"; echo built > "$pkgdir/usr/sh
 
 building hello-aur 1.0-1
 makepkg --nodeps --nocheck --skippgpcheck --noconfirm --noprogressbar
+arch: removing what was only needed to build
+removed any-data 3-1
+removed base-devel 1-1
 built
 usr/share/hello-aur/version
 package hook disabled
 bpk: root/etc/bpk.conf:3: an aur source goes 'into' an arch source defined above it, line ignored
 bpk: root/etc/bpk.conf:4: an aur source needs https or file URLs, line ignored
 arch/hello-aur 1.0-1
+bpk: arch: a hook refused the transaction, nothing was installed
+bpk: root/etc/bpk.conf:3: an aur source goes 'into' an arch source defined above it, line ignored
+bpk: root/etc/bpk.conf:4: an aur source needs https or file URLs, line ignored
+0
+removed hello-aur 1.0-1
+pre
+usr/share/hello-aur/version
+removed
+installed tiny-sh 1.0-1
+installed hello 2.12-1
+installed compat-greet 1.0-1
+nothing to remove
+bpk: root/etc/bpk.conf:3: an aur source goes 'into' an arch source defined above it, line ignored
+bpk: root/etc/bpk.conf:4: an aur source needs https or file URLs, line ignored
+1
+0
+bpk: root/etc/bpk.conf:3: an aur source goes 'into' an arch source defined above it, line ignored
+bpk: root/etc/bpk.conf:4: an aur source needs https or file URLs, line ignored
+1

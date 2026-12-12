@@ -30,7 +30,7 @@ recipe; installed packages are recorded in `/var/lib/bpk`.
 Options, before the command: `-r root` works on another root directory (used to assemble the disk image),
 `-R dir` adds a repository, `-f` overrides conflict and dependency checks or reinstalls the same version,
 `-n` installs foreign packages without their dependencies, `-s` skips maintainer scripts and the base
-system of a source, `-y` builds AUR packages without asking, `-v` reports successful checks.
+system of a source, `-y` builds AUR packages without asking, `-k` keeps their build tools, `-v` reports successful checks.
 
 ## Foreign sources
 
@@ -105,7 +105,9 @@ script stops the install; other failures, or a script whose interpreter is not i
 source, are reported. Post-install scripts run once the whole batch is unpacked, as dpkg does; if
 a batch stops half way, the scripts still owed are listed in `var/lib/bpk/pending` and run by the
 next operation on that source. Arch's transaction hooks (`usr/share/libalpm/hooks/*.hook`, overridden
-or disabled by `etc/pacman.d/hooks/`) run after each install, as pacman runs them.
+or disabled by `etc/pacman.d/hooks/`) run around installs and removals, as pacman runs them; a
+`PreTransaction` hook with `AbortOnFail` that fails stops the operation before anything changes.
+Before an install, path triggers see the files of the version already installed.
 The first install into a source brings its base system first, so these scripts find a shell: the
 packages Debian marks Essential, the provider of `sh` with `filesystem`, `coreutils`, `findutils`,
 `grep` and `sed` for Arch, or the provider of `/bin/sh` for Alpine.
@@ -136,6 +138,8 @@ file) before anything is built, and builds only after `y` on a terminal or with 
 without a way to regain privileges, with `base-devel` and the package's build dependencies installed
 from Arch first. Every process of that user is stopped before bpk reads the result, which is then
 installed like an Arch package. The AUR list and recipes are only fetched over https.
+What the install pulled in only to build (`base-devel`, build dependencies) is removed again
+afterwards; `-k` keeps it for the next build.
 
 ### Choosing a source
 

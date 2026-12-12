@@ -15,7 +15,7 @@
 #include "source.h"
 
 const char *root = "";
-int force, verbose, nodeps, noscripts, assume_yes;
+int force, verbose, nodeps, noscripts, assume_yes, keep_build;
 static int recovering;
 static unsigned tmp_counter;
 
@@ -2215,7 +2215,7 @@ static int cmd_build(int argc, char **argv)
 
 static void usage(void)
 {
-	dprintf(2, "usage: bpk [-r root] [-R repo] [-f] [-n] [-s] [-v] command [args]\n"
+	dprintf(2, "usage: bpk [-r root] [-R repo] [-f] [-n] [-s] [-y] [-k] [-v] command [args]\n"
 		   "  build [-o dir] recipe-dir   build a package from a recipe\n"
 		   "  install name|source/name|file.bpk...\n"
 		   "                              install packages and their dependencies\n"
@@ -2265,6 +2265,8 @@ int main(int argc, char **argv)
 			noscripts = 1;
 		else if (!strcmp(argv[i], "-y"))
 			assume_yes = 1;
+		else if (!strcmp(argv[i], "-k"))
+			keep_build = 1;
 		else
 			usage();
 	}

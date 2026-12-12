@@ -1,5 +1,5 @@
 debian: 9 packages
-arch: 7 packages
+arch: 8 packages
 alpine: 5 packages
 installed libgreet 1.4-1
 installed greet-data 1.0-1

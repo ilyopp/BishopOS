@@ -38,3 +38,18 @@ cat $D/etc/hook-paths
 test -e $D/etc/hook-pkg || echo package hook disabled
 bpk -r root list | grep aur
 ls root/var/lib/bpk/roots/arch/var/lib/bpk/build
+printf '[Trigger]\nOperation = Remove\nType = Path\nTarget = usr/share/hello-aur/*\n\n[Trigger]\nOperation = Install\nType = Package\nTarget = nothing\n\n[Action]\nWhen = PostTransaction\nExec = /usr/bin/sh -c "cat > /etc/hook-removed"\nNeedsTargets\n' > $D/usr/share/libalpm/hooks/30-rm.hook
+printf '[Trigger]\nOperation = Remove\nType = Package\nTarget = hello-aur\n[Action]\nWhen = PreTransaction\nExec = /usr/bin/sh -c "test -e /usr/share/hello-aur/version && echo pre > /etc/hook-pre"\n' > $D/usr/share/libalpm/hooks/31-pre.hook
+printf '[Trigger]\nOperation = Install\nType = Package\nTarget = hello\n[Action]\nWhen = PreTransaction\nExec = /usr/bin/sh -c "exit 1"\nAbortOnFail\n' > $D/etc/pacman.d/hooks/40-block.hook
+bpk -r root -n install arch/hello 2>&1 | tail -1
+bpk -r root list | grep -c '^arch/hello '
+bpk -r root remove arch/hello-aur 2>&1 | grep -v 'line ignored'
+cat $D/etc/hook-pre $D/etc/hook-removed
+test -e $D/usr/share/hello-aur/version || echo removed
+rm $D/etc/pacman.d/hooks/40-block.hook
+bpk -r root install arch/hello 2>&1 | grep -v 'line ignored'
+bpk -r root install arch/compat-greet 2>&1 | grep -v 'line ignored'
+bpk -r root autoremove 2>&1 | grep -v 'line ignored'
+bpk -r root list | grep -c '^arch/libgreet '
+bpk -r root -y -k install arch/hello-aur 2>&1 | grep -c 'only needed to build'
+bpk -r root list | grep -c '^arch/base-devel '

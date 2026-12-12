@@ -18,7 +18,7 @@
 
 int is_aur(const struct fpkg *p)
 {
-	return p->f[F_EXTRA] && !strcmp(p->f[F_EXTRA], "aur");
+	return p->f[F_EXTRA] && !strncmp(p->f[F_EXTRA], "aur", 3) && (!p->f[F_EXTRA][3] || p->f[F_EXTRA][3] == ' ');
 }
 
 static unsigned long long jbytes;
@@ -256,6 +256,7 @@ int aur_update(const struct mirror *m, struct buf *ix, const char *tmp)
 	char **virt = NULL;
 	size_t nnames = 0, nvirt = 0, i;
 	struct buf key = { 0 }, f[8], prov = { 0 };
+	char *extra;
 	FILE *in = NULL;
 	int c, r = -1, p[2] = { -1, -1 }, st;
 	pid_t pid = -1;
@@ -335,6 +336,7 @@ int aur_update(const struct mirror *m, struct buf *ix, const char *tmp)
 			continue;
 		bput(&f[4], "", 1);
 		f[4].len--;
+		extra = fmt(f[4].len ? "aur %s" : "aur", f[4].s);
 		if (f[5].len) {
 			bput(&f[4], " ", !!f[4].len);
 			bput(&f[4], f[5].s, f[5].len);
@@ -365,9 +367,10 @@ int aur_update(const struct mirror *m, struct buf *ix, const char *tmp)
 		pk.f[F_SIZE] = "0";
 		pk.f[F_HASH] = "none";
 		pk.f[F_DESC] = f[2].s;
-		pk.f[F_EXTRA] = "aur";
+		pk.f[F_EXTRA] = extra;
 		ix_add(ix, &pk);
 		free(pk.f[F_URL]);
+		free(extra);
 	}
 out:
 	if (in)

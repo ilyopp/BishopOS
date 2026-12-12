@@ -157,6 +157,7 @@ for name, ver, deps, desc, signer in [("hello", "2.12-1", ["libgreet>=1.5", "sh"
                                       ("any-data", "3-1", [], "Shared data", "repo@test"),
                                       ("hooked", "1.0-1", [], "Runs maintainer scripts", "repo@test"),
                                       ("base-devel", "1-1", [], "Build tools", "repo@test"),
+                                      ("compat-greet", "1.0-1", [], "Also answers to libgreet", "repo@test"),
                                       ("forged", "1.0-1", [], "Signed by an unknown key", "other@test")]:
     arch = "any" if name == "any-data" else "x86_64"
     fname = "%s-%s-%s.pkg.tar.zst" % (name, ver, arch)
@@ -177,6 +178,8 @@ for name, ver, deps, desc, signer in [("hello", "2.12-1", ["libgreet>=1.5", "sh"
         desc_text += "%PROVIDES%\nlibgreet.so=1-64\n\n"
     if name == "tiny-sh":
         desc_text += "%PROVIDES%\nsh\n\n"
+    if name == "compat-greet":
+        desc_text += "%PROVIDES%\nlibgreet=1.5-2\n\n"
     arch_files.append(("%s-%s/" % (name, ver), None))
     arch_files.append(("%s-%s/desc" % (name, ver), desc_text.encode()))
 write(os.path.join(arch_base, "core.db"), tar_bytes(arch_files))
