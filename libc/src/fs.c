@@ -40,6 +40,11 @@ int flock(int fd, int op)
 	return syscall2(SYS_flock, fd, op);
 }
 
+int ftruncate(int fd, off_t size)
+{
+	return syscall2(SYS_ftruncate, fd, size);
+}
+
 int fsync(int fd)
 {
 	return syscall1(SYS_fsync, fd);

@@ -1,0 +1,19 @@
+printf 'a:b:c\n1:2:3\nno delim\n\nx:y\n' > f
+printf '1\n2\n3\n' > n
+cut -d: -f2 f
+cut -d: -f1,3 -s f
+cut -c2-3 n
+cut -d: -f2- --complement --output-delimiter=- f
+paste -d, n n
+paste -s -d'\t,' n
+seq 3
+seq -w 8 2 12
+seq -s, 5 -2 1
+printf 'abc\nhé\n' | rev
+printf 'a\nb\nc' | tac; echo
+nl -ba f
+echo hi | tee t1 t2 > /dev/null; cat t1 t2
+yes ab | head -2
+truncate -s 1K z; truncate -s +10 z; stat -c %s z
+truncate -s %1000 z; stat -c %s z
+which ls | tail -c 3

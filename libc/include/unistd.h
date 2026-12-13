@@ -65,6 +65,7 @@ int setgid(gid_t);
 int setgroups(size_t, const gid_t *);
 void sync(void);
 int fsync(int);
+int ftruncate(int, off_t);
 int fchown(int, unsigned int, unsigned int);
 int chown(const char *, unsigned int, unsigned int);
 int lchown(const char *, unsigned int, unsigned int);

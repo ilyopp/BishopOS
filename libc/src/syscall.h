@@ -35,6 +35,7 @@
 #define SYS_fcntl        72
 #define SYS_flock        73
 #define SYS_fsync        74
+#define SYS_ftruncate    77
 #define SYS_kill         62
 #define SYS_uname        63
 #define SYS_getcwd       79
