@@ -1,0 +1,48 @@
+1: alice
+2: bob
+3: carol
+4: 
+5: dave
+alice 60
+carol 70
+dave 80
+130 5 26
+2 1
+2
+3
+4
+a-b-c
+3
+ 3.14|ab    |007|ff|A|1.234568e+04|0.0001234
+11 world hel 7 HELLO WORLD
+3 a c
+2 <aaa> bbb <aaa>
+-a-b-c-
+2 2 3
+alice 30
+bob 25
+carol 35
+ 
+dave 40
+3628800
+4 9
+got one
+got two
+0.333333 1024 -4 1 -3 0.3 0
+0 1 0
+1: alice|paris
+2: dave|nice
+dave
+carol
+bob
+alice
+
+paris
+lyon
+
+nice
+bob
+carol
+rc=3
+awk: line 1: syntax error near '* 2 }'
+rc=2

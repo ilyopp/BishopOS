@@ -1,0 +1,25 @@
+printf 'alice 30 paris\nbob 25 lyon\ncarol 35 paris\n\ndave 40 nice\n' > d
+awk '{print NR": "$1}' d
+awk '$2 > 28 {print $1, $2*2}' d
+awk '{s += $2} END {print s, NR, s/NR}' d
+awk 'NF {c[$3]++} END {print c["paris"], c["lyon"]}' d
+awk 'NR==2, NR==4 {print NR}' d
+awk -F: -v OFS=- '{$1 = $1; print; print NF}' <<'X'
+a:b:c
+X
+awk 'BEGIN {printf "%5.2f|%-6s|%03d|%x|%c|%e|%g\n", 3.14159, "ab", 7, 255, 65, 12345.678, 0.0001234}'
+awk 'BEGIN {s = "hello world"; print length(s), substr(s, 7), substr(s, 0, 3), index(s, "wor"), toupper(s)}'
+awk 'BEGIN {n = split("a:b:c", arr, ":"); print n, arr[1], arr[3]}'
+awk 'BEGIN {s = "aaa bbb aaa"; print gsub(/a+/, "<&>", s), s; t = "abc"; gsub(/x*/, "-", t); print t}'
+awk 'BEGIN {print match("foobar", /o+b/), RSTART, RLENGTH}'
+awk '{NF = 2; print}' d
+awk 'function fact(n) { return n <= 1 ? 1 : n * fact(n - 1) } BEGIN { print fact(10) }'
+awk 'function fill(a, n,  i) { for (i = 1; i <= n; i++) a[i] = i*i } BEGIN { fill(sq, 4); print length(sq), sq[3] }'
+awk 'BEGIN { while (("echo one; echo two" | getline line) > 0) print "got", line }'
+awk 'BEGIN { print 1/3, 2^10, -2^2, 7%3, int(-3.7), 0.1+0.2, (1,2) in x }'
+awk 'BEGIN { x = "3.0"; print (x == 3), ("10" < "9"), (10 < 9) }'
+awk 'BEGIN { RS = "" } { print NR": "$1"|"$NF }' d
+awk '{ print $1 | "sort -r" }' d
+awk '!seen[$3]++ { print $3 }' d
+awk 'NR == 1 { next } { print $1 } NR == 3 { exit 3 }' d; echo rc=$?
+awk 'BEGIN { x = 1 +* 2 }'; echo rc=$?
