@@ -55,7 +55,7 @@ user=$REPLY
 parts=$(disk gpt "$dev") || fail "partitioning $dev failed"
 set -- $parts
 esp=$1
-root=$2
+root=$3
 n=0
 while [ ! -b "$root" ] && [ $n -lt 10 ]; do
 	sleep 1
