@@ -15,7 +15,7 @@ CRT0     := build/libc/arch/x86_64/crt0.o
 BSH_SRC  := $(wildcard bsh/*.c)
 BPK_SRC  := $(wildcard bpk/*.c)
 CMDS     := $(basename $(notdir $(wildcard cmd/*.c)))
-BINS     := build/rootfs/init build/rootfs/sbin/init build/rootfs/bin/bsh build/rootfs/bin/bpk $(CMDS:%=build/rootfs/bin/%) build/rootfs/bin/gunzip build/rootfs/bin/zcat build/rootfs/bin/unxz build/rootfs/bin/xzcat build/rootfs/bin/unzstd build/rootfs/bin/zstdcat build/rootfs/bin/sha384sum build/rootfs/bin/sha512sum build/rootfs/bin/userdel build/rootfs/bin/usermod build/rootfs/bin/groupadd build/rootfs/bin/groupdel build/rootfs/bin/whoami build/rootfs/bin/bishop-install
+BINS     := build/rootfs/init build/rootfs/sbin/init build/rootfs/bin/bsh build/rootfs/bin/bpk $(CMDS:%=build/rootfs/bin/%) build/rootfs/bin/gunzip build/rootfs/bin/zcat build/rootfs/bin/unxz build/rootfs/bin/xzcat build/rootfs/bin/unzstd build/rootfs/bin/zstdcat build/rootfs/bin/sha384sum build/rootfs/bin/sha512sum build/rootfs/bin/userdel build/rootfs/bin/usermod build/rootfs/bin/groupadd build/rootfs/bin/groupdel build/rootfs/bin/whoami build/rootfs/bin/swapoff build/rootfs/bin/bishop-install
 TCC_SRC  := $(wildcard tcc/*.c tcc/*.h) tcc/config.h
 SYSROOT  := $(CURDIR)/build/sysroot
 TCCDEFS  := -DONE_SOURCE=1 -w -fno-strict-aliasing
@@ -94,6 +94,9 @@ build/rootfs/bin/userdel build/rootfs/bin/usermod build/rootfs/bin/groupadd buil
 build/rootfs/bin/whoami: build/rootfs/bin/id
 	ln -sf id $@
 
+build/rootfs/bin/swapoff: build/rootfs/bin/swapon
+	ln -sf swapon $@
+
 build/rootfs/bin/bishop-install: init/bishop-install
 	mkdir -p $(dir $@)
 	cp $< $@
@@ -165,6 +168,7 @@ test-tcc: sysroot $(TB)/libc.a $(TB)/libc/arch/x86_64/crt0.o
 	ln -sf sha256sum $(TB)/bin/sha512sum
 	for c in userdel usermod groupadd groupdel; do ln -sf useradd $(TB)/bin/$$c; done
 	ln -sf id $(TB)/bin/whoami
+	ln -sf swapon $(TB)/bin/swapoff
 	cp init/bishop-install $(TB)/bin/bishop-install
 	build/tcc-cross -nostdlib -Ilibc/include $(TB)/crt0.o init/init.c $(TB)/libc.a $(SYSROOT)/usr/lib/tcc/libtcc1.a -o $(TB)/sbin/init
 	build/tcc-cross -nostdlib -Ilibc/include $(TB)/crt0.o init/boot.c $(TB)/libc.a $(SYSROOT)/usr/lib/tcc/libtcc1.a -o $(TB)/init

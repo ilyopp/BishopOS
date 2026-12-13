@@ -31,7 +31,7 @@ static void trim(char *s, size_t n)
 
 static int ids(const char *dev, char *label, char *uuid)
 {
-	unsigned char b[2048];
+	unsigned char b[4096];
 	int fd = open(dev, O_RDONLY | O_CLOEXEC), i;
 	ssize_t n;
 	if (fd < 0)
@@ -43,6 +43,14 @@ static int ids(const char *dev, char *label, char *uuid)
 	if (b[1024 + 56] == 0x53 && b[1024 + 57] == 0xef) {
 		const unsigned char *u = b + 1024 + 104;
 		memcpy(label, b + 1024 + 120, 16);
+		trim(label, 16);
+		for (i = 0; i < 16; i++)
+			sprintf(uuid + strlen(uuid), "%02x%s", u[i], i == 3 || i == 5 || i == 7 || i == 9 ? "-" : "");
+		return 0;
+	}
+	if (!memcmp(b + 4096 - 10, "SWAPSPACE2", 10)) {
+		const unsigned char *u = b + 1036;
+		memcpy(label, b + 1052, 16);
 		trim(label, 16);
 		for (i = 0; i < 16; i++)
 			sprintf(uuid + strlen(uuid), "%02x%s", u[i], i == 3 || i == 5 || i == 7 || i == 9 ? "-" : "");
@@ -133,7 +141,15 @@ static int all(void)
 		line[strcspn(line, "#\n")] = 0;
 		for (p = strtok_r(line, " \t", &save); p && n < 4; p = strtok_r(NULL, " \t", &save))
 			w[n++] = p;
-		if (n < 3 || !strcmp(w[1], "/") || !strcmp(w[2], "swap") || mounted(w[1]))
+		if (n >= 3 && !strcmp(w[2], "swap")) {
+			const char *dev = resolve(w[0]);
+			if (!dev || (syscall(167, dev, 0) < 0 && errno != EBUSY)) {
+				dprintf(2, "mount: swap %s: %s\n", w[0], dev ? strerror(errno) : "no such disk");
+				bad = 1;
+			}
+			continue;
+		}
+		if (n < 3 || !strcmp(w[1], "/") || mounted(w[1]))
 			continue;
 		for (o = n > 3 ? strtok_r(w[3], ",", &save) : NULL; o; o = strtok_r(NULL, ",", &save))
 			if (!strcmp(o, "noauto"))
