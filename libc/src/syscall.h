@@ -74,7 +74,10 @@
 #define SYS_clock_settime 227
 #define SYS_clock_gettime 228
 #define SYS_exit_group   231
+#define SYS_getpriority  140
+#define SYS_setpriority  141
 #define SYS_utimensat    280
+#define SYS_fallocate    285
 
 static inline long __syscall(long n, long a, long b, long c, long d, long e, long f)
 {

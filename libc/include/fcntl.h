@@ -24,6 +24,7 @@
 #define FD_CLOEXEC      1
 
 int open(const char *, int, ...);
+int fallocate(int, int, off_t, off_t);
 int openat(int, const char *, int, ...);
 int fcntl(int, int, ...);
 
