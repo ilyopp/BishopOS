@@ -1,0 +1,7 @@
+t: ASCII text
+s: sh script, ASCII text executable
+p: PNG image data, 2 x 3
+e: empty
+l: broken symbolic link to nope
+d: directory
+z.gz: gzip compressed data
