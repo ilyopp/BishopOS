@@ -15,7 +15,7 @@ DESTDIR  = /tmp/bishop-root
 
 .PHONY: all test install
 
-all: $(O)/bin/bsh $(O)/bin/bpk $(O)/bin/sh $(O)/bin/gunzip $(O)/bin/zcat $(O)/bin/unxz $(O)/bin/xzcat $(O)/bin/unzstd $(O)/bin/zstdcat $(O)/bin/sha384sum $(O)/bin/sha512sum $(O)/bin/userdel $(O)/bin/usermod $(O)/bin/groupadd $(O)/bin/groupdel $(O)/bin/whoami $(CMDS:%=$(O)/bin/%) $(O)/sbin/init $(O)/init $(O)/tcc
+all: $(O)/bin/bsh $(O)/bin/bpk $(O)/bin/sh $(O)/bin/gunzip $(O)/bin/zcat $(O)/bin/unxz $(O)/bin/xzcat $(O)/bin/unzstd $(O)/bin/zstdcat $(O)/bin/sha384sum $(O)/bin/sha512sum $(O)/bin/userdel $(O)/bin/usermod $(O)/bin/groupadd $(O)/bin/groupdel $(O)/bin/whoami $(O)/bin/swapoff $(O)/bin/pkill $(O)/bin/pidof $(O)/bin/killall $(CMDS:%=$(O)/bin/%) $(O)/sbin/init $(O)/init $(O)/tcc
 
 $(O)/bin/sh: $(O)/bin/bsh
 	ln -sf bsh $@
@@ -37,6 +37,12 @@ $(O)/bin/userdel $(O)/bin/usermod $(O)/bin/groupadd $(O)/bin/groupdel: $(O)/bin/
 
 $(O)/bin/whoami: $(O)/bin/id
 	ln -sf id $@
+
+$(O)/bin/swapoff: $(O)/bin/swapon
+	ln -sf swapon $@
+
+$(O)/bin/pkill $(O)/bin/pidof $(O)/bin/killall: $(O)/bin/pgrep
+	ln -sf pgrep $@
 
 $(O)/%.o: %.c $(wildcard libc/include/*.h libc/include/*/*.h)
 	@mkdir -p $(@D)

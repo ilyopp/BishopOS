@@ -1,0 +1,19 @@
+printf 'hello\tworld\n' | od -c
+printf 'abcdefgh' | od -A x -t x2
+printf '\377\376' | od -An -t d1
+printf 'hi\n' | xxd
+printf 'hello\n' | xxd -p | xxd -r -p
+seq 1 25 > s
+split -l 10 s
+cat xac
+cat xaa xab xac | cmp - s && echo split-ok
+expr 2 + 3 \* 4
+expr \( 2 + 3 \) \* 4
+expr length hello
+expr substr hello 2 3
+expr hello : 'h\(.*\)o'
+expr 3 = 4; echo rc=$?
+timeout 0.2 sleep 3; echo rc=$?
+timeout 2 true; echo rc=$?
+true; echo $?
+false; echo $?
