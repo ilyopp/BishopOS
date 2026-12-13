@@ -59,7 +59,8 @@ its first second.
 ## Real hardware
 
 `make usb` builds a second kernel in `build/linux-usb` with the initramfs and
-the command line `root=LABEL=bishop-usb,bishop rootwait` built in: the stick's root is labelled
+the command line `quiet loglevel=3 root=LABEL=bishop-usb,bishop rootwait` built in (`loglevel=3` keeps
+firmware complaints off the screen; `dmesg` still has them): the stick's root is labelled
 `bishop-usb` and a disk installed by `bishop-install` is labelled `bishop`, so the stick always starts its own
 system, and the same kernel copied to an installed disk finds that disk. The image has a GPT
 partition table, an EFI system partition holding that kernel as

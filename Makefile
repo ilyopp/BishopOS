@@ -175,6 +175,8 @@ out/initramfs.cpio: $(BINS)
 	mkdir -p build/rootfs/dev build/rootfs/proc build/rootfs/sys build/rootfs/tmp build/rootfs/newroot out
 	ln -sf bsh build/rootfs/bin/sh
 	cd build/rootfs && find . | cpio -o -H newc --owner=0:0 --quiet > ../../$@
+	printf '070701%08X%08X%08X%08X%08X%08X%08X%08X%08X%08X%08X%08X%08Xdev/console\0\0\0' 1 8576 0 0 1 0 0 0 0 5 1 12 0 >> $@
+	printf '070701%08X%08X%08X%08X%08X%08X%08X%08X%08X%08X%08X%08X%08XTRAILER!!!\0\0\0' 0 0 0 0 1 0 0 0 0 0 0 11 0 >> $@
 
 DISK      := out/disk.img
 DISK_SIZE := 512M
@@ -261,7 +263,7 @@ $(UKDIR)/Makefile: build/linux-$(KVER).tar.xz
 
 $(UKDIR)/arch/x86/boot/bzImage: $(UKDIR)/Makefile $(KDIR)/.config out/initramfs.cpio
 	cp $(KDIR)/.config $(UKDIR)/.config
-	cd $(UKDIR) && scripts/config -e CMDLINE_BOOL -d CMDLINE_OVERRIDE -d MAC80211_HWSIM --set-str CMDLINE "console=ttyS0 console=tty0 quiet root=LABEL=bishop-usb,bishop rootwait" \
+	cd $(UKDIR) && scripts/config -e CMDLINE_BOOL -d CMDLINE_OVERRIDE -d MAC80211_HWSIM --set-str CMDLINE "console=ttyS0 console=tty0 quiet loglevel=3 root=LABEL=bishop-usb,bishop rootwait" \
 		--set-str INITRAMFS_SOURCE $(CURDIR)/out/initramfs.cpio
 	$(MAKE) -C $(UKDIR) olddefconfig
 	$(MAKE) -C $(UKDIR) -j$(JOBS) bzImage

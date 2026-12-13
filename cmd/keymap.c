@@ -47,7 +47,7 @@ int main(int argc, char **argv)
 		fprintf(stderr, "keymap: no layout %s (keymap lists them)\n", argv[1]);
 		return 1;
 	}
-	if (read(in, path, 8) != 8 || memcmp(path, "bkeymap", 7) || read(in, flags, 256) != 256) {
+	if (read(in, path, 7) != 7 || memcmp(path, "bkeymap", 7) || read(in, flags, 256) != 256) {
 		fprintf(stderr, "keymap: %s.bmap is damaged\n", argv[1]);
 		return 1;
 	}
