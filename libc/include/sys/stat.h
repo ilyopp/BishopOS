@@ -24,6 +24,9 @@ struct stat {
 	long __unused[3];
 };
 
+#define S_ISUID  04000
+#define S_ISGID  02000
+#define S_ISVTX  01000
 #define S_IFMT   0170000
 #define S_IFSOCK 0140000
 #define S_IFLNK  0120000

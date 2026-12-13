@@ -1,3 +1,4 @@
+#include <blkid.h>
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -22,49 +23,6 @@ static int show(void)
 	return 0;
 }
 
-static void trim(char *s, size_t n)
-{
-	s[n] = 0;
-	while (n && (s[n - 1] == ' ' || !s[n - 1]))
-		s[--n] = 0;
-}
-
-static int ids(const char *dev, char *label, char *uuid)
-{
-	unsigned char b[4096];
-	int fd = open(dev, O_RDONLY | O_CLOEXEC), i;
-	ssize_t n;
-	if (fd < 0)
-		return -1;
-	n = pread(fd, b, sizeof b, 0);
-	close(fd);
-	if (n != (ssize_t)sizeof b)
-		return -1;
-	if (b[1024 + 56] == 0x53 && b[1024 + 57] == 0xef) {
-		const unsigned char *u = b + 1024 + 104;
-		memcpy(label, b + 1024 + 120, 16);
-		trim(label, 16);
-		for (i = 0; i < 16; i++)
-			sprintf(uuid + strlen(uuid), "%02x%s", u[i], i == 3 || i == 5 || i == 7 || i == 9 ? "-" : "");
-		return 0;
-	}
-	if (!memcmp(b + 4096 - 10, "SWAPSPACE2", 10)) {
-		const unsigned char *u = b + 1036;
-		memcpy(label, b + 1052, 16);
-		trim(label, 16);
-		for (i = 0; i < 16; i++)
-			sprintf(uuid + strlen(uuid), "%02x%s", u[i], i == 3 || i == 5 || i == 7 || i == 9 ? "-" : "");
-		return 0;
-	}
-	if (b[510] == 0x55 && b[511] == 0xaa && !memcmp(b + 82, "FAT32   ", 8)) {
-		memcpy(label, b + 71, 11);
-		trim(label, 11);
-		sprintf(uuid, "%02X%02X-%02X%02X", b[70], b[69], b[68], b[67]);
-		return 0;
-	}
-	return -1;
-}
-
 static const char *resolve(const char *spec)
 {
 	static char dev[300];
@@ -76,11 +34,11 @@ static const char *resolve(const char *spec)
 	if (!(d = opendir("/sys/class/block")))
 		return NULL;
 	while ((e = readdir(d))) {
-		char label[17] = "", uuid[40] = "";
+		char label[64], uuid[40], type[8];
 		if (e->d_name[0] == '.')
 			continue;
 		snprintf(dev, sizeof dev, "/dev/%s", e->d_name);
-		if (ids(dev, label, uuid) < 0)
+		if (blk_probe(dev, type, label, uuid) < 0)
 			continue;
 		if ((bylabel && !strcmp(label, spec + 6)) || (byuuid && !strcasecmp(uuid, spec + 5))) {
 			closedir(d);

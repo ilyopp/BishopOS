@@ -1,0 +1,10 @@
+mkdir -p d/e
+printf 'hello' > d/f
+printf '1234567890' > d/e/g
+ln d/f d/h
+chmod 4750 d/f
+du -b -a d/f d/h d/e/g
+stat -c '%n %s %a %A %F %h' d/f
+stat -c 'size=%s\tname=%n' d/e/g
+stat nothing
+echo rc=$?

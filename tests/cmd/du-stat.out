@@ -1,0 +1,6 @@
+5	d/f
+10	d/e/g
+d/f 5 4750 -rwsr-x--- regular file 2
+size=10	name=d/e/g
+stat: nothing: No such file or directory
+rc=1
