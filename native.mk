@@ -15,7 +15,7 @@ DESTDIR  = /tmp/bishop-root
 
 .PHONY: all test install
 
-all: $(O)/bin/bsh $(O)/bin/bpk $(O)/bin/sh $(O)/bin/gunzip $(O)/bin/zcat $(O)/bin/unxz $(O)/bin/xzcat $(O)/bin/unzstd $(O)/bin/zstdcat $(O)/bin/sha384sum $(O)/bin/sha512sum $(O)/bin/userdel $(O)/bin/usermod $(O)/bin/groupadd $(O)/bin/groupdel $(O)/bin/whoami $(O)/bin/bishop-install $(CMDS:%=$(O)/bin/%) $(O)/sbin/init $(O)/init $(O)/tcc
+all: $(O)/bin/bsh $(O)/bin/bpk $(O)/bin/sh $(O)/bin/gunzip $(O)/bin/zcat $(O)/bin/unxz $(O)/bin/xzcat $(O)/bin/unzstd $(O)/bin/zstdcat $(O)/bin/sha384sum $(O)/bin/sha512sum $(O)/bin/userdel $(O)/bin/usermod $(O)/bin/groupadd $(O)/bin/groupdel $(O)/bin/whoami $(CMDS:%=$(O)/bin/%) $(O)/sbin/init $(O)/init $(O)/tcc
 
 $(O)/bin/sh: $(O)/bin/bsh
 	ln -sf bsh $@
@@ -37,11 +37,6 @@ $(O)/bin/userdel $(O)/bin/usermod $(O)/bin/groupadd $(O)/bin/groupdel: $(O)/bin/
 
 $(O)/bin/whoami: $(O)/bin/id
 	ln -sf id $@
-
-$(O)/bin/bishop-install: init/bishop-install
-	mkdir -p $(dir $@)
-	cp $< $@
-	chmod 755 $@
 
 $(O)/%.o: %.c $(wildcard libc/include/*.h libc/include/*/*.h)
 	@mkdir -p $(@D)

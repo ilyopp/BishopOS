@@ -43,7 +43,7 @@ def main():
             if ask and buf.endswith(b": ") and not select.select([qemu.stdout], [], [], 0.5)[0]:
                 return True
             if boot and buf.endswith(b" login: "):
-                qemu.stdin.write(b"root\n")
+                qemu.stdin.write(os.environ.get("QRUN_USER", "root").encode() + b"\n")
                 qemu.stdin.flush()
                 buf = b""
             if boot and buf.endswith(b"Password: ") and os.environ.get("QRUN_PASSWORD"):

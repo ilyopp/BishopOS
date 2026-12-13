@@ -5,19 +5,43 @@ UEFI mode (Secure Boot off): the stick opens a `root` session by itself. Run
 
     bishop-install
 
-It lists the disks, asks which one to use and makes you type its name a second time, because the
-whole disk is erased. Then it asks a name for the computer, a keyboard layout, a time zone and a name for your user, and:
+It opens a menu: move with the arrows, Enter changes a setting, and each line shows its current value.
+Nothing is written to a disk before **Install**, which shows everything once more and waits for `yes`.
 
-1. writes a GPT partition table: a 256 MiB EFI partition and one Bishop partition (`disk gpt`);
-2. formats them, FAT32 and ext4 (`mkfs`);
-3. installs every package from the stick with `bpk`, the kernel included (package `linux`, which
-   puts it in `/boot/efi/EFI/bishop/bishop.efi`, so `bpk upgrade` updates it);
-4. writes `/etc/fstab`, `/etc/hostname`, `/etc/keymap` and the `/etc/localtime` link;
-5. asks the password of root and of your user, who joins the `wheel` group;
-6. copies the kernel to `EFI/BOOT/BOOTX64.EFI` (what a
-   firmware starts when it has no entry for Bishop) and adds a boot entry named Bishop that
+| Setting | Choices |
+|---|---|
+| Keyboard layout | every layout of `/usr/share/keymaps`, searchable; applied at once |
+| Disk | every disk with its size and model; the stick itself is refused |
+| Partitions | whole disk (EFI 512 MiB + system); whole disk with `/home` on its own partition; whole disk with partitions of your own (`efi:300 swap:4096 root:40960 home:rest`); the free space only, next to another system, sharing its EFI partition |
+| Swap | none, a file, or a partition; the size starts at the memory size, 8 GiB at most |
+| Computer name | |
+| Root account | a password, or no root login at all (then one user must be an administrator) |
+| Users | any number; administrators join `wheel` and use `doas` |
+| Time zone | region, then city, searchable |
+| Network | DHCP; a fixed address with gateway and DNS (`/etc/network.conf`, `/etc/resolv.conf`); or join a Wi-Fi network now |
+| Packages | the base system always; bedit, make, tcc, bishop-src and firmware can be left out; more names can be added: Bishop packages from the stick, or `alpine/NAME`, `arch/NAME`, `debian/NAME` downloaded from their mirrors when the network is up |
+| Boot | a Bishop entry in the firmware boot menu or not; extra kernel options |
+| Login | a user logged in by itself at start (`/etc/autologin`); a message after login (`/etc/motd`) |
+
+**Save these choices to a file** writes them, passwords as hashes only, so the same install can be
+done again: `bishop-install -c FILE`.
+
+The packages come from the stick (`/var/cache/bpk`) and are copied to the new system, so
+`bpk install` works there without a network. Then the installer:
+
+1. makes the partitions (`disk gpt`, or `disk add` for the free space), and formats them (`mkfs`, `mkswap`);
+2. installs the packages with `bpk`, the kernel included (package `linux`, which puts it in
+   `/boot/efi/EFI/bishop/bishop.efi`, so `bpk upgrade` updates it);
+3. writes `/etc/fstab` by UUID, swap included, `/etc/hostname`, `/etc/keymap`, the `/etc/localtime`
+   link, the network files and the Wi-Fi networks known on the stick;
+4. writes the passwords to `/etc/shadow` and creates the users;
+5. copies the kernel to `EFI/BOOT/BOOTX64.EFI` (what a firmware starts when it has no entry for
+   Bishop) unless another system already put a file there, and adds a boot entry named Bishop that
    passes `root=UUID=...` to the kernel (`efiboot`). This comes last, so a disk whose install
    stopped half way never starts.
+
+When a step fails, the installer unmounts what it mounted and shows the end of
+`/tmp/bishop-install.log`.
 
 No boot loader is involved: the firmware starts the kernel directly, and the kernel carries its
 own small initramfs. Nothing is copied from the internet.
