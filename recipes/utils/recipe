@@ -6,7 +6,7 @@ package() {
 	for f in $(tree)/bin/*; do
 		n=$(basename "$f")
 		case $n in
-		bsh | sh | make | bpk | bedit) ;;
+		bsh | sh | test | "[" | printf | pwd | make | bpk | bedit) ;;
 		*) take "bin/$n" ;;
 		esac
 	done

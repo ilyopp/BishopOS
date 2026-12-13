@@ -3,5 +3,5 @@ name=bsh
 desc="Bishop shell, also installed as /bin/sh"
 depends="filesystem"
 package() {
-	take bin/bsh bin/sh
+	take bin/bsh bin/sh bin/test 'bin/[' bin/printf bin/pwd
 }

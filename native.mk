@@ -15,7 +15,7 @@ DESTDIR  = /tmp/bishop-root
 
 .PHONY: all test install
 
-all: $(O)/bin/bsh $(O)/bin/bpk $(O)/bin/sh $(O)/bin/gunzip $(O)/bin/zcat $(O)/bin/unxz $(O)/bin/xzcat $(O)/bin/unzstd $(O)/bin/zstdcat $(O)/bin/sha384sum $(O)/bin/sha512sum $(O)/bin/userdel $(O)/bin/usermod $(O)/bin/groupadd $(O)/bin/groupdel $(O)/bin/whoami $(O)/bin/swapoff $(O)/bin/pkill $(O)/bin/pidof $(O)/bin/killall $(CMDS:%=$(O)/bin/%) $(O)/sbin/init $(O)/init $(O)/tcc
+all: $(O)/bin/bsh $(O)/bin/bpk $(O)/bin/sh $(O)/bin/gunzip $(O)/bin/zcat $(O)/bin/unxz $(O)/bin/xzcat $(O)/bin/unzstd $(O)/bin/zstdcat $(O)/bin/sha384sum $(O)/bin/sha512sum $(O)/bin/userdel $(O)/bin/usermod $(O)/bin/groupadd $(O)/bin/groupdel $(O)/bin/whoami $(O)/bin/swapoff $(O)/bin/pkill $(O)/bin/pidof $(O)/bin/killall $(O)/bin/chgrp $(O)/bin/mknod $(O)/bin/unlink $(CMDS:%=$(O)/bin/%) $(O)/sbin/init $(O)/init $(O)/tcc
 
 $(O)/bin/sh: $(O)/bin/bsh
 	ln -sf bsh $@
@@ -44,6 +44,15 @@ $(O)/bin/swapoff: $(O)/bin/swapon
 $(O)/bin/pkill $(O)/bin/pidof $(O)/bin/killall: $(O)/bin/pgrep
 	ln -sf pgrep $@
 
+$(O)/bin/chgrp: $(O)/bin/chown
+	ln -sf chown $@
+
+$(O)/bin/mknod: $(O)/bin/mkfifo
+	ln -sf mkfifo $@
+
+$(O)/bin/unlink: $(O)/bin/link
+	ln -sf link $@
+
 $(O)/%.o: %.c $(wildcard libc/include/*.h libc/include/*/*.h)
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) -c $< -o $@
@@ -67,6 +76,7 @@ $(RT): $(foreach f,$(TCC_RT),$(wildcard tcc/lib/$(f).c tcc/lib/$(f).S))
 $(O)/bin/bsh: $(wildcard bsh/*.c) bsh/bsh.h $(CRT0) $(LIBS)
 	@mkdir -p $(@D)
 	$(LINK) $(wildcard bsh/*.c) $(LIBS) -o $@
+	for c in test [ printf pwd; do ln -sf bsh $(@D)/$$c; done
 
 $(O)/bin/bpk: $(wildcard bpk/*.c) bpk/bpk.h bpk/source.h $(CRT0) $(LIBS)
 	@mkdir -p $(@D)

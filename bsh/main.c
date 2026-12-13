@@ -226,6 +226,14 @@ int main(int argc, char **argv)
 	shell_pid = getpid();
 	var_init(environ);
 	arg0 = shell_name = argv[0];
+	{
+		const char *base = strrchr(argv[0], '/') ? strrchr(argv[0], '/') + 1 : argv[0];
+		if (!strcmp(base, "test") || !strcmp(base, "[") || !strcmp(base, "printf") || !strcmp(base, "pwd"))
+		{
+			argv[0] = shell_name = (char *)base;
+			return builtin_get(base)(argc, argv);
+		}
+	}
 	for (; i < argc && (argv[i][0] == '-' || argv[i][0] == '+') && argv[i][1]; i++) {
 		if (!strcmp(argv[i], "--")) {
 			i++;

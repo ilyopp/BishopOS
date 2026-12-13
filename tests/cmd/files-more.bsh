@@ -1,0 +1,17 @@
+printf 0123456789 > r
+dd if=r of=o bs=2 count=3 skip=1 status=none; cat o; echo
+printf abc > p; dd if=r of=p bs=1 count=2 seek=1 conv=notrunc status=none; cat p; echo
+printf abc | dd ibs=2 conv=sync status=none | od -An -c
+mkdir -p a/b/c; rmdir -p a/b/c; test -d a; echo a=$?
+mkdir x; touch x/f; rmdir x; echo rc=$?
+mkfifo -m 600 ff; stat -c '%F %a' ff
+link r r2; stat -c %h r; unlink r2; stat -c %h r
+FOO=bar printenv FOO
+install -m 640 r inst; stat -c %a inst
+install -D r deep/dir/file; cat deep/dir/file; echo
+install -d -m 700 d1/d2; stat -c %a d1/d2
+chown $(id -u) r; echo chown=$?
+[ -f r ]; echo $?
+test 3 -gt 5; echo $?
+printf '%s-%02d\n' a 3
+find . -name inst -exec [ -s {} ] \; -print

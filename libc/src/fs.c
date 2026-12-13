@@ -25,6 +25,16 @@ int fstat(int fd, struct stat *st)
 	return syscall2(SYS_fstat, fd, st);
 }
 
+int mknod(const char *path, mode_t mode, dev_t dev)
+{
+	return syscall3(SYS_mknod, path, mode, dev);
+}
+
+int mkfifo(const char *path, mode_t mode)
+{
+	return mknod(path, (mode & 07777) | 0010000, 0);
+}
+
 int mkdir(const char *path, mode_t mode)
 {
 	return syscall2(SYS_mkdir, path, mode);

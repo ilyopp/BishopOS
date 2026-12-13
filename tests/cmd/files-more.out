@@ -1,0 +1,18 @@
+234567
+a01
+   a   b   c  \0
+a=1
+rmdir: x: Directory not empty
+rc=1
+fifo 600
+2
+1
+bar
+640
+0123456789
+700
+chown=0
+0
+1
+a-03
+./inst
