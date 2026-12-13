@@ -1,0 +1,11 @@
+arch | grep -c x86_64
+time -p true 2>&1 | cut -d' ' -f1
+time sh -c 'exit 3' 2>/dev/null; echo rc=$?
+taskset -c 0 sh -c 'taskset -cp $$' | sed 's/[0-9]*.s current/PID current/'
+chrt -o 0 true; echo chrt=$?
+ionice -c 3 sh -c 'ionice -p $$'
+prlimit --nofile=50:60 sh -c 'echo $(prlimit --nofile --noheadings)' | tr -s ' '
+whereis -b sh | cut -d: -f1
+stty -F /dev/null 2>&1; echo rc=$?
+setterm --bold on | od -An -c
+shutdown -x 2>&1; echo rc=$?

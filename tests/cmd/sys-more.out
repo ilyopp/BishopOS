@@ -1,0 +1,15 @@
+1
+real
+user
+sys
+rc=3
+pid PID current affinity list: 0
+chrt=0
+idle
+NOFILE max number of open files 50 60 files
+sh
+stty: /dev/null: Inappropriate ioctl for device
+rc=1
+ 033   [   1   m
+usage: shutdown [-r|-h|-P|-H] [-f] [now|+MIN|HH:MM] [MESSAGE]
+rc=2
