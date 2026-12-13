@@ -59,7 +59,7 @@ its first second.
 ## Real hardware
 
 `make usb` builds a second kernel in `build/linux-usb` with the initramfs and
-the command line `quiet loglevel=3 fbcon=logo-pos:center root=LABEL=bishop-usb,bishop rootwait` built in (`loglevel=3` keeps
+the command line `quiet loglevel=3 fbcon=logo-pos:center,logo-count:1 root=LABEL=bishop-usb,bishop rootwait` built in (`loglevel=3` keeps
 firmware complaints off the screen; `dmesg` still has them), and the boot logo, `branding/bishop-logo.ppm`,
 centered on the screen: the stick's root is labelled
 `bishop-usb` and a disk installed by `bishop-install` is labelled `bishop`, so the stick always starts its own

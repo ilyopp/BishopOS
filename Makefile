@@ -264,7 +264,7 @@ $(UKDIR)/Makefile: build/linux-$(KVER).tar.xz
 $(UKDIR)/arch/x86/boot/bzImage: $(UKDIR)/Makefile $(KDIR)/.config out/initramfs.cpio branding/bishop-logo.ppm
 	cp $(KDIR)/.config $(UKDIR)/.config
 	cp branding/bishop-logo.ppm $(UKDIR)/drivers/video/logo/logo_linux_clut224.ppm
-	cd $(UKDIR) && scripts/config -e CMDLINE_BOOL -d CMDLINE_OVERRIDE -d MAC80211_HWSIM --set-str CMDLINE "console=ttyS0 console=tty0 quiet loglevel=3 fbcon=logo-pos:center root=LABEL=bishop-usb,bishop rootwait" \
+	cd $(UKDIR) && scripts/config -e CMDLINE_BOOL -d CMDLINE_OVERRIDE -d MAC80211_HWSIM --set-str CMDLINE "console=ttyS0 console=tty0 quiet loglevel=3 fbcon=logo-pos:center,logo-count:1 root=LABEL=bishop-usb,bishop rootwait" \
 		-e LOGO -e LOGO_LINUX_CLUT224 -d LOGO_LINUX_MONO -d LOGO_LINUX_VGA16 --set-val CONSOLE_LOGLEVEL_QUIET 2 \
 		--set-str INITRAMFS_SOURCE $(CURDIR)/out/initramfs.cpio
 	$(MAKE) -C $(UKDIR) olddefconfig
