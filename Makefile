@@ -219,7 +219,7 @@ $(DISKROOT).tar: $(PKGDIR)/INDEX
 $(DISK): | $(DISKROOT).tar
 	mkdir -p out
 	rm -f $@.new
-	mkfs.ext4 -q -F -b 4096 -L bishop -m 1 -E root_owner=0:0 -d $(DISKROOT).tar $@.new $(DISK_SIZE)
+	mkfs.ext4 -q -F -b 4096 -L bishop-usb -m 1 -E root_owner=0:0 -d $(DISKROOT).tar $@.new $(DISK_SIZE)
 	mv $@.new $@
 
 disk: $(DISK)
@@ -259,7 +259,7 @@ $(UKDIR)/Makefile: build/linux-$(KVER).tar.xz
 
 $(UKDIR)/arch/x86/boot/bzImage: $(UKDIR)/Makefile $(KDIR)/.config out/initramfs.cpio
 	cp $(KDIR)/.config $(UKDIR)/.config
-	cd $(UKDIR) && scripts/config -e CMDLINE_BOOL -d CMDLINE_OVERRIDE -d MAC80211_HWSIM --set-str CMDLINE "console=ttyS0 console=tty0 quiet root=LABEL=bishop rootwait" \
+	cd $(UKDIR) && scripts/config -e CMDLINE_BOOL -d CMDLINE_OVERRIDE -d MAC80211_HWSIM --set-str CMDLINE "console=ttyS0 console=tty0 quiet root=LABEL=bishop-usb,bishop rootwait" \
 		--set-str INITRAMFS_SOURCE $(CURDIR)/out/initramfs.cpio
 	$(MAKE) -C $(UKDIR) olddefconfig
 	$(MAKE) -C $(UKDIR) -j$(JOBS) bzImage

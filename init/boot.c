@@ -189,7 +189,7 @@ static int same_uuid(const char *a, const char *b)
 	return *a == *b;
 }
 
-static int resolve(const char *spec, char *dev, size_t size)
+static int resolve_one(const char *spec, char *dev, size_t size)
 {
 	DIR *d;
 	struct dirent *e;
@@ -215,6 +215,26 @@ static int resolve(const char *spec, char *dev, size_t size)
 	}
 	closedir(d);
 	return found ? 0 : -1;
+}
+
+static int resolve(const char *spec, char *dev, size_t size)
+{
+	char one[80];
+	const char *p = spec + 6, *c;
+	size_t n;
+	if (strncmp(spec, "LABEL=", 6) || !strchr(spec, ','))
+		return resolve_one(spec, dev, size);
+	for (;; p = c + 1) {
+		c = strchr(p, ',');
+		n = c ? (size_t)(c - p) : strlen(p);
+		if (n < sizeof one - 6) {
+			snprintf(one, sizeof one, "LABEL=%.*s", (int)n, p);
+			if (resolve_one(one, dev, size) == 0)
+				return 0;
+		}
+		if (!c)
+			return -1;
+	}
 }
 
 static void rescue(const char *why)

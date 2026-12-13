@@ -16,7 +16,7 @@ starts `/sbin/init` from the initramfs: the whole system then runs from memory.
 
 | Option | Default | Meaning |
 |---|---|---|
-| `root=DEV` | none | Root device: `/dev/vda`, `LABEL=bishop` or `UUID=...` |
+| `root=DEV` | none | Root device: `/dev/vda`, `LABEL=bishop`, `LABEL=first,second` (the first label found wins) or `UUID=...` |
 | `rootfstype=TYPE` | `ext4` | Filesystem of the root device |
 | `ro` / `rw` | `ro` then `rw` | The last one wins. With `ro`, `/` stays read-only |
 | `rootwait` | 5 s | Wait for the root device forever |
@@ -59,7 +59,9 @@ its first second.
 ## Real hardware
 
 `make usb` builds a second kernel in `build/linux-usb` with the initramfs and
-the command line `root=LABEL=bishop rootwait` built in. The image has a GPT
+the command line `root=LABEL=bishop-usb,bishop rootwait` built in: the stick's root is labelled
+`bishop-usb` and a disk installed by `bishop-install` is labelled `bishop`, so the stick always starts its own
+system, and the same kernel copied to an installed disk finds that disk. The image has a GPT
 partition table, an EFI system partition holding that kernel as
 `EFI/BOOT/BOOTX64.EFI` (written by `tools/mkfat.py`, no root rights needed),
 and the root partition copied from `out/disk.img`. Write it to a USB stick:
