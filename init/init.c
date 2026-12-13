@@ -428,7 +428,7 @@ int main(int argc, char **argv, char **envp)
 	}
 
 	if (!again)
-		printf("\n  Bishop OS\n\n");
+		printf("\033[H\033[2J\n  Bishop OS\n\n");
 
 	for (;;) {
 		if (request == SIGHUP) {
