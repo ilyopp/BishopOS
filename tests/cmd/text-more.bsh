@@ -1,0 +1,17 @@
+printf 'hello' | base64
+printf 'hello' | base32
+printf 'aGVsbG8=' | base64 -d; echo
+printf 'hello\n' | md5sum
+printf 'hello\n' | sha1sum
+printf 'hello\n' | cksum
+printf 'a\nb\nd\n' > c1; printf 'b\nc\nd\n' > c2
+comm c1 c2
+comm -12 c1 c2
+printf 'one two three four\n\tx\n' | fold -s -w 5
+printf 'a\tb\n' | expand -t 4
+printf '        x\n' | unexpand
+printf 'ab\0cdef\0g' | strings -n 3
+printf 'abc' | hexdump -C
+printf 'a b\nlonger x\n' | column -t
+factor 12 97
+shuf -i 1-5 | sort -n | tr '\n' ' '; echo

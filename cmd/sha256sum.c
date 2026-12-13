@@ -109,9 +109,9 @@ int main(int argc, char **argv)
 	char hex[2 * HASH_MAX + 1];
 	const char *base = strrchr(argv[0], '/');
 	base = base ? base + 1 : argv[0];
-	if (!strcmp(base, "sha512sum") || !strcmp(base, "sha384sum")) {
+	if (!strcmp(base, "sha512sum") || !strcmp(base, "sha384sum") || !strcmp(base, "sha1sum") || !strcmp(base, "md5sum")) {
 		prog = base;
-		alg = base[3] == '5' ? HASH_SHA512 : HASH_SHA384;
+		alg = base[0] == 'm' ? HASH_MD5 : base[3] == '1' ? HASH_SHA1 : base[3] == '5' ? HASH_SHA512 : HASH_SHA384;
 		hexlen = 2 * hash_size(alg);
 	}
 	for (i = 1; i < argc && argv[i][0] == '-' && argv[i][1]; i++) {

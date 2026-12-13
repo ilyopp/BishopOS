@@ -15,7 +15,7 @@ DESTDIR  = /tmp/bishop-root
 
 .PHONY: all test install
 
-all: $(O)/bin/bsh $(O)/bin/bpk $(O)/bin/sh $(O)/bin/gunzip $(O)/bin/zcat $(O)/bin/unxz $(O)/bin/xzcat $(O)/bin/unzstd $(O)/bin/zstdcat $(O)/bin/sha384sum $(O)/bin/sha512sum $(O)/bin/userdel $(O)/bin/usermod $(O)/bin/groupadd $(O)/bin/groupdel $(O)/bin/whoami $(O)/bin/swapoff $(O)/bin/pkill $(O)/bin/pidof $(O)/bin/killall $(O)/bin/chgrp $(O)/bin/mknod $(O)/bin/unlink $(CMDS:%=$(O)/bin/%) $(O)/sbin/init $(O)/init $(O)/tcc
+all: $(O)/bin/bsh $(O)/bin/bpk $(O)/bin/sh $(O)/bin/gunzip $(O)/bin/zcat $(O)/bin/unxz $(O)/bin/xzcat $(O)/bin/unzstd $(O)/bin/zstdcat $(O)/bin/sha384sum $(O)/bin/sha512sum $(O)/bin/sha1sum $(O)/bin/md5sum $(O)/bin/userdel $(O)/bin/usermod $(O)/bin/groupadd $(O)/bin/groupdel $(O)/bin/whoami $(O)/bin/swapoff $(O)/bin/pkill $(O)/bin/pidof $(O)/bin/killall $(O)/bin/chgrp $(O)/bin/mknod $(O)/bin/unlink $(O)/bin/base32 $(O)/bin/unexpand $(CMDS:%=$(O)/bin/%) $(O)/sbin/init $(O)/init $(O)/tcc
 
 $(O)/bin/sh: $(O)/bin/bsh
 	ln -sf bsh $@
@@ -29,7 +29,7 @@ $(O)/bin/unxz $(O)/bin/xzcat: $(O)/bin/xz
 $(O)/bin/unzstd $(O)/bin/zstdcat: $(O)/bin/zstd
 	ln -sf zstd $@
 
-$(O)/bin/sha384sum $(O)/bin/sha512sum: $(O)/bin/sha256sum
+$(O)/bin/sha384sum $(O)/bin/sha512sum $(O)/bin/sha1sum $(O)/bin/md5sum: $(O)/bin/sha256sum
 	ln -sf sha256sum $@
 
 $(O)/bin/userdel $(O)/bin/usermod $(O)/bin/groupadd $(O)/bin/groupdel: $(O)/bin/useradd
@@ -52,6 +52,12 @@ $(O)/bin/mknod: $(O)/bin/mkfifo
 
 $(O)/bin/unlink: $(O)/bin/link
 	ln -sf link $@
+
+$(O)/bin/base32: $(O)/bin/base64
+	ln -sf base64 $@
+
+$(O)/bin/unexpand: $(O)/bin/expand
+	ln -sf expand $@
 
 $(O)/%.o: %.c $(wildcard libc/include/*.h libc/include/*/*.h)
 	@mkdir -p $(@D)

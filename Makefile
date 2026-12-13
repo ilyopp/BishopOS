@@ -15,7 +15,7 @@ CRT0     := build/libc/arch/x86_64/crt0.o
 BSH_SRC  := $(wildcard bsh/*.c)
 BPK_SRC  := $(wildcard bpk/*.c)
 CMDS     := $(basename $(notdir $(wildcard cmd/*.c)))
-BINS     := build/rootfs/init build/rootfs/sbin/init build/rootfs/bin/bsh build/rootfs/bin/bpk $(CMDS:%=build/rootfs/bin/%) build/rootfs/bin/gunzip build/rootfs/bin/zcat build/rootfs/bin/unxz build/rootfs/bin/xzcat build/rootfs/bin/unzstd build/rootfs/bin/zstdcat build/rootfs/bin/sha384sum build/rootfs/bin/sha512sum build/rootfs/bin/userdel build/rootfs/bin/usermod build/rootfs/bin/groupadd build/rootfs/bin/groupdel build/rootfs/bin/whoami build/rootfs/bin/swapoff build/rootfs/bin/pkill build/rootfs/bin/pidof build/rootfs/bin/killall build/rootfs/bin/chgrp build/rootfs/bin/mknod build/rootfs/bin/unlink
+BINS     := build/rootfs/init build/rootfs/sbin/init build/rootfs/bin/bsh build/rootfs/bin/bpk $(CMDS:%=build/rootfs/bin/%) build/rootfs/bin/gunzip build/rootfs/bin/zcat build/rootfs/bin/unxz build/rootfs/bin/xzcat build/rootfs/bin/unzstd build/rootfs/bin/zstdcat build/rootfs/bin/sha384sum build/rootfs/bin/sha512sum build/rootfs/bin/sha1sum build/rootfs/bin/md5sum build/rootfs/bin/userdel build/rootfs/bin/usermod build/rootfs/bin/groupadd build/rootfs/bin/groupdel build/rootfs/bin/whoami build/rootfs/bin/swapoff build/rootfs/bin/pkill build/rootfs/bin/pidof build/rootfs/bin/killall build/rootfs/bin/chgrp build/rootfs/bin/mknod build/rootfs/bin/unlink build/rootfs/bin/base32 build/rootfs/bin/unexpand
 TCC_SRC  := $(wildcard tcc/*.c tcc/*.h) tcc/config.h
 SYSROOT  := $(CURDIR)/build/sysroot
 TCCDEFS  := -DONE_SOURCE=1 -w -fno-strict-aliasing
@@ -86,7 +86,7 @@ build/rootfs/bin/unxz build/rootfs/bin/xzcat: build/rootfs/bin/xz
 build/rootfs/bin/unzstd build/rootfs/bin/zstdcat: build/rootfs/bin/zstd
 	ln -sf zstd $@
 
-build/rootfs/bin/sha384sum build/rootfs/bin/sha512sum: build/rootfs/bin/sha256sum
+build/rootfs/bin/sha384sum build/rootfs/bin/sha512sum build/rootfs/bin/sha1sum build/rootfs/bin/md5sum: build/rootfs/bin/sha256sum
 	ln -sf sha256sum $@
 
 build/rootfs/bin/userdel build/rootfs/bin/usermod build/rootfs/bin/groupadd build/rootfs/bin/groupdel: build/rootfs/bin/useradd
@@ -109,6 +109,12 @@ build/rootfs/bin/mknod: build/rootfs/bin/mkfifo
 
 build/rootfs/bin/unlink: build/rootfs/bin/link
 	ln -sf link $@
+
+build/rootfs/bin/base32: build/rootfs/bin/base64
+	ln -sf base64 $@
+
+build/rootfs/bin/unexpand: build/rootfs/bin/expand
+	ln -sf expand $@
 
 build/rootfs/bin/%: cmd/%.c $(CRT0) out/libc.a $(LIBC_HDR)
 	$(LINK)
@@ -175,6 +181,8 @@ test-tcc: sysroot $(TB)/libc.a $(TB)/libc/arch/x86_64/crt0.o
 	ln -sf zstd $(TB)/bin/zstdcat
 	ln -sf sha256sum $(TB)/bin/sha384sum
 	ln -sf sha256sum $(TB)/bin/sha512sum
+	ln -sf sha256sum $(TB)/bin/sha1sum
+	ln -sf sha256sum $(TB)/bin/md5sum
 	for c in userdel usermod groupadd groupdel; do ln -sf useradd $(TB)/bin/$$c; done
 	ln -sf id $(TB)/bin/whoami
 	ln -sf swapon $(TB)/bin/swapoff
@@ -182,6 +190,8 @@ test-tcc: sysroot $(TB)/libc.a $(TB)/libc/arch/x86_64/crt0.o
 	ln -sf chown $(TB)/bin/chgrp
 	ln -sf mkfifo $(TB)/bin/mknod
 	ln -sf link $(TB)/bin/unlink
+	ln -sf base64 $(TB)/bin/base32
+	ln -sf expand $(TB)/bin/unexpand
 	build/tcc-cross -nostdlib -Ilibc/include $(TB)/crt0.o init/init.c $(TB)/libc.a $(SYSROOT)/usr/lib/tcc/libtcc1.a -o $(TB)/sbin/init
 	build/tcc-cross -nostdlib -Ilibc/include $(TB)/crt0.o init/boot.c $(TB)/libc.a $(SYSROOT)/usr/lib/tcc/libtcc1.a -o $(TB)/init
 	LIBC_CC="$(CURDIR)/build/tcc-cross -nostdlib -w -I$(CURDIR)/libc/include $(CURDIR)/$(TB)/crt0.o" \
