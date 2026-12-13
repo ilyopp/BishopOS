@@ -15,6 +15,9 @@
 #define WSTOPSIG(s)    WEXITSTATUS(s)
 #define WIFCONTINUED(s) ((s) == 0xffff)
 
+struct rusage;
+
 pid_t waitpid(pid_t, int *, int);
+pid_t wait4(pid_t, int *, int, struct rusage *);
 
 #endif

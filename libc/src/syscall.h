@@ -32,6 +32,8 @@
 #define SYS_fork         57
 #define SYS_execve       59
 #define SYS_wait4        61
+#define SYS_getrusage    98
+#define SYS_prlimit64    302
 #define SYS_fcntl        72
 #define SYS_flock        73
 #define SYS_fsync        74

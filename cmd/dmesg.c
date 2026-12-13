@@ -5,7 +5,6 @@
 #include <string.h>
 #include <unistd.h>
 
-#define O_NONBLOCK 04000
 
 static int raw;
 

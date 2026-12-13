@@ -1,5 +1,6 @@
 #include <errno.h>
 #include <fcntl.h>
+#include <stddef.h>
 #include <unistd.h>
 #include <sys/resource.h>
 #include "syscall.h"
@@ -34,4 +35,24 @@ int nice(int inc)
 int fallocate(int fd, int mode, off_t off, off_t len)
 {
 	return syscall4(SYS_fallocate, fd, mode, off, len);
+}
+
+int getrusage(int who, struct rusage *ru)
+{
+	return syscall2(SYS_getrusage, who, ru);
+}
+
+int prlimit(pid_t pid, int res, const struct rlimit *new, struct rlimit *old)
+{
+	return syscall4(SYS_prlimit64, pid, res, new, old);
+}
+
+int getrlimit(int res, struct rlimit *old)
+{
+	return prlimit(0, res, NULL, old);
+}
+
+int setrlimit(int res, const struct rlimit *new)
+{
+	return prlimit(0, res, new, NULL);
 }

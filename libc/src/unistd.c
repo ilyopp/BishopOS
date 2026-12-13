@@ -109,6 +109,11 @@ pid_t waitpid(pid_t pid, int *status, int options)
 	return syscall4(SYS_wait4, pid, status, options, 0);
 }
 
+pid_t wait4(pid_t pid, int *status, int options, struct rusage *ru)
+{
+	return syscall4(SYS_wait4, pid, status, options, ru);
+}
+
 void _exit(int code)
 {
 	for (;;)
