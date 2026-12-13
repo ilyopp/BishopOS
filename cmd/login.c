@@ -33,14 +33,41 @@ static int read_name(char *buf, size_t size)
 	return c == EOF && !len ? -1 : 0;
 }
 
+static int autologin(char *buf, size_t size)
+{
+	struct stat st;
+	FILE *f = fopen("/etc/autologin", "r");
+	int ok = 0;
+	if (!f)
+		return 0;
+	if (fstat(fileno(f), &st) == 0 && S_ISREG(st.st_mode) && st.st_uid == 0 && !(st.st_mode & 022) && fgets(buf, size, f)) {
+		buf[strcspn(buf, "\n")] = 0;
+		ok = account_name_ok(buf) && getpwnam(buf);
+	}
+	fclose(f);
+	return ok;
+}
+
+static void motd(void)
+{
+	char line[512];
+	FILE *f = fopen("/etc/motd", "r");
+	if (!f)
+		return;
+	while (fgets(line, sizeof line, f))
+		fputs(line, stdout);
+	fclose(f);
+}
+
 int main(void)
 {
 	struct timespec pause = { 3, 0 };
 	char name[64], pass[256], arg0[64], *term = getenv("TERM"), *shell, *base;
 	struct passwd *pw = NULL;
-	int tries, n = 0;
+	int tries, n = 0, automatic;
 	account_sane();
-	for (tries = 0; tries < 3; tries++) {
+	automatic = autologin(name, sizeof name);
+	for (tries = 0; !automatic && tries < 3; tries++) {
 		int ok;
 		if (read_name(name, sizeof name) < 0)
 			return 1;
@@ -63,9 +90,9 @@ int main(void)
 		printf("Login incorrect\n");
 		pw = NULL;
 	}
-	if (!pw)
+	if (!pw && !automatic)
 		return 1;
-	if (account_open(name))
+	if (account_open(name) && !automatic)
 		printf("%s has no password yet: set one with passwd\n", name);
 	pw = getpwnam(name);
 	if (!pw)
@@ -90,6 +117,7 @@ int main(void)
 	if (term)
 		put(&n, "TERM", term);
 	env[n] = NULL;
+	motd();
 	base = strrchr(shell, '/');
 	snprintf(arg0, sizeof arg0, "-%s", base ? base + 1 : shell);
 	execve(shell, (char *[]){ arg0, NULL }, env);

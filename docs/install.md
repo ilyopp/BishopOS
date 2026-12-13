@@ -1,7 +1,7 @@
 # Installing Bishop
 
 `make usb` builds `out/bishop-usb.img`. Write it to a USB stick, start the computer from it in
-UEFI mode (Secure Boot off), log in as `root` and run
+UEFI mode (Secure Boot off): the stick opens a `root` session by itself. Run
 
     bishop-install
 
@@ -32,7 +32,7 @@ own small initramfs. Nothing is copied from the internet.
 2. In the firmware setup of the computer (often F2, Del or F10 at power on): boot in UEFI mode,
    turn Secure Boot off, and set the storage mode to AHCI rather than RAID or Intel RST, which
    hides NVMe disks from Linux.
-3. Start from the stick (often F12, F11 or Esc opens the boot menu), log in as `root`.
+3. Start from the stick (often F12, F11 or Esc opens the boot menu): you are `root` right away.
 4. If there is no cable, join a Wi-Fi network first (`wifi connect NAME`): it is not needed to
    install, but the installed system will know it.
 5. Run `bishop-install`, then restart without the stick.
@@ -97,3 +97,10 @@ for their firmware too early find it.
 
 In QEMU the kernel of `make run` has two simulated radios (`wlan0`, `wlan1`): a test access
 point can run on `wlan1`, for example with hostapd from Alpine (`bpk install alpine/hostapd`).
+
+## Automatic login and boot message
+
+`login` opens a session without asking anything when `/etc/autologin` holds a user name (the file
+must belong to root and be writable by root only), and prints `/etc/motd` after any login. The stick
+has both, with `root` and a line about `bishop-install`; an installed disk has neither, so it asks for
+the password. Put your name in `/etc/autologin` or a message in `/etc/motd` to have them too.

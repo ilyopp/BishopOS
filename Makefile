@@ -214,6 +214,8 @@ $(DISKROOT).tar: $(PKGDIR)/INDEX
 	mkdir -p $(DISKROOT)
 	$(OURPATH) bpk -r $(CURDIR)/$(DISKROOT) -R $(CURDIR)/$(PKGDIR) install $(PACKAGES) > /dev/null
 	cp $(PKGDIR)/*.bpk $(PKGDIR)/INDEX $(DISKROOT)/var/cache/bpk/
+	echo root > $(DISKROOT)/etc/autologin
+	printf '\nThis is the Bishop OS USB stick. To install Bishop on this computer, type: bishop-install\n' > $(DISKROOT)/etc/motd
 	tar --owner=0 --group=0 --numeric-owner -cf $@ -C $(DISKROOT) .
 
 $(DISK): | $(DISKROOT).tar
