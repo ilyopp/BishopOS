@@ -171,8 +171,9 @@ test-tcc: sysroot $(TB)/libc.a $(TB)/libc/arch/x86_64/crt0.o
 	LIBC_CC="$(CURDIR)/build/tcc-cross -nostdlib -w -I$(CURDIR)/libc/include $(CURDIR)/$(TB)/crt0.o" \
 	LIBC_LIBS="$(CURDIR)/$(TB)/libc.a $(SYSROOT)/usr/lib/tcc/libtcc1.a" BIN=$(CURDIR)/$(TB)/bin sh tests/run.sh
 
-out/initramfs.cpio: $(BINS)
+out/initramfs.cpio: $(BINS) branding/bishop-boot.logo
 	mkdir -p build/rootfs/dev build/rootfs/proc build/rootfs/sys build/rootfs/tmp build/rootfs/newroot out
+	cp branding/bishop-boot.logo build/rootfs/logo
 	ln -sf bsh build/rootfs/bin/sh
 	cd build/rootfs && find . | cpio -o -H newc --owner=0:0 --quiet > ../../$@
 	printf '070701%08X%08X%08X%08X%08X%08X%08X%08X%08X%08X%08X%08X%08Xdev/console\0\0\0' 1 8576 0 0 1 0 0 0 0 5 1 12 0 >> $@
@@ -261,11 +262,10 @@ $(UKDIR)/Makefile: build/linux-$(KVER).tar.xz
 	tar -C $(UKDIR) --strip-components=1 -xf $<
 	touch $@
 
-$(UKDIR)/arch/x86/boot/bzImage: $(UKDIR)/Makefile $(KDIR)/.config out/initramfs.cpio branding/bishop-logo.ppm
+$(UKDIR)/arch/x86/boot/bzImage: $(UKDIR)/Makefile $(KDIR)/.config out/initramfs.cpio
 	cp $(KDIR)/.config $(UKDIR)/.config
-	cp branding/bishop-logo.ppm $(UKDIR)/drivers/video/logo/logo_linux_clut224.ppm
-	cd $(UKDIR) && scripts/config -e CMDLINE_BOOL -d CMDLINE_OVERRIDE -d MAC80211_HWSIM --set-str CMDLINE "console=ttyS0 console=tty0 quiet loglevel=3 fbcon=logo-pos:center,logo-count:1 root=LABEL=bishop-usb,bishop rootwait" \
-		-e LOGO -e LOGO_LINUX_CLUT224 -d LOGO_LINUX_MONO -d LOGO_LINUX_VGA16 --set-val CONSOLE_LOGLEVEL_QUIET 2 \
+	cd $(UKDIR) && scripts/config -e CMDLINE_BOOL -d CMDLINE_OVERRIDE -d MAC80211_HWSIM --set-str CMDLINE "console=ttyS0 console=tty0 quiet loglevel=3 root=LABEL=bishop-usb,bishop rootwait" \
+		-d LOGO -e ACPI_BGRT -e FB -e FB_DEVICE -e FRAMEBUFFER_CONSOLE_DEFERRED_TAKEOVER \
 		--set-str INITRAMFS_SOURCE $(CURDIR)/out/initramfs.cpio
 	$(MAKE) -C $(UKDIR) olddefconfig
 	$(MAKE) -C $(UKDIR) -j$(JOBS) bzImage

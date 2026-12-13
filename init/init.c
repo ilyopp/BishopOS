@@ -15,6 +15,7 @@
 
 #define SHELL "/bin/bsh"
 #define LOGIN "/bin/login"
+#define RCLOG "/run/rc.log"
 
 static char *const shell_argv[] = { "bsh", NULL };
 static char *const login_argv[] = { "login", NULL };
@@ -173,6 +174,19 @@ static void setup_env(char **envp)
 		if (strcmp(envp[j], "HOME=/") && strncmp(envp[j], "hostname=", 9))
 			shell_env[n++] = envp[j];
 	shell_env[n] = NULL;
+}
+
+static void show_rc_log(void)
+{
+	char buf[4096];
+	ssize_t n;
+	int fd = open(RCLOG, O_RDONLY | O_CLOEXEC);
+	printf("\033[H\033[2J\n  Bishop OS\n\n");
+	fflush(stdout);
+	while (fd >= 0 && (n = read(fd, buf, sizeof buf)) > 0)
+		write(1, buf, n);
+	if (fd >= 0)
+		close(fd);
 }
 
 static pid_t spawn(const char *tty, const char *path, char *const *argv)
@@ -417,18 +431,22 @@ int main(int argc, char **argv, char **envp)
 	}
 	setup_env(envp);
 	if (!again && access("/etc/rc", R_OK) == 0) {
-		static char *const rc_argv[] = { "bsh", "/etc/rc", NULL };
-		pid_t rc = spawn(tty, SHELL, rc_argv);
+		static char *const rc_argv[] = { "bsh", "-c", "exec >> " RCLOG " 2>&1; . /etc/rc", NULL };
+		static char *const rc_plain[] = { "bsh", "/etc/rc", NULL };
+		int log = open(RCLOG, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+		pid_t rc = spawn(tty, SHELL, log >= 0 ? rc_argv : rc_plain);
 		struct timespec tick = { 0, 50000000 };
 		int left = 600;
 		while (rc > 0 && left-- > 0 && waitpid(rc, &status, WNOHANG) == 0)
 			nanosleep(&tick, NULL);
 		if (left < 0)
-			dprintf(2, "init: /etc/rc still running after 30 seconds, starting the shell\n");
+			dprintf(log >= 0 ? log : 2, "init: /etc/rc still running after 30 seconds, starting the shell\n");
+		if (log >= 0)
+			close(log);
 	}
 
 	if (!again)
-		printf("\033[H\033[2J\n  Bishop OS\n\n");
+		show_rc_log();
 
 	for (;;) {
 		if (request == SIGHUP) {

@@ -6,6 +6,7 @@
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
+#include <sys/ioctl.h>
 #include <sys/mount.h>
 #include <sys/stat.h>
 #include <sys/statfs.h>
@@ -22,6 +23,104 @@ static void hang(void)
 {
 	for (;;)
 		nanosleep(&forever, NULL);
+}
+
+static long sys_num(const char *path)
+{
+	char buf[32];
+	int fd = open(path, O_RDONLY);
+	ssize_t n = fd < 0 ? -1 : read(fd, buf, sizeof buf - 1);
+	if (fd >= 0)
+		close(fd);
+	if (n <= 0)
+		return -1;
+	buf[n] = 0;
+	return strtol(buf, NULL, 10);
+}
+
+static unsigned char *bgrt(long *w, long *h, long *bpp, long *stride)
+{
+	static unsigned char img[16 << 20];
+	long n = 0, r, off;
+	int fd = open("/sys/firmware/acpi/bgrt/image", O_RDONLY);
+	if (fd < 0)
+		return NULL;
+	while (n < (long)sizeof img && (r = read(fd, img + n, sizeof img - n)) > 0)
+		n += r;
+	close(fd);
+	if (n < 54 || img[0] != 'B' || img[1] != 'M')
+		return NULL;
+	off = img[10] | img[11] << 8 | (long)img[12] << 16 | (long)img[13] << 24;
+	*w = img[18] | img[19] << 8 | (long)img[20] << 16;
+	*h = img[22] | img[23] << 8 | (long)img[24] << 16;
+	*bpp = img[28] / 8;
+	*stride = (*w * *bpp + 3) & ~3L;
+	if ((*bpp != 3 && *bpp != 4) || img[25] || img[21] || off + *stride * *h > n)
+		return NULL;
+	return img + off;
+}
+
+static void splash(void)
+{
+	static unsigned char logo[4 + 2 * 256 * 384], line[4 * 8192];
+	unsigned int var[40], ll, px;
+	unsigned char fix[80], *bm = NULL, *p;
+	long xres, yres, w, h, lx, top, bx = -1, by = -1, bw = 0, bh = 0, bb = 0, bs = 0, x, y, z, g;
+	int fd, lf = open("/logo", O_RDONLY);
+	ssize_t n = lf < 0 ? -1 : read(lf, logo, sizeof logo);
+	if (lf >= 0)
+		close(lf);
+	if (n < 4 || (w = logo[0] | logo[1] << 8) <= 0 || (h = logo[2] | logo[3] << 8) <= 0 || w > 256 || 4 + 2 * w * h > n)
+		return;
+	if ((fd = open("/dev/fb0", O_RDWR)) < 0)
+		return;
+	if (ioctl(fd, 0x4600, var) < 0 || ioctl(fd, 0x4602, fix) < 0 || var[6] != 32 || var[0] > 8192) {
+		close(fd);
+		return;
+	}
+	xres = var[0];
+	yres = var[1];
+	memcpy(&ll, fix + 48, 4);
+	if (ll < 4 * xres) {
+		close(fd);
+		return;
+	}
+	z = yres >= 1800 ? 2 : 1;
+	top = (yres - h * z) / 2;
+	if (sys_num("/sys/firmware/acpi/bgrt/status") == 1 && (bm = bgrt(&bw, &bh, &bb, &bs))) {
+		bx = sys_num("/sys/firmware/acpi/bgrt/xoffset");
+		by = sys_num("/sys/firmware/acpi/bgrt/yoffset");
+		if (bx < 0 || by < 0 || bx + bw > xres || by + bh > yres)
+			bm = NULL;
+		else if (by + bh + h * z <= yres)
+			top = by + bh + (yres - by - bh - h * z) / 2;
+	}
+	lx = (xres - w * z) / 2;
+	if (top < 0 || top + h * z > yres || w * z > xres) {
+		close(fd);
+		return;
+	}
+	for (y = 0; y < yres; y++) {
+		memset(line, 0, 4 * xres);
+		if (bm && y >= by && y < by + bh)
+			for (x = 0; x < bw; x++) {
+				p = bm + (bh - 1 - (y - by)) * bs + x * bb;
+				px = (unsigned int)p[2] << var[8] | (unsigned int)p[1] << var[11] | (unsigned int)p[0] << var[14];
+				memcpy(line + 4 * (bx + x), &px, 4);
+			}
+		if (y >= top && y < top + h * z)
+			for (x = 0; x < w * z; x++) {
+				p = logo + 4 + 2 * (((y - top) / z) * w + x / z);
+				g = p[0] * p[1] / 255;
+				px = (unsigned int)g << var[8] | (unsigned int)g << var[11] | (unsigned int)g << var[14];
+				memcpy(line + 4 * (lx + x), &px, 4);
+			}
+		if (pwrite(fd, line, 4 * xres, y * (long)ll) < 0)
+			break;
+	}
+	var[21] = 128;
+	ioctl(fd, 0x4601, var);
+	close(fd);
 }
 
 static void console(void)
@@ -313,6 +412,7 @@ int main(int argc, char **argv, char **envp)
 	if (mount("proc", "/proc", "proc", MS_NOSUID | MS_NODEV | MS_NOEXEC, NULL) < 0)
 		dprintf(2, "init: cannot mount /proc: %s\n", strerror(errno));
 	mount("sysfs", "/sys", "sysfs", MS_NOSUID | MS_NODEV | MS_NOEXEC, NULL);
+	splash();
 
 	if (read_cmdline(cmdline, sizeof cmdline) < 0)
 		rescue("cannot read the kernel command line");
