@@ -10,6 +10,7 @@
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
+#include <sys/resource.h>
 #include <sys/wait.h>
 
 enum { F_NUM = 1, F_STR = 2, F_STRNUM = 4 };
@@ -2143,7 +2144,7 @@ static void format(struct sbuf *out, const char *fmt, struct node *arg)
 	for (p = fmt; *p; p++) {
 		size_t k = 0, need;
 		int width = 0, prec = -1;
-		char conv, *buf;
+		char conv, *buf, *dot;
 		val v;
 		if (*p != '%') {
 			sb_addc(out, *p);
@@ -2208,12 +2209,20 @@ static void format(struct sbuf *out, const char *fmt, struct node *arg)
 		}
 		v = arg ? eval(arg) : UNINIT;
 		arg = arg ? arg->next : NULL;
-		need = (size_t)(width > 0 ? width : 0) + (size_t)(prec > 0 ? prec : 0) + 400;
+		if (prec < 0 && (dot = memchr(spec, '.', k)))
+			k = (size_t)(dot - spec);
+		need = (size_t)(width < 0 ? -(long)width : width) + (size_t)(prec > 0 ? prec : 0) + 400;
 		if (conv == 's' || conv == 'c') {
-			char one[2] = { 0, 0 }, *dot;
+			char one[2] = { 0, 0 };
 			const char *s = one;
 			if (conv == 'c') {
-				one[0] = is_numeric(&v) ? (char)(int)num(&v) : *str(&v, nb);
+				int numeric = is_numeric(&v);
+				one[0] = numeric ? (char)(int)num(&v) : *str(&v, nb);
+				if (!one[0] && !numeric) {
+					vfree(&v);
+					p = q;
+					continue;
+				}
 				if (!one[0]) {
 					sb_addc(out, 0);
 					vfree(&v);
@@ -2413,7 +2422,7 @@ static val builtin(struct node *n)
 		v = eval(a);
 		w = eval(a->next);
 		s = xstrdup(str(&v, nb));
-		f = strstr(s, str(&w, nb2));
+		f = *str(&w, nb2) ? strstr(s, str(&w, nb2)) : NULL;
 		x = f ? (double)(f - s + 1) : 0;
 		free(s);
 		vfree(&v);
@@ -2821,36 +2830,37 @@ static int exec(struct node *s)
 		vfree(&v);
 		return C_NORMAL;
 	case S_PRINT: {
-		FILE *f = target(s);
+		struct sbuf b = { 0 };
 		struct node *a;
 		const char *t;
 		if (!s->a) {
 			t = record();
-			fwrite(t, 1, reclen, f);
+			sb_add(&b, t, reclen);
 		}
 		for (a = s->a; a; a = a->next) {
 			v = eval(a);
 			t = outstr(&v, nb);
-			fwrite(t, 1, strlen(t), f);
+			sb_add(&b, t, strlen(t));
 			vfree(&v);
 			if (a->next) {
 				t = gstr(V_OFS, nb);
-				fwrite(t, 1, strlen(t), f);
+				sb_add(&b, t, strlen(t));
 			}
 		}
 		t = gstr(V_ORS, nb);
-		fwrite(t, 1, strlen(t), f);
+		sb_add(&b, t, strlen(t));
+		fwrite(b.s, 1, b.len, target(s));
+		free(b.s);
 		return C_NORMAL;
 	}
 	case S_PRINTF: {
-		FILE *f = target(s);
 		struct sbuf b = { 0 };
 		char *fmt;
 		v = eval(s->a);
 		fmt = xstrdup(str(&v, nb));
 		vfree(&v);
 		format(&b, fmt, s->a->next);
-		fwrite(b.s ? b.s : "", 1, b.len, f);
+		fwrite(b.s ? b.s : "", 1, b.len, target(s));
 		free(b.s);
 		free(fmt);
 		return C_NORMAL;
@@ -3080,6 +3090,13 @@ int main(int argc, char **argv)
 	set_str(V_CONVFMT, "%.6g");
 	set_str(V_OFMT, "%.6g");
 	seed_rand(0);
+	{
+		struct rlimit rl;
+		if (getrlimit(RLIMIT_STACK, &rl) == 0 && rl.rlim_cur != RLIM_INFINITY && rl.rlim_cur < (256UL << 20)) {
+			rl.rlim_cur = rl.rlim_max == RLIM_INFINITY || rl.rlim_max > (256UL << 20) ? 256UL << 20 : rl.rlim_max;
+			setrlimit(RLIMIT_STACK, &rl);
+		}
+	}
 	while ((c = getopt(argc, argv, "+F:v:f:")) != -1)
 		switch (c) {
 		case 'F':
