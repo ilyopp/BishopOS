@@ -1,0 +1,34 @@
+./a/x.c
+./a/b/Y.C
+./a/x.c
+.
+./a
+./a/b
+./a/b/c
+./e
+.
+./a
+./e
+./a/s
+./a/x.c
+./e/.hid
+./a/s
+./a/b/Y.C
+./a/b/c/z.h
+./a/x.c
+./e/.hid
+a/b/c/z.h
+a/x.c
+F ./a/b/c/z.h
+a/s
+a/b/c
+find: nothing: No such file or directory
+rc=1
+X a b
+X c d
+X e
+[a]
+[b c]
+a b
+c d
+./a/x.c

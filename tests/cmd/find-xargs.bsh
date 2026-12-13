@@ -1,0 +1,20 @@
+mkdir -p a/b/c e
+touch a/x.c a/b/Y.C a/b/c/z.h e/.hid
+printf 1234 > a/s
+find . -name '*.c' | sort
+find . -iname '*.c' | sort
+find . -type d | sort
+find . -maxdepth 1 | sort
+find . -name b -prune -o -type f -print | sort
+find . -type f -size +2c
+find . -empty -type f | sort
+find a \( -name x.c -o -name z.h \) | sort
+find . -type f -name '*.h' -exec echo F {} \;
+find a -name s -exec echo {} +
+find . -name '*.h' -delete; find a/b/c
+find nothing; echo rc=$?
+printf 'a b\nc d\ne\n' | xargs -n2 echo X
+printf 'a\nb c\n' | xargs -I{} echo [{}]
+printf '"a b" c\\ d\n' | xargs -n1 echo
+printf '' | xargs -r echo none
+find . -name '*.c' | sort | xargs echo
