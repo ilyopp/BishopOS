@@ -58,8 +58,19 @@ mount -a
 [ -s /etc/keymap ] && read -r k < /etc/keymap && keymap "$k"
 ip link set lo up
 ip addr add 127.0.0.1/8 dev lo
+skip=" lo "
+[ -s /etc/network.conf ] && while read -r how dev addr gw; do
+	case $how in
+	static)
+		ip link set "$dev" up && ip addr add "$addr" dev "$dev" && { [ -z "$gw" ] || ip route add default via "$gw" dev "$dev"; } ;;
+	none) ;;
+	*) continue ;;
+	esac
+	skip="$skip$dev "
+done < /etc/network.conf
 for dev in /sys/class/net/*; do
 	dev=${dev##*/}
+	case $skip in *" $dev "*) continue ;; esac
 	[ -d "/sys/class/net/$dev/wireless" ] && continue
 	[ "$(cat /sys/class/net/$dev/type)" = 1 ] && dhcp -b "$dev"
 done

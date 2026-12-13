@@ -14,8 +14,19 @@ mount -a
 [ -s /etc/keymap ] && read -r k < /etc/keymap && keymap "$k"
 ip link set lo up
 ip addr add 127.0.0.1/8 dev lo
+skip=" lo "
+[ -s /etc/network.conf ] && while read -r how dev addr gw; do
+	case $how in
+	static)
+		ip link set "$dev" up && ip addr add "$addr" dev "$dev" && { [ -z "$gw" ] || ip route add default via "$gw" dev "$dev"; } ;;
+	none) ;;
+	*) continue ;;
+	esac
+	skip="$skip$dev "
+done < /etc/network.conf
 for dev in /sys/class/net/*; do
 	dev=${dev##*/}
+	case $skip in *" $dev "*) continue ;; esac
 	[ -d "/sys/class/net/$dev/wireless" ] && continue
 	[ "$(cat /sys/class/net/$dev/type)" = 1 ] && dhcp -b "$dev"
 done
@@ -24,6 +35,14 @@ for f in /etc/rc.d/*; do
 	[ -x "$f" ] && "$f"
 done
 ```
+
+`/etc/network.conf` gives cards a fixed address instead of DHCP, one line per card:
+
+    static eth0 192.168.1.50/24 192.168.1.1
+    none eth1
+
+`static` takes the address with its prefix length and, if given, the gateway; `none` leaves the card
+alone. Put the DNS servers in `/etc/resolv.conf` (`nameserver 1.1.1.1`). Cards not listed use DHCP.
 
 To start something of your own at boot without touching `/etc/rc`, drop an executable script in `/etc/rc.d/`:
 they run one after the other, in name order (`10-fan`, `20-server`, ...).
