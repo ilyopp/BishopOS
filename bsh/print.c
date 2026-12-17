@@ -36,7 +36,11 @@ static void redirs(struct pr *p, struct node *n)
 		def = (r->type == R_IN || r->type == R_DUPIN || r->type == R_RDWR || r->type == R_HEREDOC ||
 		       r->type == R_HERESTR) ? 0 : 1;
 		sb_putc(&p->out, ' ');
-		if ((r->fd != def || r->type == R_DUPIN || r->type == R_DUPOUT) && r->type != R_BOTH && r->type != R_BOTHAPP) {
+		if (r->var) {
+			sb_putc(&p->out, '{');
+			sb_puts(&p->out, r->var);
+			sb_putc(&p->out, '}');
+		} else if ((r->fd != def || ((r->type == R_DUPIN || r->type == R_DUPOUT) && strchr("0123456789-", *r->word))) && r->type != R_BOTH && r->type != R_BOTHAPP) {
 			char buf[16];
 			snprintf(buf, sizeof buf, "%d", r->fd);
 			sb_puts(&p->out, buf);
@@ -201,6 +205,10 @@ static void node(struct pr *p, struct node *n, int ind)
 		node(p, n->a, ind);
 		sb_puts(&p->out, n->type == N_AND ? " && " : " || ");
 		node(p, n->b, ind);
+		return;
+	case N_TIME:
+		sb_puts(&p->out, n->nitems ? "time -p " : "time ");
+		node(p, n->a, ind);
 		return;
 	case N_NOT:
 		sb_puts(&p->out, "! ");

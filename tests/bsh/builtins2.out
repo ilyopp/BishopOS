@@ -1,0 +1,86 @@
+TOP/c
+TOP/link
+TOP/a/b
+1
+2
+TOP/a/b
+TOP/a/b
+TOP/a
+TOP
+3 TOP/a
+TOP
+TOP/a/b
+TOP/a/b
+popd: directory stack empty
+/h/a:/h/b TOP
+-6
+2 3 4
+2 3 z
+cb 1 2
+cb 3 4
+cb 5 6
+2 q
+2
+high
+one
+two
+moved
+six
+closed
+0|%
+0|%
+1
+real
+user
+sys
+f () 
+{ 
+    time ! true
+}
+time 3
+3
+5
+4
+127
+6 1
+127
+usr
+138
+2
+1
+u=rwx,g=rx,o=rx
+0007
+umask 0007
+0
+64
+1
+22 ../builtins2.bsh
+22 h ../builtins2.bsh
+22 main ../builtins2.bsh
+0
+file
+builtin
+hi
+1
+[a]
+true is a shell builtin
+keyword
+function
+builtin
+file
+1
+if
+15
+KILL
+hash: hash table empty
+/x/y
+1
+mine
+mine
+same
+shared x
+127
+1
+1
+1
+2

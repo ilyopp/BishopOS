@@ -1,5 +1,6 @@
 #include <dirent.h>
 #include <errno.h>
+#include <pwd.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -24,6 +25,7 @@ struct ex {
 	int pcap;
 	int at_seen;
 	int closed;
+	int assign;
 };
 
 int exp_failed;
@@ -228,6 +230,8 @@ static void put_list(struct ex *x, char **v, int n, int star, int dq)
 	}
 }
 
+static int assigning;
+
 static char *sub_expand(const char *p, const char *end, int mode)
 {
 	struct ex y;
@@ -235,6 +239,8 @@ static char *sub_expand(const char *p, const char *end, int mode)
 	size_t i;
 	memset(&y, 0, sizeof y);
 	y.mode = mode;
+	y.assign = assigning;
+	assigning = 0;
 	walk(&y, p, end, 0);
 	for (i = 0; i < y.s.len; i++) {
 		if (y.a.s[i] == A_MARK)
@@ -1049,7 +1055,7 @@ static const char *dollar(struct ex *x, const char *p, const char *end, int dq)
 static void tilde(struct ex *x, const char **pp, const char *end)
 {
 	const char *p = *pp + 1, *q = p, *v = NULL;
-	while (q < end && *q != '/')
+	while (q < end && *q != '/' && !(x->assign && *q == ':'))
 		q++;
 	if (q == p)
 		v = var_get("HOME");
@@ -1057,6 +1063,18 @@ static void tilde(struct ex *x, const char **pp, const char *end)
 		v = var_get("PWD");
 	else if (q - p == 1 && *p == '-')
 		v = var_get("OLDPWD");
+	else if ((*p >= '0' && *p <= '9') || (q - p > 1 && (*p == '+' || *p == '-') && p[1] >= '0' && p[1] <= '9')) {
+		char *e;
+		long n = strtol(p, &e, 10);
+		if (e == q)
+			v = dirs_entry(*p == '-' ? dirs_count() - 1 + n : n);
+	} else {
+		struct passwd *pw;
+		char *user = xstrndup(p, q - p);
+		pw = is_name(user) || strchr(user, '-') ? getpwnam(user) : NULL;
+		free(user);
+		v = pw ? pw->pw_dir : NULL;
+	}
 	if (!v) {
 		put(x, '~', A_LIT);
 		*pp = p;
@@ -1073,7 +1091,7 @@ static void walk(struct ex *x, const char *p, const char *end, int dq)
 	int lit = dq ? A_Q : A_LIT, save;
 
 	while (p < end) {
-		if (*p == '~' && p == start && !dq) {
+		if (*p == '~' && (p == start || (x->assign && p[-1] == ':')) && !dq) {
 			tilde(x, &p, end);
 			continue;
 		}
@@ -1587,6 +1605,12 @@ char *expand_str(const char *raw)
 	if ((*raw == '$' || *raw == '"') && (v = simple_value(raw, &quoted)))
 		return v;
 	return sub_expand(raw, raw + strlen(raw), M_STR);
+}
+
+char *expand_assign(const char *raw)
+{
+	assigning = strchr(raw, '~') != NULL;
+	return expand_str(raw);
 }
 
 char *expand_pattern(const char *raw)

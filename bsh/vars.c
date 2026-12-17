@@ -130,7 +130,7 @@ static void sync_arrays(const char *name);
 
 static int find(const char *name)
 {
-	if ((pipe_dirty && *name == 'P') || (frames_dirty && *name == 'F'))
+	if ((pipe_dirty && *name == 'P') || (frames_dirty && *name == 'F') || *name == 'D')
 		sync_arrays(name);
 	return raw_find(deref(name));
 }
@@ -295,6 +295,8 @@ static void sync_arrays(const char *name)
 	} else if (frames_dirty && !strcmp(name, "FUNCNAME")) {
 		frames_dirty = 0;
 		n = frame_names();
+	} else if (!strcmp(name, "DIRSTACK")) {
+		n = dirs_count();
 	} else {
 		return;
 	}
@@ -315,7 +317,7 @@ static void sync_arrays(const char *name)
 			snprintf(buf, sizeof buf, "%d", pipe_st[k]);
 			e->val = xstrdup(buf);
 		} else {
-			e->val = xstrdup(frame_name(k));
+			e->val = xstrdup(*name == 'F' ? frame_name(k) : dirs_entry(k));
 		}
 	}
 }
@@ -396,7 +398,7 @@ int var_set(const char *name, const char *value, int export)
 
 int var_append(const char *name, const char *add)
 {
-	size_t a, b;
+	size_t a, b, cap = 32;
 	int i;
 	name = deref(name);
 	i = find(name);
@@ -405,7 +407,9 @@ int var_append(const char *name, const char *add)
 		return 0;
 	a = strlen(vars[i].value);
 	b = strlen(add);
-	vars[i].value = xrealloc(vars[i].value, a + b + 1);
+	while (cap < a + b + 1)
+		cap *= 2;
+	vars[i].value = xrealloc(vars[i].value, cap);
 	memcpy(vars[i].value + a, add, b + 1);
 	return 1;
 }
@@ -487,14 +491,17 @@ int var_readonly(const char *name)
 
 char **var_environ(void)
 {
-	int i, n = 0;
+	int i, n = 0, k;
 	size_t a, b;
+	char *fname, *text;
 	if (envp_cache) {
 		for (i = 0; envp_cache[i]; i++)
 			free(envp_cache[i]);
 		free(envp_cache);
 	}
-	envp_cache = xmalloc((nvars + 1) * sizeof *envp_cache);
+	for (k = 0; func_exported(k, NULL, NULL) >= 0; k++)
+		;
+	envp_cache = xmalloc((nvars + k + 1) * sizeof *envp_cache);
 	for (i = 0; i < nvars; i++) {
 		if (!vars[i].exported || vars[i].kind || !vars[i].value)
 			continue;
@@ -505,6 +512,13 @@ char **var_environ(void)
 		envp_cache[n][a] = '=';
 		memcpy(envp_cache[n] + a + 1, vars[i].value, b + 1);
 		n++;
+	}
+	for (i = 0; i < k; i++) {
+		if (!func_exported(i, &fname, &text))
+			continue;
+		envp_cache[n] = xmalloc(strlen(fname) + strlen(text) + 16);
+		sprintf(envp_cache[n++], "BSH_FUNC_%s%%%%=%s", fname, text);
+		free(text);
 	}
 	envp_cache[n] = NULL;
 	return envp_cache;
@@ -560,6 +574,7 @@ void var_list(int mode)
 	int *order = xmalloc((nvars + 1) * sizeof *order), i, j, t;
 	struct sbuf o = { 0 };
 	char *q;
+	sync_arrays("DIRSTACK");
 	sync_arrays("PIPESTATUS");
 	sync_arrays("FUNCNAME");
 	order = xrealloc(order, (nvars + 1) * sizeof *order);
@@ -612,7 +627,7 @@ static void set_id(const char *name, long id)
 void var_init(char **e)
 {
 	struct utsname u;
-	char cwd[4096], num[16];
+	char num[16];
 	const char *lvl;
 	int n;
 
@@ -624,12 +639,15 @@ void var_init(char **e)
 			char *name = xstrndup(*e, n);
 			set_raw(name, *e + n + 1, 1);
 			free(name);
+		} else if (!strncmp(*e, "BSH_FUNC_", 9)) {
+			func_import(*e + 9, strchr(*e, '=') ? strchr(*e, '=') + 1 : "");
 		}
 	}
 	if (!var_get("PATH"))
 		set_raw("PATH", "/bin", 1);
-	if (getcwd(cwd, sizeof cwd))
-		set_raw("PWD", cwd, 1);
+	cwd_init(var_get("PWD"));
+	set_raw("PWD", cwd_get(), 1);
+	set_raw("OPTIND", "1", 0);
 	lvl = var_get("SHLVL");
 	snprintf(num, sizeof num, "%d", (lvl ? atoi(lvl) : 0) + 1);
 	set_raw("SHLVL", num, 1);
@@ -1071,6 +1089,26 @@ int var_set_ref(const char *name, const char *target, int ro)
 	return 0;
 }
 
+void var_locals(void)
+{
+	struct strv v = { 0 };
+	char *t;
+	int i, j;
+	for (i = nsaved - 1; i >= 0 && saved[i].frame == frame; i--) {
+		if (raw_find(saved[i].v.name) < 0)
+			continue;
+		strv_push(&v, xstrdup(saved[i].v.name));
+		for (j = v.n - 1; j > 0 && strcmp(v.v[j - 1], v.v[j]) > 0; j--) {
+			t = v.v[j];
+			v.v[j] = v.v[j - 1];
+			v.v[j - 1] = t;
+		}
+	}
+	for (i = 0; i < v.n; i++)
+		var_print_decl(v.v[i]);
+	strv_free(&v);
+}
+
 void var_drop_ref(const char *name, int whole)
 {
 	int i = raw_find(name);
@@ -1087,6 +1125,7 @@ void var_names(const char *prefix, struct strv *out)
 	size_t n = strlen(prefix);
 	int i, j, from = out->n;
 	char *t;
+	sync_arrays("DIRSTACK");
 	sync_arrays("PIPESTATUS");
 	sync_arrays("FUNCNAME");
 	for (i = 0; i < nvars; i++) {

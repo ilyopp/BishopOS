@@ -11,6 +11,7 @@
 int interactive;
 int dash_c;
 int script_file;
+int login_shell;
 volatile int sigint;
 
 static int read_line(int fd, struct sbuf *b)
@@ -37,8 +38,7 @@ static int read_line(int fd, struct sbuf *b)
 void prompt_text(const char *ps, struct sbuf *out)
 {
 	struct utsname u;
-	char cwd[4096];
-	const char *home = var_get("HOME"), *p, *v;
+	const char *home = var_get("HOME"), *cwd, *p, *v;
 	size_t hl;
 
 	for (p = ps; *p; p++) {
@@ -61,8 +61,7 @@ void prompt_text(const char *ps, struct sbuf *out)
 			break;
 		case 'w':
 		case 'W':
-			if (!getcwd(cwd, sizeof cwd))
-				strcpy(cwd, "?");
+			cwd = *cwd_get() ? cwd_get() : "?";
 			hl = home ? strlen(home) : 0;
 			if (*p == 'W') {
 				v = strrchr(cwd, '/');
@@ -296,6 +295,7 @@ int main(int argc, char **argv)
 	}
 	pos_set(argc - i, argv + i);
 	interactive = force_i || (isatty(0) && isatty(2));
+	login_shell = login;
 	if (interactive) {
 		shopts[SO_ALIASES] = 1;
 		signals_init();

@@ -1,6 +1,6 @@
 arch | grep -c x86_64
-time -p true 2>&1 | cut -d' ' -f1
-time sh -c 'exit 3' 2>/dev/null; echo rc=$?
+command time -p true 2>&1 | cut -d' ' -f1
+command time sh -c 'exit 3' 2>/dev/null; echo rc=$?
 taskset -c 0 sh -c 'taskset -cp $$' | sed 's/[0-9]*.s current/PID current/'
 chrt -o 0 true; echo chrt=$?
 ionice -c 3 sh -c 'ionice -p $$'

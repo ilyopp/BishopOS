@@ -1,4 +1,5 @@
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 #include "bsh.h"
@@ -176,6 +177,24 @@ static void shopt_print(const char *name, int val, int reusable, int set)
 		printf("%s %c%s %s\n", set ? "set" : "shopt", set ? (val ? '-' : '+') : '-', set ? "o" : val ? "s" : "u", name);
 	else
 		printf("%-20s\t%s\n", name, val ? "on" : "off");
+}
+
+int *local_opts;
+
+int *opts_save(void)
+{
+	int i, *v = xmalloc(NOPTIONS * sizeof *v);
+	for (i = 0; i < NOPTIONS; i++)
+		v[i] = *options[i].val;
+	return v;
+}
+
+void opts_restore(int *v)
+{
+	int i;
+	for (i = 0; i < NOPTIONS; i++)
+		change(i, v[i]);
+	free(v);
 }
 
 int b_shopt(int argc, char **argv)

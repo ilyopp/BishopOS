@@ -54,7 +54,7 @@ struct parser {
 
 static const char *const reserved[] = {
 	"if", "then", "elif", "else", "fi", "do", "done", "case", "esac",
-	"while", "until", "for", "in", "{", "}", "!", "function", "[[", "]]", NULL,
+	"while", "until", "for", "in", "{", "}", "!", "function", "[[", "]]", "time", NULL,
 };
 
 int is_reserved(const char *s)
@@ -750,6 +750,17 @@ static void lex(struct parser *p)
 	}
 	t->type = T_WORD;
 	t->text = scan_word(p);
+	i = strlen(t->text);
+	c = peekc(p);
+	if (i > 2 && t->text[0] == '{' && t->text[i - 1] == '}' && (c == '<' || c == '>')) {
+		char *var = arena_strndup(p->arena, t->text + 1, i - 2), *base, *sub;
+		if (ref_split(var, &base, &sub) < 0)
+			return;
+		free(base);
+		free(sub);
+		lex_redir(p, t, -1);
+		t->text = var;
+	}
 }
 
 static int plain_word(const char *s)
@@ -919,6 +930,7 @@ static void parse_redir(struct parser *p, struct pvec *v)
 	r->fd = t->fd;
 	r->type = t->rtype;
 	r->strip = t->checked == 2;
+	r->var = t->text;
 	consume(p);
 	t = peek(p, 0);
 	if (t->type != T_WORD) {
@@ -1437,11 +1449,25 @@ static void merge_stderr(struct parser *p, struct node *n)
 
 static struct node *parse_pipeline(struct parser *p)
 {
-	struct node *n;
+	struct node *n, *timed = NULL;
+	struct tok *t;
 	int bang = 0, line;
-	while (at_word(p, "!")) {
+	while (at_word(p, "!") || (!timed && at_word(p, "time"))) {
+		if (*p->tok.text == '!') {
+			bang = !bang;
+			consume(p);
+			continue;
+		}
 		consume(p);
-		bang = !bang;
+		timed = mk(p, N_TIME);
+		t = peek(p, 1);
+		if (t->type == T_WORD && !strcmp(t->text, "-p")) {
+			timed->nitems = 1;
+			consume(p);
+			t = peek(p, 1);
+		}
+		if (t->type != T_WORD && t->type != T_LPAREN && t->type != T_ARITH && t->type != T_REDIR)
+			return timed;
 	}
 	n = parse_command(p);
 	while (peek(p, 0)->type == T_PIPE) {
@@ -1455,6 +1481,10 @@ static struct node *parse_pipeline(struct parser *p)
 	}
 	if (bang)
 		n = mk2(p, N_NOT, n, NULL);
+	if (timed) {
+		timed->a = n;
+		return timed;
+	}
 	return n;
 }
 

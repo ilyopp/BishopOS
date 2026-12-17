@@ -421,8 +421,15 @@ int arith_eval(const char *expr, long *out)
 
 int arith_text(const char *raw, long *out)
 {
-	char *s = expand_str(raw);
+	struct sbuf b = { 0 };
+	char *s;
 	int r;
+	if (*raw == '~') {
+		sb_putc(&b, ' ');
+		sb_puts(&b, raw);
+	}
+	s = expand_str(b.s ? b.s : raw);
+	free(b.s);
 	if (!s)
 		return -1;
 	r = arith_eval(s, out);

@@ -1,0 +1,30 @@
+mkdir -p a/b c; top=$PWD
+short() { sed "s,$top,TOP,g"; }
+cd a/b; cd ../../c; pwd | short; cd ..; ln -s a/b link; cd link; pwd | short; cd -P .; pwd | short; cd "$top"
+cd '' 2>/dev/null; echo $?; cd a b 2>/dev/null; echo $?; CDPATH=$top/a; cd b | short; unset CDPATH
+pushd a >/dev/null; pushd b >/dev/null; dirs -p -l | short; echo "${#DIRSTACK[@]}" ~1 | short; pushd +2 >/dev/null; pwd | short
+popd >/dev/null; pwd | short; popd -n +1 >/dev/null; dirs -l | short; dirs -c; popd 2>&1 | sed 's/.*popd/popd/'
+cd "$top"; HOME=/h; x=~/a:~/b; echo $x ~+ | short; echo $((~5))
+printf '%s\n' 1 2 3 4 5 6 > n
+mapfile -t -s 1 -n 3 m < n; echo "${m[*]}"; mapfile -t -O 2 m < <(echo z); echo "${m[*]}"
+cb() { echo "cb $1 $2"; }; mapfile -t -c 2 -C cb m < n; readarray -d '' -t m < <(printf 'p\0q\0'); echo "${#m[@]} ${m[1]}"
+{ mapfile -n 1 m; cat; } < n | head -1
+exec {fd}>out; echo one >&$fd; echo two >&$fd; [ $fd -ge 10 ] && echo high; exec {fd}>&-; cat out
+{ echo moved >&4; } 4>&1; exec 5>&1; exec 6>&5-; echo six >&6; echo five 2>/dev/null >&5 || echo closed; exec 6>&-
+TIMEFORMAT='%0R|%%'; time true; { time false; } 2>&1; echo $?; unset TIMEFORMAT; { time -p true | cat; } 2>&1 | cut -d' ' -f1
+f() { time ! true; }; declare -f f; time=3; echo time $time
+(exit 3) & wait $!; echo $?; { sleep 0.3; exit 4; } & { exit 5; } & wait -n; echo $?; wait -n; echo $?; wait -n; echo $?
+(exit 6) & p=$!; wait -n -p who $p; echo $? $((who == p)); wait 999999 2>/dev/null; echo $?
+trap 'echo usr' USR1; (sleep 0.1; kill -USR1 $$) & sleep 0.3 & wait $!; echo $?; trap - USR1; wait
+sleep 5 & sleep 5 & k=$(jobs -p); echo $(jobs | wc -l); disown %1; jobs | wc -l; disown -a; jobs; kill $k
+umask 022; umask -S; umask g+w,o=; umask; umask -p; umask 022
+ulimit -S -c 0; ulimit -c; ulimit -n 64; ulimit -n; ulimit -n zz 2>/dev/null; echo $?
+g() { caller; caller 0; caller 1; echo $?; }; h() { g; }; h
+enable -n echo; type -t echo; enable echo; type -t echo; builtin echo hi; builtin nope 2>/dev/null; echo $?
+echo() { builtin echo "[$*]"; }; echo a; unset -f echo
+type -a true | head -1; type -t if f cd sed; type -P cd; echo $?; command -v if; kill -l TERM 9
+hash -r; hash; hash -p /x/y foo; hash -t foo; hash -d foo; hash -t foo 2>/dev/null; echo $?
+mkdir p; printf 'echo mine\n' > p/tool; chmod +x p/tool; (PATH=$PWD/p:$PATH; tool; mkdir q; mv p/tool q; PATH=$PATH:$PWD/q; tool)
+l() { local a=1 b; local; local -; set -f; echo $-; }; b=$-; l >/dev/null; [ "$b" = "$-" ] && echo same
+s() { echo "shared $1"; }; export -f s; bsh -c 's x'; export -fn s; bsh -c 's x' 2>/dev/null; echo $?; export -f none 2>/dev/null; echo $?
+logout 2>/dev/null; echo $?; suspend 2>/dev/null; echo $?; times | wc -l

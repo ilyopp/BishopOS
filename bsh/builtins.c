@@ -225,6 +225,23 @@ void trap_leave(char **sv)
 	}
 }
 
+int trap_pending(void)
+{
+	int i;
+	for (i = 1; any_pending && !in_trap && i < NSIG_MAX; i++)
+		if (pending[i] && traps[i] && *traps[i])
+			return i;
+	return 0;
+}
+
+void trap_restart(int on)
+{
+	int i;
+	for (i = 1; i < NSIG_MAX; i++)
+		if (traps[i] && *traps[i] && i != SIGINT && i != SIGCHLD)
+			set_handler(i, on_trap, on);
+}
+
 void trap_check(void)
 {
 	int i;
@@ -491,13 +508,13 @@ static char *backslash_quote(const char *s)
 	return sb_take(&b);
 }
 
-static int flush_out(struct sbuf *b)
+static int flush_out(struct sbuf *b, const char *who)
 {
 	int r = b->len ? write_all(1, b->s, b->len) : 0;
 	free(b->s);
 	if (r < 0) {
 		if (errno != EPIPE)
-			sherr("write error: %s\n", strerror(errno));
+			sherr("%s: write error: %s\n", who, strerror(errno));
 		return 1;
 	}
 	return 0;
@@ -535,7 +552,7 @@ static int b_echo(int argc, char **argv)
 	}
 	if (nl)
 		sb_putc(&o, '\n');
-	return flush_out(&o);
+	return flush_out(&o, "echo");
 }
 
 static long to_num(const char *s, int *err)
@@ -780,7 +797,7 @@ static int b_printf(int argc, char **argv)
 		free(o.s);
 		return r < 0 || err;
 	}
-	return flush_out(&o) || err;
+	return flush_out(&o, "printf") || err;
 }
 
 static int b_colon(int argc, char **argv)
@@ -795,63 +812,6 @@ static int b_false(int argc, char **argv)
 	(void)argc;
 	(void)argv;
 	return 1;
-}
-
-static int b_cd(int argc, char **argv)
-{
-	char cwd[4096];
-	const char *dir, *old;
-	int i = 1, print = 0;
-
-	while (i < argc && (!strcmp(argv[i], "-L") || !strcmp(argv[i], "-P")))
-		i++;
-	if (i < argc && !strcmp(argv[i], "--"))
-		i++;
-	if (argc - i > 1)
-		return usage("cd", "too many arguments") - 1;
-	if (i == argc) {
-		dir = var_get("HOME");
-		if (!dir) {
-			sherr("cd: HOME not set\n");
-			return 1;
-		}
-	} else if (!strcmp(argv[i], "-")) {
-		dir = var_get("OLDPWD");
-		if (!dir) {
-			sherr("cd: OLDPWD not set\n");
-			return 1;
-		}
-		print = 1;
-	} else {
-		dir = argv[i];
-	}
-	if (!*dir)
-		return 0;
-	if (chdir(dir) < 0) {
-		sherr("cd: %s: %s\n", dir, strerror(errno));
-		return 1;
-	}
-	old = var_get("PWD");
-	var_set("OLDPWD", old ? old : "", 0);
-	if (getcwd(cwd, sizeof cwd)) {
-		var_set("PWD", cwd, 0);
-		if (print)
-			printf("%s\n", cwd);
-	}
-	return 0;
-}
-
-static int b_pwd(int argc, char **argv)
-{
-	char cwd[4096];
-	(void)argc;
-	(void)argv;
-	if (!getcwd(cwd, sizeof cwd)) {
-		sherr("pwd: %s\n", strerror(errno));
-		return 1;
-	}
-	printf("%s\n", cwd);
-	return 0;
 }
 
 static int parse_int(const char *s, long *out)
@@ -1173,7 +1133,7 @@ static int b_declare(int argc, char **argv)
 			case 'x': export = argv[i][0] == '-' ? 1 : 2; break;
 			case 'r': ro = 1; break;
 			case 'g': global = 1; break;
-			case 'f': funcs = funcs ? funcs : 2; break;
+			case 'f': funcs = funcs == 1 ? 1 : 2; break;
 			case 'F': funcs = 1; break;
 			case 'p': print = 1; break;
 			case 'a': kind = 1; break;
@@ -1204,6 +1164,10 @@ static int b_declare(int argc, char **argv)
 				st = 1;
 				continue;
 			}
+			if (export) {
+				func_export(argv[i], export == 1);
+				continue;
+			}
 			if (funcs == 1) {
 				printf("%s\n", argv[i]);
 				continue;
@@ -1213,6 +1177,10 @@ static int b_declare(int argc, char **argv)
 			free(t);
 		}
 		return st;
+	}
+	if (i == argc && local && !print) {
+		var_locals();
+		return 0;
 	}
 	if (i == argc) {
 		if (print && !export && !ro)
@@ -1237,6 +1205,11 @@ static int b_declare(int argc, char **argv)
 	{
 		struct attrs at = { export, ro, local, kind, integer, casing, ref };
 		for (; i < argc; i++) {
+			if (local && !strcmp(argv[i], "-")) {
+				if (!local_opts)
+					local_opts = opts_save();
+				continue;
+			}
 			const char *arg = argv[i] + (argv[i][0] == '\001');
 			char *name = global && func_depth ? xstrndup(arg, name_len(arg)) : NULL;
 			if (name)
@@ -1252,22 +1225,32 @@ static int b_declare(int argc, char **argv)
 
 static int b_export(int argc, char **argv)
 {
-	int i = 1, un = 0, st = 0;
+	int i = 1, un = 0, st = 0, funcs = 0;
 	for (; i < argc && argv[i][0] == '-' && argv[i][1]; i++) {
 		if (!strcmp(argv[i], "-n"))
 			un = 1;
+		else if (!strcmp(argv[i], "-f"))
+			funcs = 1;
+		else if (!strcmp(argv[i], "-fn") || !strcmp(argv[i], "-nf"))
+			funcs = un = 1;
 		else if (!strcmp(argv[i], "--")) {
 			i++;
 			break;
-		} else if (strcmp(argv[i], "-p") && strcmp(argv[i], "-f")) {
+		} else if (strcmp(argv[i], "-p")) {
 			sherr("export: %s: invalid option\n", argv[i]);
 			return 2;
 		}
 	}
 	if (i == argc) {
-		var_list(1);
+		if (!funcs)
+			var_list(1);
 		return 0;
 	}
+	for (; funcs && i < argc; i++)
+		if (func_export(argv[i], !un) < 0) {
+			sherr("export: %s: not a function\n", argv[i]);
+			st = 1;
+		}
 	{
 		struct attrs at = { un ? 2 : 1, 0, 0, 0, 0, 0, 0 };
 		for (; i < argc; i++)
@@ -1610,7 +1593,7 @@ static int b_wait(int argc, char **argv)
 
 static int b_jobs(int argc, char **argv)
 {
-	return jobs_list(argc > 1 && !strcmp(argv[1], "-l"));
+	return jobs_list(argc, argv);
 }
 
 static int b_fg(int argc, char **argv)
@@ -1629,14 +1612,26 @@ static int b_kill(int argc, char **argv)
 	long pid;
 	pid_t p;
 
-	if (argc < 2)
-		return usage("kill", "usage: kill [-s sigspec | -signum] pid | %job ...");
+	if (argc < 2) {
+		dprintf(2, "kill: usage: kill [-s sigspec | -n signum | -sigspec] pid | jobspec ... or kill -l [sigspec]\n");
+		return 2;
+	}
 	if (!strcmp(argv[1], "-l") || !strcmp(argv[1], "-L")) {
-		if (argc > 2) {
-			j = atoi(argv[2]);
-			printf("%s\n", signame(j > 128 ? j - 128 : j));
-			return 0;
+		for (i = 2; i < argc; i++) {
+			j = signum(argv[i]);
+			if (*argv[i] >= '0' && *argv[i] <= '9' && (j = atoi(argv[i])) > 128)
+				j -= 128;
+			if (j < 0 || j >= NSIG_MAX) {
+				sherr("kill: %s: invalid signal specification\n", argv[i]);
+				st = 1;
+			} else if (*argv[i] >= '0' && *argv[i] <= '9') {
+				printf("%s\n", signame(j));
+			} else {
+				printf("%d\n", j);
+			}
 		}
+		if (argc > 2)
+			return st;
 		for (j = 1; j < (int)(sizeof signames / sizeof *signames); j++)
 			printf("%2d) SIG%s%c", j, signames[j], j % 5 ? '\t' : '\n');
 		printf("\n");
@@ -1682,63 +1677,84 @@ static int b_kill(int argc, char **argv)
 	return st;
 }
 
-static int describe(const char *name, int mode)
+static int describe(const char *name, int mode, int all, int nofunc)
 {
+	struct strv paths = { 0 };
 	const char *a = alias_get(name);
-	char *path;
-	if (a && mode != 'p') {
+	int i, n = 0, force = mode == 'P';
+	if (force)
+		mode = 'p';
+#define MORE (all || !n)
+	if (a && !force && mode != 'p') {
 		if (mode == 'v')
 			printf("alias %s='%s'\n", name, a);
 		else if (mode == 't')
 			printf("alias\n");
 		else
 			printf("%s is aliased to `%s'\n", name, a);
-		return 0;
+		n++;
 	}
-	if (is_reserved(name) && mode != 'p') {
-		printf(mode == 't' ? "keyword\n" : mode == 'v' ? "%s\n" : "%s is a shell keyword\n", name);
-		return 0;
+	if (MORE && is_reserved(name) && !force) {
+		if (mode != 'p')
+			printf(mode == 't' ? "keyword\n" : mode == 'v' ? "%s\n" : "%s is a shell keyword\n", name);
+		n++;
 	}
-	if (func_get(name) && mode != 'p') {
-		printf(mode == 't' ? "function\n" : mode == 'v' ? "%s\n" : "%s is a function\n", name);
-		if (!mode || mode == 'V') {
+	if (MORE && func_get(name) && !force && !nofunc) {
+		if (mode != 'p')
+			printf(mode == 't' ? "function\n" : mode == 'v' ? "%s\n" : "%s is a function\n", name);
+		if (!mode) {
 			char *t = func_text(name, func_get(name));
 			fputs(t, stdout);
 			free(t);
 		}
-		return 0;
+		n++;
 	}
-	if (builtin_get(name) && mode != 'p') {
-		printf(mode == 't' ? "builtin\n" : mode == 'v' ? "%s\n" : "%s is a shell builtin\n", name);
-		return 0;
+	if (MORE && builtin_get(name) && !force) {
+		if (mode != 'p')
+			printf(mode == 't' ? "builtin\n" : mode == 'v' ? "%s\n" : "%s is a shell builtin\n", name);
+		n++;
 	}
-	path = find_in_path(name);
-	if (!path)
-		return 1;
-	if (mode == 't')
-		printf("file\n");
-	else if (mode == 'v' || mode == 'p')
-		printf("%s\n", path);
-	else
-		printf("%s is %s\n", name, path);
-	free(path);
-	return 0;
+	if (MORE && strchr(name, '/')) {
+		char *path = find_in_path(name);
+		if (path)
+			strv_push(&paths, path);
+	} else if (MORE) {
+		paths_of(name, &paths);
+	}
+	for (i = 0; i < paths.n && MORE; i++) {
+		if (mode == 't')
+			printf("file\n");
+		else if (mode == 'v' || mode == 'p')
+			printf("%s\n", paths.v[i]);
+		else
+			printf("%s is %s\n", name, paths.v[i]);
+		n++;
+	}
+#undef MORE
+	strv_free(&paths);
+	return !n;
 }
 
 static int b_type(int argc, char **argv)
 {
-	int i = 1, mode = 0, st = 0;
-	for (; i < argc && argv[i][0] == '-'; i++) {
-		if (!strcmp(argv[i], "-t"))
-			mode = 't';
-		else if (!strcmp(argv[i], "-p") || !strcmp(argv[i], "-P"))
-			mode = 'p';
-		else if (strcmp(argv[i], "-a"))
-			break;
-	}
+	int i = 1, mode = 0, all = 0, nofunc = 0, st = 0;
+	const char *c;
+	for (; i < argc && argv[i][0] == '-' && argv[i][1]; i++)
+		for (c = argv[i] + 1; *c; c++) {
+			if (*c == 't' || *c == 'p' || *c == 'P') {
+				mode = *c;
+			} else if (*c == 'a') {
+				all = 1;
+			} else if (*c == 'f') {
+				nofunc = 1;
+			} else {
+				sherr("type: -%c: invalid option\n", *c);
+				return 2;
+			}
+		}
 	for (; i < argc; i++)
-		if (describe(argv[i], mode)) {
-			if (mode != 't' && mode != 'p')
+		if (describe(argv[i], mode, all, nofunc)) {
+			if (!mode)
 				sherr("type: %s: not found\n", argv[i]);
 			st = 1;
 		}
@@ -1764,12 +1780,11 @@ static int b_command(int argc, char **argv)
 	if (i == argc)
 		return 0;
 	if (mode) {
-		for (; i < argc; i++)
-			if (describe(argv[i], mode == 'v' ? 'v' : 0)) {
-				if (mode == 'V')
-					sherr("command: %s: not found\n", argv[i]);
-				st = 1;
-			}
+		for (st = 1; i < argc; i++)
+			if (!describe(argv[i], mode == 'v' ? 'v' : 0, 0, 0))
+				st = 0;
+			else if (mode == 'V')
+				sherr("command: %s: not found\n", argv[i]);
 		return st;
 	}
 	b = builtin_get(argv[i]);
@@ -1788,28 +1803,6 @@ static int b_let(int argc, char **argv)
 		if (arith_eval(argv[i], &v) < 0)
 			return 1;
 	return v ? 0 : 1;
-}
-
-static int b_umask(int argc, char **argv)
-{
-	mode_t m;
-	long v = 0;
-	const char *p;
-	if (argc < 2 || !strcmp(argv[1], "-p")) {
-		m = umask(0);
-		umask(m);
-		printf("%s%04o\n", argc > 1 ? "umask " : "", (unsigned)m);
-		return 0;
-	}
-	for (p = argv[1]; *p; p++) {
-		if (*p < '0' || *p > '7') {
-			sherr("umask: %s: octal number out of range\n", argv[1]);
-			return 1;
-		}
-		v = v * 8 + *p - '0';
-	}
-	umask(v & 0777);
-	return 0;
 }
 
 static int b_history(int argc, char **argv)
@@ -1833,7 +1826,7 @@ static int b_getopts(int argc, char **argv)
 	static int sub = 1, last = -1;
 	const char *opts, *arg, *o, *ind_s;
 	char **args, buf[3] = { 0 };
-	int nargs, ind, silent, c;
+	int nargs, ind, silent, c, loud = !var_get("OPTERR") || strcmp(var_get("OPTERR"), "0");
 
 	if (argc < 3)
 		return usage("getopts", "usage: getopts optstring name [arg ...]");
@@ -1865,7 +1858,8 @@ static int b_getopts(int argc, char **argv)
 		if (silent) {
 			var_set("OPTARG", buf, 0);
 		} else {
-			sherr("illegal option -- %c\n", c);
+			if (loud)
+				dprintf(2, "%s: illegal option -- %c\n", arg0, c);
 			var_unset("OPTARG");
 		}
 		if (!arg[++sub]) {
@@ -1889,7 +1883,8 @@ static int b_getopts(int argc, char **argv)
 			} else {
 				var_set(argv[2], "?", 0);
 				var_unset("OPTARG");
-				sherr("option requires an argument -- %c\n", c);
+				if (loud)
+					dprintf(2, "%s: option requires an argument -- %c\n", arg0, c);
 			}
 			sub = 1;
 			goto ok;
@@ -1931,20 +1926,43 @@ static int b_exec_stub(int argc, char **argv)
 }
 
 static int b_help(int argc, char **argv);
+static int b_builtin(int argc, char **argv);
+static int b_enable(int argc, char **argv);
+
+static int b_suspend(int argc, char **argv)
+{
+	int force = argc > 1 && !strcmp(argv[1], "-f");
+	if (!force && (!jc || login_shell)) {
+		sherr("suspend: cannot suspend: %s\n", jc ? "a login shell" : "no job control");
+		return 1;
+	}
+	kill(getpid(), SIGSTOP);
+	return 0;
+}
+
+static int b_logout(int argc, char **argv)
+{
+	if (!login_shell) {
+		sherr("logout: not login shell: use `exit'\n");
+		return 1;
+	}
+	return b_exit(argc, argv);
+}
 
 static const struct {
 	const char *name;
 	builtin_fn fn;
 } table[] = {
 	{ ":", b_colon }, { ".", b_source }, { "[", b_test }, { "alias", b_alias },
-	{ "break", b_break }, { "cd", b_cd }, { "command", b_command }, { "continue", b_continue },
-	{ "declare", b_declare }, { "echo", b_echo }, { "eval", b_eval }, { "exec", b_exec_stub },
+	{ "break", b_break }, { "builtin", b_builtin }, { "caller", b_caller }, { "cd", b_cd }, { "command", b_command }, { "continue", b_continue },
+	{ "declare", b_declare }, { "dirs", b_dirs }, { "disown", b_disown }, { "echo", b_echo }, { "enable", b_enable }, { "eval", b_eval }, { "exec", b_exec_stub },
 	{ "exit", b_exit }, { "export", b_export }, { "false", b_false }, { "getopts", b_getopts },
-	{ "help", b_help }, { "history", b_history }, { "jobs", b_jobs }, { "fg", b_fg }, { "bg", b_bg }, { "kill", b_kill },
-	{ "let", b_let }, { "local", b_declare }, { "printf", b_printf }, { "pwd", b_pwd },
-	{ "read", b_read }, { "readonly", b_readonly }, { "return", b_return }, { "set", b_set },
-	{ "shift", b_shift }, { "shopt", b_shopt }, { "source", b_source }, { "test", b_test }, { "trap", b_trap },
-	{ "true", b_colon }, { "type", b_type }, { "typeset", b_declare }, { "umask", b_umask },
+	{ "hash", b_hash }, { "help", b_help }, { "history", b_history }, { "jobs", b_jobs }, { "fg", b_fg }, { "bg", b_bg }, { "kill", b_kill },
+	{ "let", b_let }, { "local", b_declare }, { "logout", b_logout }, { "mapfile", b_mapfile },
+	{ "popd", b_popd }, { "printf", b_printf }, { "pushd", b_pushd }, { "pwd", b_pwd },
+	{ "read", b_read }, { "readarray", b_mapfile }, { "readonly", b_readonly }, { "return", b_return }, { "set", b_set },
+	{ "shift", b_shift }, { "shopt", b_shopt }, { "source", b_source }, { "suspend", b_suspend }, { "test", b_test }, { "times", b_times }, { "trap", b_trap },
+	{ "true", b_colon }, { "type", b_type }, { "typeset", b_declare }, { "ulimit", b_ulimit }, { "umask", b_umask },
 	{ "unalias", b_unalias }, { "unset", b_unset }, { "wait", b_wait },
 };
 
@@ -1960,13 +1978,76 @@ static int b_help(int argc, char **argv)
 	return 0;
 }
 
-builtin_fn builtin_get(const char *name)
+static char disabled[sizeof table / sizeof *table];
+
+static int builtin_index(const char *name)
 {
 	size_t i;
 	for (i = 0; i < sizeof table / sizeof *table; i++)
-		if (!strcmp(table[i].name, name))
-			return table[i].fn;
-	return NULL;
+		if (*table[i].name == *name && !strcmp(table[i].name, name))
+			return i;
+	return -1;
+}
+
+builtin_fn builtin_get(const char *name)
+{
+	int i = builtin_index(name);
+	return i < 0 || disabled[i] ? NULL : table[i].fn;
+}
+
+static int b_builtin(int argc, char **argv)
+{
+	builtin_fn fn;
+	if (argc > 1 && !strcmp(argv[1], "--")) {
+		argc--;
+		argv++;
+	}
+	if (argc < 2)
+		return 0;
+	fn = builtin_get(argv[1]);
+	if (!fn) {
+		sherr("builtin: %s: not a shell builtin\n", argv[1]);
+		return 1;
+	}
+	return fn(argc - 1, argv + 1);
+}
+
+static int b_enable(int argc, char **argv)
+{
+	int count = sizeof table / sizeof *table, order[sizeof table / sizeof *table], i, j, k, off = 0, all = 0, st = 0;
+	const char *c;
+	for (i = 1; i < argc && argv[i][0] == '-' && argv[i][1]; i++)
+		for (c = argv[i] + 1; *c; c++) {
+			if (*c == 'n') {
+				off = 1;
+			} else if (*c == 'a') {
+				all = 1;
+			} else if (*c != 'p') {
+				sherr("enable: -%c: invalid option\n", *c);
+				return 2;
+			}
+		}
+	if (i == argc) {
+		for (k = 0; k < count; k++) {
+			for (j = k; j > 0 && strcmp(table[order[j - 1]].name, table[k].name) > 0; j--)
+				order[j] = order[j - 1];
+			order[j] = k;
+		}
+		for (k = 0; k < count; k++)
+			if (all || disabled[order[k]] == off)
+				printf("enable %s%s\n", disabled[order[k]] ? "-n " : "", table[order[k]].name);
+		return 0;
+	}
+	for (; i < argc; i++) {
+		k = builtin_index(argv[i]);
+		if (k < 0) {
+			sherr("enable: %s: not a shell builtin\n", argv[i]);
+			st = 1;
+		} else {
+			disabled[k] = off;
+		}
+	}
+	return st;
 }
 
 const char *builtin_name(int i)

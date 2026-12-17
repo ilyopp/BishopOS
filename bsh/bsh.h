@@ -8,7 +8,7 @@
 
 enum {
 	N_SIMPLE, N_PIPE, N_NOT, N_AND, N_OR, N_SEQ, N_BG, N_SUBSHELL, N_BRACE,
-	N_IF, N_WHILE, N_UNTIL, N_FOR, N_FORA, N_CASE, N_FUNC, N_ARITH, N_COND
+	N_IF, N_WHILE, N_UNTIL, N_FOR, N_FORA, N_CASE, N_FUNC, N_ARITH, N_COND, N_TIME
 };
 
 enum {
@@ -33,6 +33,7 @@ struct redir {
 	int type;
 	char *word;
 	char *body;
+	char *var;
 	int quoted;
 	int strip;
 };
@@ -159,6 +160,7 @@ void var_set_attr(const char *name, int attr, int on);
 const char *var_ref(const char *name);
 int var_set_ref(const char *name, const char *target, int ro);
 void var_swap_global(const char *name);
+void var_locals(void);
 void var_drop_ref(const char *name, int whole);
 void var_names(const char *prefix, struct strv *out);
 void var_attrs(const char *name, char *f);
@@ -189,6 +191,7 @@ int is_reserved(const char *s);
 int expand_fields(const char *raw, struct strv *out);
 char *expand_str(const char *raw);
 char *expand_pattern(const char *raw);
+char *expand_assign(const char *raw);
 char *expand_heredoc(const char *body);
 int glob_match(const char *pat, const char *s);
 int cond_match(const char *pat, const char *s);
@@ -213,13 +216,17 @@ int check_syntax(const char *text, const char *name);
 void job_reap(void);
 void shell_exit(int code) __attribute__((noreturn));
 char *find_in_path(const char *name);
+void paths_of(const char *name, struct strv *out);
 int run_external(char **argv);
 struct node *func_get(const char *name);
 int func_unset(const char *name);
+int func_export(const char *name, int on);
+int func_exported(int i, char **name, char **text);
+void func_import(const char *name, const char *text);
 void func_list(int bodies);
 char *func_text(const char *name, struct node *fn);
 void fmt_float(struct sbuf *o, char conv, const char *flags, int width, int prec, const char *arg, int *err);
-int jobs_list(int pids);
+int jobs_list(int argc, char **argv);
 int job_fg(int argc, char **argv, int bg);
 void job_init(void);
 int jobs_stopped(void);
@@ -234,6 +241,28 @@ int option_letter(char c, int on);
 void option_list(int reusable);
 char *option_flags(void);
 int b_shopt(int argc, char **argv);
+int *opts_save(void);
+void opts_restore(int *v);
+extern int *local_opts;
+extern int login_shell;
+int b_cd(int argc, char **argv);
+int b_pwd(int argc, char **argv);
+int b_dirs(int argc, char **argv);
+int b_pushd(int argc, char **argv);
+int b_popd(int argc, char **argv);
+int b_ulimit(int argc, char **argv);
+int b_umask(int argc, char **argv);
+int b_times(int argc, char **argv);
+int b_mapfile(int argc, char **argv);
+int b_hash(int argc, char **argv);
+int b_caller(int argc, char **argv);
+int b_disown(int argc, char **argv);
+const char *cwd_get(void);
+void cwd_init(const char *pwd);
+int dirs_count(void);
+const char *dirs_entry(int i);
+void time_read(long *t);
+void time_print(const long *from, int posix);
 extern int jc;
 extern long cmd_seq;
 int exit_blocked(void);
@@ -250,6 +279,8 @@ int test_eval(int argc, char **argv);
 void trap_check(void);
 void trap_exit(void);
 void trap_run(int sig);
+int trap_pending(void);
+void trap_restart(int on);
 void trap_enter(char **sv);
 void trap_leave(char **sv);
 void trap_reset_child(void);
