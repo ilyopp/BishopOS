@@ -248,7 +248,7 @@ release of the project on GitHub (`recipes/REPO`).
 
 A system installed before this line was added keeps its `/etc/bpk.conf`; add it by hand:
 
-    echo repo https://github.com/ilyopp/BishopOS/releases/latest/download >> /etc/bpk.conf
+    echo repo https://github.com/ilyopp/bishop-packages/releases/latest/download >> /etc/bpk.conf
 
 To publish, with the GitHub command line `gh` logged in:
 
