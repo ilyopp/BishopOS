@@ -37,6 +37,7 @@ The same goes for the `set -o` options `ignoreeof`, `keyword`, `monitor`, `nolog
 - `wait -n` returns at the first job that ends, `-p name` stores its process id. `disown` forgets a job.
 - `hash` shows the remembered paths of commands; a path that vanished is looked up again.
 - `enable -n name` hides a builtin, `builtin name` calls it past a function, `caller` tells who called.
+- `BASH_SOURCE` holds the file of each running function or sourced script, innermost first, next to `FUNCNAME`. `[ "${BASH_SOURCE[0]}" = "$0" ]` tells a script it was run directly.
 - `export -f name` gives a function to child shells. `local -` restores the options when the function ends.
 
 ## Traps

@@ -49,7 +49,7 @@ static char special[64];
 static int nrefs;
 static char *last_arg;
 static int *pipe_st, pipe_n, pipe_cap, pipe_dirty;
-int frames_dirty;
+int frames_dirty, sources_dirty = 1;
 
 static long now(void)
 {
@@ -130,7 +130,8 @@ static void sync_arrays(const char *name);
 
 static int find(const char *name)
 {
-	if ((pipe_dirty && *name == 'P') || (frames_dirty && *name == 'F') || *name == 'D')
+	if ((pipe_dirty && *name == 'P') || (frames_dirty && *name == 'F') ||
+	    (sources_dirty && *name == 'B') || *name == 'D')
 		sync_arrays(name);
 	return raw_find(deref(name));
 }
@@ -295,6 +296,9 @@ static void sync_arrays(const char *name)
 	} else if (frames_dirty && !strcmp(name, "FUNCNAME")) {
 		frames_dirty = 0;
 		n = frame_names();
+	} else if (sources_dirty && !strcmp(name, "BASH_SOURCE")) {
+		sources_dirty = 0;
+		n = frame_sources();
 	} else if (!strcmp(name, "DIRSTACK")) {
 		n = dirs_count();
 	} else {
@@ -317,7 +321,7 @@ static void sync_arrays(const char *name)
 			snprintf(buf, sizeof buf, "%d", pipe_st[k]);
 			e->val = xstrdup(buf);
 		} else {
-			e->val = xstrdup(*name == 'F' ? frame_name(k) : dirs_entry(k));
+			e->val = xstrdup(*name == 'F' ? frame_name(k) : *name == 'B' ? frame_source(k) : dirs_entry(k));
 		}
 	}
 }
@@ -577,6 +581,7 @@ void var_list(int mode)
 	sync_arrays("DIRSTACK");
 	sync_arrays("PIPESTATUS");
 	sync_arrays("FUNCNAME");
+	sync_arrays("BASH_SOURCE");
 	order = xrealloc(order, (nvars + 1) * sizeof *order);
 	for (i = 0; i < nvars; i++)
 		order[i] = i;
@@ -1128,6 +1133,7 @@ void var_names(const char *prefix, struct strv *out)
 	sync_arrays("DIRSTACK");
 	sync_arrays("PIPESTATUS");
 	sync_arrays("FUNCNAME");
+	sync_arrays("BASH_SOURCE");
 	for (i = 0; i < nvars; i++) {
 		if (strncmp(vars[i].name, prefix, n) || (!vars[i].value && !vars[i].kind))
 			continue;

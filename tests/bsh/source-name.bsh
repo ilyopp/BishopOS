@@ -1,0 +1,23 @@
+show() { echo "$1: ${#BASH_SOURCE[@]} ${BASH_SOURCE[*]##*/} | ${FUNCNAME[*]}"; }
+echo "${BASH_SOURCE##*/} ${#BASH_SOURCE[@]}"
+[ "${BASH_SOURCE[0]}" = "$0" ] && echo run directly
+show main
+mkdir lib
+cat > lib/one.sh <<'X'
+echo "in ${BASH_SOURCE[0]} from ${BASH_SOURCE[1]##*/}"
+[ "${BASH_SOURCE[0]}" = "$0" ] || echo sourced
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+echo "${here##*/}"
+one() { show one; two() { show two; }; }
+. ./lib/two.sh
+X
+echo 'show nested; echo "${BASH_SOURCE[@]:0:2}"' > lib/two.sh
+. lib/one.sh
+one; two
+wrap() { two; . lib/two.sh; }
+wrap
+echo "${BASH_SOURCE[*]##*/}"
+(one)
+show() { echo "new ${BASH_SOURCE[0]##*/}"; }
+show
+set -u; echo "${BASH_SOURCE[5]-none}"

@@ -1,0 +1,17 @@
+source-name.bsh 1
+run directly
+main: 2 source-name.bsh source-name.bsh | show main
+in lib/one.sh from source-name.bsh
+sourced
+lib
+nested: 4 source-name.bsh two.sh one.sh source-name.bsh | show source source main
+./lib/two.sh lib/one.sh
+one: 3 source-name.bsh one.sh source-name.bsh | show one main
+two: 3 source-name.bsh one.sh source-name.bsh | show two main
+two: 4 source-name.bsh one.sh source-name.bsh source-name.bsh | show two wrap main
+nested: 4 source-name.bsh two.sh source-name.bsh source-name.bsh | show source wrap main
+lib/two.sh ../source-name.bsh
+source-name.bsh
+one: 3 source-name.bsh one.sh source-name.bsh | show one main
+new source-name.bsh
+none

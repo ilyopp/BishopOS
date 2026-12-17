@@ -14,6 +14,7 @@ struct func {
 	char *name;
 	struct node *body;
 	int exported;
+	const char *file;
 };
 
 struct job {
@@ -57,7 +58,7 @@ int in_cond, trace_level;
 
 static struct frame {
 	char *name;
-	const char *file;
+	const char *file, *source;
 	int line;
 } *frames;
 static int nframes, framecap;
@@ -69,20 +70,41 @@ static int njobs, jcap, cur_job, prev_job, inherited_jobs;
 static struct arena *kept;
 static int nkept;
 
-void frame_push(const char *name)
+static const char *keep_name(const char *s)
+{
+	static struct strv seen;
+	int i;
+	for (i = 0; i < seen.n; i++)
+		if (!strcmp(seen.v[i], s))
+			return seen.v[i];
+	strv_push(&seen, xstrdup(s));
+	return seen.v[seen.n - 1];
+}
+
+static const char *func_file(struct node *body)
+{
+	int i;
+	for (i = 0; i < nfuncs; i++)
+		if (funcs[i].body == body)
+			return funcs[i].file;
+	return arg0;
+}
+
+void frame_push(const char *name, const char *source)
 {
 	if (nframes == framecap)
 		frames = xrealloc(frames, (framecap = framecap ? framecap * 2 : 16) * sizeof *frames);
 	frames[nframes].name = xstrdup(name);
 	frames[nframes].file = err_name;
+	frames[nframes].source = source;
 	frames[nframes++].line = err_line;
-	frames_dirty = 1;
+	frames_dirty = sources_dirty = 1;
 }
 
 void frame_pop(void)
 {
 	free(frames[--nframes].name);
-	frames_dirty = 1;
+	frames_dirty = sources_dirty = 1;
 }
 
 int frame_names(void)
@@ -93,6 +115,16 @@ int frame_names(void)
 const char *frame_name(int i)
 {
 	return i < nframes ? frames[nframes - 1 - i].name : "main";
+}
+
+int frame_sources(void)
+{
+	return nframes + script_file;
+}
+
+const char *frame_source(int i)
+{
+	return i < nframes ? frames[nframes - 1 - i].source : arg0;
 }
 
 int b_caller(int argc, char **argv)
@@ -198,10 +230,12 @@ struct node *func_get(const char *name)
 
 static void func_set(const char *name, struct node *body)
 {
+	const char *file = keep_name(nframes ? frames[nframes - 1].source : err_name ? err_name : arg0);
 	int i;
 	for (i = 0; i < nfuncs; i++)
 		if (!strcmp(funcs[i].name, name)) {
 			funcs[i].body = body;
+			funcs[i].file = file;
 			return;
 		}
 	if (nfuncs == fcap) {
@@ -211,6 +245,7 @@ static void func_set(const char *name, struct node *body)
 	funcs[nfuncs].name = xstrdup(name);
 	funcs[nfuncs].body = body;
 	funcs[nfuncs].exported = 0;
+	funcs[nfuncs].file = file;
 	nfuncs++;
 }
 
@@ -247,6 +282,7 @@ void func_import(const char *name, const char *text)
 	if (!strncmp(name + len, "%%=", 3) && parse_next(p, &a, &n) == P_OK && n->type == N_FUNC &&
 	    strlen(n->name) == len && !strncmp(n->name, name, len) && parse_next(p, &a, &more) == P_EOF) {
 		func_set(n->name, n->a);
+		funcs[nfuncs - 1].file = "environment";
 		func_export(n->name, 1);
 		keep_arena(&a);
 	}
@@ -313,9 +349,9 @@ int call_function(struct node *body, int argc, char **argv, int flags)
 	pos_set(argc - 1, argv + 1);
 	local_opts = NULL;
 	local_push();
-	frame_push(argv[0]);
+	frame_push(argv[0], func_file(body));
 	func_depth++;
-	frames_dirty = 1;
+	frames_dirty = sources_dirty = 1;
 	loop_depth = 0;
 	trap_enter(traps);
 	if (opt_functrace)

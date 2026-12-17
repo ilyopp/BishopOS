@@ -1560,7 +1560,7 @@ static int b_source(int argc, char **argv)
 		pos_set(argc - 2, argv + 2);
 	}
 	source_depth++;
-	frame_push("source");
+	frame_push("source", path);
 	trace_level++;
 	st = run_source(text, path);
 	trace_level--;
