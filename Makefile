@@ -22,7 +22,7 @@ TCCDEFS  := -DONE_SOURCE=1 -w -fno-strict-aliasing
 TCC_RT   := libtcc1 alloca va_list builtin atomic stdatomic dsohandle runmain
 LINK      = mkdir -p $(dir $@) && $(CC) $(CFLAGS) $(LDFLAGS) $(CRT0) $< out/libc.a -lgcc -o $@
 
-.PHONY: all kernel run test clean distclean disk disk-update disk-reset sysroot test-tcc packages usb
+.PHONY: all kernel run test clean distclean disk disk-update disk-reset sysroot test-tcc packages usb release
 
 all: out/bzImage out/initramfs.cpio
 
@@ -245,6 +245,17 @@ $(PKGDIR)/INDEX: $(STAGE)/.stamp
 	BISHOP_TREE=$(CURDIR)/$(STAGE) $(OURPATH) bsh recipes/build-all.sh $(PKGDIR)
 
 packages: $(PKGDIR)/INDEX
+
+KEY          ?= $(HOME)/.config/bishop/repo.key
+RELEASE_REPO ?= $(shell sed -n 's|^https://github.com/\([^/]*/[^/]*\)/releases/.*|\1|p' recipes/REPO)
+
+release: $(PKGDIR)/INDEX
+	@v=$$(cat recipes/VERSION); if gh release view "v$$v" -R $(RELEASE_REPO) > /dev/null 2>&1; then \
+		echo "v$$v is already published: raise recipes/VERSION"; exit 1; fi
+	build/rootfs/bin/bpk sign $(KEY) $(PKGDIR)
+	v=$$(cat recipes/VERSION); gh release create "v$$v" -R $(RELEASE_REPO) --title "Bishop OS $$v" \
+		--notes "Packages of Bishop OS $$v. Installed systems get them with: bpk update && bpk upgrade" \
+		$(PKGDIR)/*.bpk $(PKGDIR)/INDEX $(PKGDIR)/INDEX.sig
 
 $(DISKROOT).tar: $(PKGDIR)/INDEX
 	rm -rf $(DISKROOT)

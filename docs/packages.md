@@ -235,6 +235,32 @@ A repository is a directory of packages and its `INDEX` (name, version, release,
 file, dependencies, description, tab separated). Repositories are listed in `/etc/bpk.conf` as
 `repo /path` lines.
 
+## Bishop's online repository
+
+`/etc/bpk.conf` also lists `repo URL` lines: `https://`, `http://` or `file://`. `bpk update` downloads
+`INDEX` and `INDEX.sig` from each, and keeps the list only if it is signed by a key of
+`/etc/bpk/keys/bishop/*.pub` and is not older than the list already accepted, so a mirror cannot bring back
+an old version. `bpk upgrade` then downloads the newer packages and checks each against the SHA-256 of the
+signed list. The security comes from the signature, not from https. Bishop's own repository is the latest
+release of the project on GitHub (`recipes/REPO`).
+
+    bpk update && bpk upgrade
+
+A system installed before this line was added keeps its `/etc/bpk.conf`; add it by hand:
+
+    echo repo https://github.com/ilyopp/BishopOS/releases/latest/download >> /etc/bpk.conf
+
+To publish, with the GitHub command line `gh` logged in:
+
+1. raise `recipes/VERSION` (an upgrade only takes a newer version);
+2. `make release` builds the packages, signs the list with `~/.config/bishop/repo.key` (`KEY=` to change it)
+   and creates the GitHub release `vVERSION` with every package, `INDEX` and `INDEX.sig`.
+
+The key is made once with `bpk keygen ~/.config/bishop/repo.key`, which prints the public key to put in
+`recipes/bpk-keys/keys/bishop/`. Keep a copy of the secret key away from the computer: without it, no
+installed system accepts a new list until its key file is changed by hand. `bpk sign KEY DIR` signs any
+repository made with `bpk index DIR`.
+
 ## How an installation stays safe
 
 1. The archive is checked against the repository index, then extracted by `tar` into

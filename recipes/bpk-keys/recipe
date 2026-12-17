@@ -1,6 +1,6 @@
 . "$RECIPE/../common.sh"
 name=bpk-keys
-desc="Keys trusted for the Debian, Arch and Alpine sources, and the default sources"
+desc="Keys trusted for the Bishop, Debian, Arch and Alpine repositories, and the default sources"
 backup="etc/bpk/sources"
 build() { :; }
 package() {
@@ -16,6 +16,8 @@ package() {
 	else
 		cp "$a/revoked" "$k/arch/revoked"
 	fi
+	mkdir -p "$k/bishop"
+	cp "$RECIPE"/keys/bishop/*.pub "$k/bishop/"
 	chmod 644 "$k"/*/*
 	cat > "$PKG/etc/bpk/sources" <<'CONF'
 source debian deb https://deb.debian.org/debian,https://ftp.debian.org/debian stable main

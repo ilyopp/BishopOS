@@ -11,6 +11,7 @@ package() {
 	chmod 1777 "$PKG/tmp"
 	chmod 700 "$PKG/root"
 	echo 'repo /var/cache/bpk' > "$PKG/etc/bpk.conf"
+	echo "repo $(cat "$RECIPE/../REPO")" >> "$PKG/etc/bpk.conf"
 	echo 'NAME="Bishop OS"' > "$PKG/etc/os-release"
 	echo "VERSION=\"$version\"" >> "$PKG/etc/os-release"
 	echo 'ID=bishop' >> "$PKG/etc/os-release"
