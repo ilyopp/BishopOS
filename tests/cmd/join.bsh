@@ -1,0 +1,14 @@
+printf 'a 1\nb 2\nb 3\nd 4\n' > x
+printf 'a  one\nb two\nc three\n' > y
+join x y; join -a1 -a2 x y; join -v1 -v2 x y
+join -a1 -a2 -e - -o 0,1.2,2.2 x y
+printf 'k:1::z\n' > p; printf '1:q\n' > q
+join -t: -1 2 -2 1 p q
+printf 'A 1\n' | join -i - y
+printf 'b 1\na 2\n' > u; join u y 2> /dev/null; echo $?
+join x nothing 2> /dev/null; echo $?
+echo 'a b b c a c d d' | tsort
+echo 'shirt tie tie jacket trousers shoes trousers belt belt jacket' | tsort
+echo 'a b b c c a x a' | tsort 2>&1; echo $?
+echo 'a b c' | tsort 2>&1; echo $?
+tsort < /dev/null; echo $?

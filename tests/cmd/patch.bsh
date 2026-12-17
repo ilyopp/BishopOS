@@ -1,0 +1,43 @@
+show() { for f in "$@"; do echo "== $f"; cat "$f"; done; }
+mkdir a b
+seq 1 20 > a/f; sed 's/^5$/five/;s/^15$/fifteen/' a/f > b/f
+diff -u a/f b/f | sed 's/\t.*//' > f.diff
+cp a/f f
+patch < f.diff; echo $?; cmp f b/f && echo same
+patch -N < f.diff; echo $?; ls
+rm -f f.rej
+patch -R < f.diff; echo $?; cmp f a/f && echo same
+(echo x; echo y; cat a/f) > f
+patch --dry-run -i f.diff; echo $?
+patch -i f.diff; echo $?; cmp f.orig a/f; sed -n '7p;17p' f
+sed 's/^15$/other/' a/f > f
+patch -i f.diff; echo $?; show f.rej; sed -n '5p;15p' f
+rm -f f f.orig f.rej
+mkdir t; cd t
+cat > ../git.diff <<'X'
+diff --git a/dir/sub/new b/dir/sub/new
+new file mode 100755
+--- /dev/null
++++ b/dir/sub/new
+@@ -0,0 +1,2 @@
++one
++two
+\ No newline at end of file
+X
+patch -p1 -i ../git.diff; echo $?; od -c dir/sub/new; [ -x dir/sub/new ] && echo executable
+patch -R -p1 -i ../git.diff; echo $?; ls
+echo keep > ../out
+for n in ../out /tmp/bishop-patch-out; do
+	printf '%s\n' "--- $n" "+++ $n" '@@ -1 +1 @@' '-keep' '+gone' | patch -p0 > /dev/null 2>&1
+	echo $?
+done
+cat ../out
+ln -s .. up
+printf '%s\n' "--- up/out" "+++ up/out" '@@ -1 +1 @@' '-keep' '+gone' | patch -p0 > /dev/null 2>&1
+echo $?; cat ../out; rm up
+echo keep > f
+printf '%s\n' '--- f' '+++ f' '@@ -1 +1 @@' '-keep' '+changed' > p
+patch -s -o other f p; echo $?; show f other
+patch -s -b f p; echo $?; show f f.orig
+printf '%s\n' '--- f' '+++ f' '@@ -1,9 +1 @@' '-changed' | patch > /dev/null 2>&1; echo $?; cat f
+echo text | patch > /dev/null 2>&1; echo $?

@@ -1,0 +1,42 @@
+a 1 one
+b 2 two
+b 3 two
+a 1 one
+b 2 two
+b 3 two
+c three
+d 4
+c three
+d 4
+a 1 one
+b 2 two
+b 3 two
+c - three
+d 4 -
+1:k::z:q
+A 1 one
+b 1 two
+1
+1
+a
+d
+b
+c
+shirt
+trousers
+tie
+belt
+shoes
+jacket
+x
+tsort: -: input contains a loop:
+tsort: a
+tsort: b
+tsort: c
+a
+b
+c
+1
+tsort: -: input contains an odd number of tokens
+1
+0
