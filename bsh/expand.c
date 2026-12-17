@@ -1509,10 +1509,47 @@ static void brace_expand(const char *w, struct strv *out)
 	strv_push(out, xstrdup(w));
 }
 
+static char *simple_value(const char *raw, int *quoted)
+{
+	char name[128];
+	const char *v;
+	int q = *raw == '"', b, n;
+	raw += q;
+	if (*raw++ != '$')
+		return NULL;
+	b = *raw == '{';
+	raw += b;
+	n = *raw >= '1' && *raw <= '9' ? 1 : name_len(raw);
+	if (!n || n >= (int)sizeof name || strcmp(raw + n, b ? q ? "}\"" : "}" : q ? "\"" : ""))
+		return NULL;
+	*quoted = q;
+	if (n == 1 && *raw <= '9')
+		return *raw - '0' <= pos_n ? xstrdup(pos_v[*raw - '1']) : NULL;
+	memcpy(name, raw, n);
+	name[n] = 0;
+	if (!strcmp(name, "LINENO"))
+		return NULL;
+	v = var_get(name);
+	return v ? xstrdup(v) : NULL;
+}
+
 static int expand_one(const char *raw, struct strv *out)
 {
 	struct ex x;
-	int i;
+	char *v;
+	int i, quoted;
+	if (*raw && !strpbrk(raw, "$`'\"\\~*?[(\002")) {
+		strv_push(out, xstrdup(raw));
+		return exp_failed ? -1 : 0;
+	}
+	if (*raw == '$' || *raw == '"') {
+		v = simple_value(raw, &quoted);
+		if (v && (quoted || (*v && !strpbrk(v, "*?[(\\") && !strpbrk(v, ifs())))) {
+			strv_push(out, v);
+			return exp_failed ? -1 : 0;
+		}
+		free(v);
+	}
 	memset(&x, 0, sizeof x);
 	x.mode = M_FIELDS;
 	walk(&x, raw, raw + strlen(raw), 0);
@@ -1543,6 +1580,12 @@ int expand_fields(const char *raw, struct strv *out)
 
 char *expand_str(const char *raw)
 {
+	char *v;
+	int quoted;
+	if (!strpbrk(raw, "$`'\"\\~\002"))
+		return xstrdup(raw);
+	if ((*raw == '$' || *raw == '"') && (v = simple_value(raw, &quoted)))
+		return v;
 	return sub_expand(raw, raw + strlen(raw), M_STR);
 }
 
@@ -1997,6 +2040,10 @@ int ref_set(const char *ref, const char *val, int append)
 	}
 	if (!sub) {
 		int ex, ro, in;
+		if (append && var_append(name, val)) {
+			free(name);
+			return 0;
+		}
 		if (append && var_flags(name, &ex, &ro, &in) >= 0 && in && (old = var_get(name))) {
 			long a = 0, b = 0;
 			char buf[64];

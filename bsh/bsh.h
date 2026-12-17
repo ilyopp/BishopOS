@@ -135,6 +135,7 @@ void sherr(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 const char *var_get(const char *name);
 int var_set(const char *name, const char *value, int export);
 int var_unset(const char *name);
+int var_append(const char *name, const char *add);
 int var_export(const char *name, int on);
 int var_readonly(const char *name);
 int var_is_set(const char *name);

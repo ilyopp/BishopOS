@@ -24,6 +24,8 @@ struct var {
 	char casing;
 	struct elem *el;
 	int nel, elcap;
+	unsigned int hash;
+	int next;
 };
 
 struct saved {
@@ -37,6 +39,7 @@ int pos_n;
 
 static struct var *vars;
 static int nvars, vcap;
+static int *heads, nheads;
 static struct saved *saved;
 static int nsaved, scap, frame;
 static char **envp_cache;
@@ -55,13 +58,58 @@ static long now(void)
 	return ts.tv_sec;
 }
 
+static unsigned int hash(const char *s)
+{
+	unsigned int h = 5381;
+	while (*s)
+		h = h * 33 + (unsigned char)*s++;
+	return h;
+}
+
 static int raw_find(const char *name)
 {
+	unsigned int h = hash(name);
 	int i;
-	for (i = 0; i < nvars; i++)
-		if (!strcmp(vars[i].name, name))
+	if (!nheads)
+		return -1;
+	for (i = heads[h & (nheads - 1)]; i >= 0; i = vars[i].next)
+		if (vars[i].hash == h && !strcmp(vars[i].name, name))
 			return i;
 	return -1;
+}
+
+static void link_var(int i)
+{
+	int *head = &heads[vars[i].hash & (nheads - 1)];
+	vars[i].next = *head;
+	*head = i;
+}
+
+static void unlink_var(int i)
+{
+	int *p = &heads[vars[i].hash & (nheads - 1)];
+	while (*p != i)
+		p = &vars[*p].next;
+	*p = vars[i].next;
+}
+
+static void place(int i, const struct var *v)
+{
+	unsigned int h = vars[i].hash;
+	int next = vars[i].next;
+	vars[i] = *v;
+	vars[i].hash = h;
+	vars[i].next = next;
+}
+
+static void drop_slot(int i)
+{
+	unlink_var(i);
+	if (i != --nvars) {
+		unlink_var(nvars);
+		vars[i] = vars[nvars];
+		link_var(i);
+	}
 }
 
 static const char *deref(const char *name)
@@ -220,10 +268,18 @@ static int new_var(const char *name)
 	if (nvars == vcap) {
 		vcap = vcap ? vcap * 2 : 64;
 		vars = xrealloc(vars, vcap * sizeof *vars);
+		nheads = vcap;
+		heads = xrealloc(heads, nheads * sizeof *heads);
+		for (i = 0; i < nheads; i++)
+			heads[i] = -1;
+		for (i = 0; i < nvars; i++)
+			link_var(i);
 	}
 	i = nvars++;
 	memset(&vars[i], 0, sizeof vars[i]);
 	vars[i].name = xstrdup(name);
+	vars[i].hash = hash(name);
+	link_var(i);
 	return i;
 }
 
@@ -338,13 +394,28 @@ int var_set(const char *name, const char *value, int export)
 	return set_raw(name, value, export);
 }
 
+int var_append(const char *name, const char *add)
+{
+	size_t a, b;
+	int i;
+	name = deref(name);
+	i = find(name);
+	if (i < 0 || !vars[i].value || vars[i].kind || vars[i].readonly || vars[i].integer || vars[i].casing ||
+	    vars[i].ref || opt_allexport || strchr("_RSE", *name))
+		return 0;
+	a = strlen(vars[i].value);
+	b = strlen(add);
+	vars[i].value = xrealloc(vars[i].value, a + b + 1);
+	memcpy(vars[i].value + a, add, b + 1);
+	return 1;
+}
+
 static void unset_raw(int i)
 {
 	clear_elems(&vars[i]);
 	free(vars[i].name);
 	free(vars[i].value);
-	memmove(&vars[i], &vars[i + 1], (nvars - i - 1) * sizeof *vars);
-	nvars--;
+	drop_slot(i);
 }
 
 int var_unset(const char *name)
@@ -372,9 +443,9 @@ int var_unset(const char *name)
 	memmove(&saved[k], &saved[k + 1], (--nsaved - k) * sizeof *saved);
 	unset_raw(i);
 	if (old.had) {
-		i = new_var("");
+		i = new_var(old.v.name);
 		free(vars[i].name);
-		vars[i] = old.v;
+		place(i, &old.v);
 	} else {
 		free(old.v.name);
 	}
@@ -632,14 +703,16 @@ void local_declare(const char *name, int mode)
 		saved[nsaved].had = 1;
 		saved[nsaved].v = old;
 		if (mode == 2) {
-			memset(&vars[i], 0, sizeof vars[i]);
-			vars[i].name = xstrdup(name);
+			memset(&old, 0, sizeof old);
+			old.name = xstrdup(name);
+			old.exported = vars[i].exported;
+			place(i, &old);
 		} else {
 			copy_var(&vars[i], &old);
+			vars[i].exported = old.exported;
 			if (mode == 1)
 				vars[i].readonly = vars[i].integer = vars[i].ref = vars[i].casing = 0;
 		}
-		vars[i].exported = old.exported;
 	} else {
 		if (mode == 2)
 			new_var(name);
@@ -660,7 +733,7 @@ void local_pop(void)
 		if (s->had) {
 			i = new_var(s->v.name);
 			free(vars[i].name);
-			vars[i] = s->v;
+			place(i, &s->v);
 		} else {
 			free(s->v.name);
 		}
@@ -963,15 +1036,14 @@ void var_swap_global(const char *name)
 	}
 	if (saved[k].had) {
 		if (!had) {
-			i = new_var("");
+			i = new_var(name);
 			free(vars[i].name);
 		}
-		vars[i] = saved[k].v;
+		place(i, &saved[k].v);
 	} else {
 		free(saved[k].v.name);
 		if (had) {
-			memmove(&vars[i], &vars[i + 1], (nvars - i - 1) * sizeof *vars);
-			nvars--;
+			drop_slot(i);
 		}
 	}
 	saved[k].v = cur;
