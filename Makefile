@@ -247,7 +247,7 @@ $(PKGDIR)/INDEX: $(STAGE)/.stamp
 packages: $(PKGDIR)/INDEX
 
 KEY          ?= $(HOME)/.config/bishop/repo.key
-UNPUBLISHED  ?= bishop-src
+UNPUBLISHED  ?=
 RELEASE_REPO ?= $(shell sed -n 's|^https://github.com/\([^/]*/[^/]*\)/releases/.*|\1|p' recipes/REPO)
 
 release: $(PKGDIR)/INDEX
