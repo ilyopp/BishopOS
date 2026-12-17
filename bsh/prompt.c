@@ -1,3 +1,4 @@
+#include <pwd.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -53,8 +54,11 @@ void prompt_text(const char *ps, struct sbuf *out)
 		}
 		switch (*++p) {
 		case 'u':
-			v = var_get("USER");
-			value(&b, v ? v : getuid() ? "user" : "root", expand);
+			if (!(v = var_get("USER"))) {
+				struct passwd *pw = getpwuid(geteuid());
+				v = pw ? pw->pw_name : geteuid() ? "user" : "root";
+			}
+			value(&b, v, expand);
 			break;
 		case 'h':
 		case 'H':

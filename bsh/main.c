@@ -94,7 +94,7 @@ static void interactive_loop(void)
 		} else {
 			prompt_hooks();
 			p1 = var_get("PS1");
-			prompt_text(p1 ? p1 : "\\h:\\w\\$ ", &ps);
+			prompt_text(p1 ? p1 : "\\u@\\h:\\w\\$ ", &ps);
 		}
 		sigint = 0;
 		cmd_seq++;

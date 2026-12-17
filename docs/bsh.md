@@ -89,7 +89,7 @@ its own lines at the end of the file, so several terminals do not erase each oth
 
 ## Prompt
 
-`PS1`, `PS2` and `PS4` accept `\u \h \w \W \$ \t \A \d \D{format} \j \! \# \e \n \[ \]` and then `$variables` and
+`PS1` is `\u@\h:\w\$ ` by default. `PS1`, `PS2` and `PS4` accept `\u \h \w \W \$ \t \A \d \D{format} \j \! \# \e \n \[ \]` and then `$variables` and
 `$(commands)`. `PROMPT_COMMAND` runs before each prompt and `PS0` shows after the line is read.
 
 ## Startup files
