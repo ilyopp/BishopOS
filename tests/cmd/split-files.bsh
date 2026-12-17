@@ -1,0 +1,25 @@
+seq 1 10 > f
+csplit f 4 8; cat xx01; rm xx*
+csplit -f p- -n 3 f /3/ '/5/+1' '{1}' 2> /dev/null; echo $?; ls
+csplit -k -s f '%4%' /7/-1; ls; cat xx00; rm xx*
+printf 'h\n#a\n1\n#b\n2\n#c\n3\n' > s
+csplit -z -b 's%02x.txt' s '/^#/' '{*}'; ls; cat xxs02.txt; rm xx*
+csplit f 20 2> /dev/null; echo $?; ls
+csplit -b '%s' f 2 2> /dev/null; echo $?
+rm f s
+echo 1 > a.txt; echo 2 > b.txt; echo 3 > txt.txt
+rename -n .txt .md *; ls
+rename .txt .md *; echo $?; ls
+rename -l t T txt.md; rename -o a.md b.md a.md; echo $?; ls
+rename zzz y *; echo $?
+rename a x none-a 2> /dev/null; echo $?
+ln -s b.md l; rename -s b.md other l; readlink l
+rm -f *
+printf 'a\nb\nc\nd\n' > x; printf 'a\nB\nc\nd\ne\n' > y
+sdiff -w 40 x y; echo $?; sdiff -s x y; sdiff -l -t -w 30 x y; sdiff x x; echo $?
+touch -d '2020-01-02 03:04:05' t; stat -c %y t
+touch -t 201912312359.58 t; stat -c %Y t
+touch -t 7001020000 t; stat -c %Y t
+touch -d @86400 -m t; stat -c %Y t
+touch -t 201913010000 t 2> /dev/null; echo $?
+touch -d '2021-02-30' new 2> /dev/null; echo $?; ls

@@ -20,6 +20,7 @@ struct file {
 };
 
 static int brief, context = -1;
+static int beside, width = 130, hide, left, spaces;
 
 static void *xmalloc(size_t n)
 {
@@ -366,9 +367,103 @@ static void unified(void)
 	}
 }
 
+static int advance(int from, int to)
+{
+	int tab;
+	if (!spaces)
+		while ((tab = from + 8 - from % 8) <= to) {
+			putchar('\t');
+			from = tab;
+		}
+	for (; from < to; from++)
+		putchar(' ');
+	return to;
+}
+
+static int half_line(struct file *f, long i, int room)
+{
+	int in = 0, out = 0;
+	for (size_t k = 0; k < f->len[i]; k++) {
+		unsigned char c = f->line[i][k];
+		if (c == '\t') {
+			int next = in + 8 - in % 8;
+			if (in == out) {
+				int stop = next < room ? next : room;
+				if (spaces)
+					out = advance(out, stop);
+				else if (next < room) {
+					out = next;
+					putchar('\t');
+				}
+			}
+			in = next;
+			continue;
+		}
+		if ((c & 0xc0) == 0x80) {
+			if (in == out)
+				putchar(c);
+			continue;
+		}
+		if (in++ < room) {
+			out = in;
+			putchar(c);
+		}
+	}
+	return out;
+}
+
+static void pair(long a, char mark, long b)
+{
+	int step = spaces ? 1 : 8;
+	int off = (width + step + 3) / (2 * step) * step;
+	int half = off - 3 < width - off ? off - 3 : width - off, col = 0;
+	if (half <= 0) {
+		half = 0;
+		off = width;
+	}
+	if (mark == ' ' && hide)
+		return;
+	if (a >= 0)
+		col = half_line(&A, a, half);
+	if (mark == ' ' && left) {
+		mark = '(';
+		b = -1;
+	}
+	if (mark != ' ') {
+		col = advance(col, (half + off - 1) / 2) + 1;
+		putchar(mark);
+	}
+	if (b >= 0 && B.len[b]) {
+		advance(col, off);
+		half_line(&B, b, half);
+	}
+	putchar('\n');
+}
+
+static void side_by_side(void)
+{
+	long i = 0, a = 0, b = 0;
+	while (i < nops) {
+		long da = 0, db = 0;
+		if (ops[i] == '=') {
+			pair(a++, ' ', b++);
+			i++;
+			continue;
+		}
+		for (; i < nops && ops[i] != '='; i++)
+			ops[i] == '-' ? da++ : db++;
+		for (; da && db; da--, db--)
+			pair(a++, '|', b++);
+		for (; da; da--)
+			pair(a++, '<', -1);
+		for (; db; db--)
+			pair(-1, '>', b++);
+	}
+}
+
 int main(int argc, char **argv)
 {
-	int i;
+	int i, equal;
 	long *v, *vb, max;
 	for (i = 1; i < argc && argv[i][0] == '-' && argv[i][1]; i++) {
 		char *a = argv[i];
@@ -391,7 +486,27 @@ int main(int argc, char **argv)
 				context = 0;
 		} else if (!strcmp(a, "-q") || !strcmp(a, "--brief"))
 			brief = 1;
-		else {
+		else if (!strcmp(a, "-y") || !strcmp(a, "--side-by-side"))
+			beside = 1;
+		else if (!strcmp(a, "-t") || !strcmp(a, "--expand-tabs"))
+			spaces = 1;
+		else if (!strcmp(a, "--suppress-common-lines"))
+			hide = 1;
+		else if (!strcmp(a, "--left-column"))
+			left = 1;
+		else if (!strncmp(a, "-W", 2) || !strncmp(a, "--width=", 8)) {
+			const char *n = a[1] == 'W' ? a + 2 : a + 8;
+			char *end;
+			long w;
+			if (!*n && i + 1 < argc)
+				n = argv[++i];
+			w = strtol(n, &end, 10);
+			if (end == n || *end || w < 1 || w > 100000) {
+				dprintf(2, "diff: invalid width '%s'\n", n);
+				return 2;
+			}
+			width = w;
+		} else {
 			dprintf(2, "diff: invalid option -- '%s'\n", a + 1);
 			dprintf(2, "diff: Try 'diff --help' for more information.\n");
 			return 2;
@@ -409,7 +524,8 @@ int main(int argc, char **argv)
 	B.name = argv[i + 1];
 	if (load(&A) < 0 || load(&B) < 0)
 		return 2;
-	if (A.size == B.size && !memcmp(A.data, B.data, A.size))
+	equal = A.size == B.size && !memcmp(A.data, B.data, A.size);
+	if (equal && (!beside || brief || hide))
 		return 0;
 	if (brief || binary(&A) || binary(&B)) {
 		printf(brief ? "Files %s and %s differ\n" : "Binary files %s and %s differ\n", A.name, B.name);
@@ -420,7 +536,9 @@ int main(int argc, char **argv)
 	vb = xmalloc((2 * max + 3) * sizeof *vb);
 	ops = xmalloc(max + 1);
 	lcs(0, A.n, 0, B.n, v, vb);
-	if (context >= 0)
+	if (beside)
+		side_by_side();
+	else if (context >= 0)
 		unified();
 	else
 		normal();
@@ -428,5 +546,5 @@ int main(int argc, char **argv)
 		dprintf(2, "diff: write error\n");
 		return 2;
 	}
-	return 1;
+	return !equal;
 }
