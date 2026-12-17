@@ -221,7 +221,7 @@ STAGE     := build/stage
 UKDIR     := build/linux-usb
 PKGDIR    := out/packages
 PACKAGES  := filesystem libc bsh utils make bpk bedit tcc init bishop-src ca-certificates bpk-keys tzdata firmware
-SRC_TREE  := $(sort $(shell find libc bsh cmd init tests recipes tcc/lib tcc/include -type f) $(TCC_SRC) $(wildcard tcc/*.def) native.mk)
+SRC_TREE  := $(sort $(shell find libc bsh cmd init tests recipes tcc/lib tcc/include -type f) $(TCC_SRC) $(wildcard tcc/*.def) native.mk LICENSE README.md)
 OURPATH   := PATH=$(CURDIR)/build/rootfs/bin:$(PATH)
 
 $(STAGE)/.stamp: $(BINS) build/usr/bin/tcc $(SYSROOT)/usr/lib/tcc/libtcc1.a $(SRC_TREE) $(UKDIR)/arch/x86/boot/bzImage

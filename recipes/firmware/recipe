@@ -1,6 +1,6 @@
 . "$RECIPE/../common.sh"
 name=firmware
-desc="Firmware the kernel's drivers ask for: Wi-Fi cards and some network cards"
+desc="Firmware the kernel's drivers ask for: Wi-Fi cards and some network cards, with their licenses"
 build() { :; }
 take() {
 	for e in "" .zst .xz; do
@@ -46,4 +46,10 @@ package() {
 	take_dir ath12k/WCN7850/hw2.0
 	take regulatory.db || true
 	take regulatory.db.p7s || true
+	lic=$PKG/usr/share/licenses/firmware
+	mkdir -p "$lic"
+	for g in "$src"/WHENCE "$src"/LICEN[CS]E* "$src"/NOTICE* "${FIRMWARE_LICENSES:-/usr/share/licenses}"/linux-firmware*/*; do
+		[ -f "$g" ] && cp -L "$g" "$lic/"
+	done
+	[ -f "$lic/WHENCE" ] || { echo "firmware: no WHENCE file with the licenses of the firmware" >&2; return 1; }
 }

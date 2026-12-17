@@ -1,0 +1,29 @@
+# Bishop OS
+
+A small Linux system where everything above the kernel is made here: the C library, the shell (`bsh`),
+the commands, the package manager (`bpk`), the editor (`bedit`) and `init`. It aims to be homemade, fast,
+stable, light, and free to customize. `tcc` compiles C on the system itself.
+
+## Build and try
+
+    make            # kernel and initramfs
+    make test       # the test suite
+    make run        # starts Bishop in QEMU
+    make usb        # out/bishop-usb.img, to write to a USB stick and install on a PC
+
+See [docs/install.md](docs/install.md) to install it, [docs/boot.md](docs/boot.md) for how it starts and
+[docs/packages.md](docs/packages.md) for `bpk`, its repositories and updates.
+
+## Updates
+
+Installed systems update with `bpk update && bpk upgrade`, from the signed packages published in
+[bishop-packages](https://github.com/ilyopp/bishop-packages).
+
+## Licenses
+
+- Bishop's own code (everything not listed below): MIT, see [LICENSE](LICENSE).
+- `tcc/`: the Tiny C Compiler, GNU LGPL 2.1, see [tcc/COPYING](tcc/COPYING).
+- The kernel is Linux, GNU GPL 2, taken unchanged from kernel.org (the version is `KVER` in the
+  Makefile) and built with [kernel/bishop.config](kernel/bishop.config).
+- The `firmware` package carries files from linux-firmware under their makers' licenses, installed with
+  them in `/usr/share/licenses/firmware`.
