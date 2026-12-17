@@ -1,0 +1,85 @@
+1) a
+2) b c
+3) d
+pick> [b c] 2
+pick> 1) a
+2) b c
+3) d
+pick> [] x
+pick> [] 9
+pick> [a] 1
+rc=0
+three
+
+rc=1
+q
+0
+f () 
+{ 
+    select a in {1..25};
+    do
+        echo $a;
+        break;
+    done;
+    echo 1
+}
+1) 1	 6) 6	11) 11	16) 16	21) 21
+2) 2	 7) 7	12) 12	17) 17	22) 22
+3) 3	 8) 8	13) 13	18) 18	23) 23
+4) 4	 9) 9	14) 14	19) 19	24) 24
+5) 5	10) 10	15) 15	20) 20	25) 25
+#? 12
+1
+<hi>
+same
+0
+a
+g () 
+{ 
+    coproc X { 
+        cat
+    };
+    coproc cat -n
+}
+0
+alpha
+alto
+1
+function
+v_one
+v_two
+foo1
+foo2
+ab.c
+ab.h
+abd
+abd
+ab.c
+a
+c
+b
+<q>
+<r>
+one two
+three
+complete -W 'start stop' svc
+complete -o nospace -F _f cmd
+complete -W 'start stop' svc
+1
+xzz
+yzz
+complete -f -X '*.o' cc
+complete -F _f cmd
+complete -W 'x' -D
+    1  echo one
+    2  echo two
+1	 echo one
+2	 echo two
+	 echo one
+    1  echo two
+a b
+0
+zz
+$(echo no) $ hi \ A
+1
+0

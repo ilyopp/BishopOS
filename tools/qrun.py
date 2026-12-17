@@ -15,7 +15,7 @@ import subprocess
 import sys
 import time
 
-PROMPT = re.compile(rb"[\w.-]+:[^\n]*[#$] (\x1b\[K)?$")
+PROMPT = re.compile(rb"[\w.-]+:[^\n]*[#$] (\x1b\[K|\r(\x1b\[\d+C)?)?$")
 
 
 def main():

@@ -1,0 +1,89 @@
+one two three
+echo echo one two three
+echo one two three
+echo three echo echo one two three
+three echo echo one two three
+echo three '!!' \!! "a!"
+three !! !! a!
+echo three '1' \!! "a!"
+three 1 !! a!
+bsh: !}: event not found
+a b c d e
+echo b c d c d e b c d
+b c d c d e b c d
+/usr/lib/libc.so.6 b
+echo /usr/lib libc.so.6 /usr/lib/libc.so .6
+/usr/lib libc.so.6 /usr/lib/libc.so .6
+aa ba
+echo xx bx
+xx bx
+echo libc.so.6
+libc.so.6
+echo libc.so.6
+bsh: !nope: event not found
+1
+2
+x
+y
+bsh: fc: no command found
+fc -s a=z aa
+bsh: fc: no command found
+[	 echo one two three]
+    1  echo one two three
+    2  echo echo one two three
+    3  echo three echo echo one two three
+    4  echo three '!!' \!! "a!"
+    5  echo three '1' \!! "a!"
+    6  echo a b c d e
+    7  echo b c d c d e b c d
+    8  echo /usr/lib/libc.so.6 b
+    9  echo /usr/lib libc.so.6 /usr/lib/libc.so .6
+   10  echo aa ba
+   11  echo xx bx
+   12  echo libc.so.6
+   13  echo libc.so.6
+   14  for i in 1 2; do echo $i; done
+   15  if true; then echo "x
+y"; fi
+   16  fc -s a=z aa
+   17  fc -s a=z aa
+   18  r=$(fc -ln 1 1); echo "[$r]"
+   19  history
+r=$(fc -ln 1 1); echo "[$r]"
+history
+a
+a
+hidden
+b
+    1  echo b
+    2  history
+bsh: history: 900: history position out of range
+old1
+old2
+old3
+echo n1
+history -n
+--
+old1
+old2
+old3
+echo n1
+history -r
+--
+old1
+old2
+old3
+echo n1
+history -d 5
+--
+old3
+HISTFILESIZE=3
+echo n1
+--
+link
+644
+#
+HISTFILESIZE=2 HISTTIMEFORMAT=%s
+#
+echo n1
+--

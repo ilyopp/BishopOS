@@ -36,6 +36,7 @@ for t in "$root"/tests/libc/*.c; do
 done
 if command -v python3 > /dev/null; then
 	python3 "$root/tests/bedit.py" "$bin/bedit" || fail=$((fail + 1))
+	python3 "$root/tests/edit.py" "$bin/bsh" || fail=$((fail + 1))
 fi
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]

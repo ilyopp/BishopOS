@@ -260,10 +260,19 @@ static void node(struct pr *p, struct node *n, int ind)
 		indent(p, ind);
 		sb_puts(&p->out, "done");
 		break;
+	case N_COPROC:
+		sb_puts(&p->out, "coproc ");
+		if (n->a->type != N_SIMPLE) {
+			sb_puts(&p->out, n->name);
+			sb_putc(&p->out, ' ');
+		}
+		node(p, n->a, ind);
+		return;
 	case N_FOR:
+	case N_SELECT:
 	case N_FORA:
-		if (n->type == N_FOR) {
-			sb_puts(&p->out, "for ");
+		if (n->type != N_FORA) {
+			sb_puts(&p->out, n->type == N_FOR ? "for " : "select ");
 			sb_puts(&p->out, n->name);
 			sb_puts(&p->out, " in ");
 			if (n->nwords < 0)

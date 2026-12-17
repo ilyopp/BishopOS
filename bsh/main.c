@@ -5,7 +5,8 @@
 #include <string.h>
 #include <unistd.h>
 #include <sys/stat.h>
-#include <sys/utsname.h>
+#include <sys/ioctl.h>
+#include <termios.h>
 #include "bsh.h"
 
 int interactive;
@@ -13,6 +14,7 @@ int dash_c;
 int script_file;
 int login_shell;
 volatile int sigint;
+long history_typed;
 
 static int read_line(int fd, struct sbuf *b)
 {
@@ -35,71 +37,27 @@ static int read_line(int fd, struct sbuf *b)
 	}
 }
 
-void prompt_text(const char *ps, struct sbuf *out)
+static void prompt_hooks(void)
 {
-	struct utsname u;
-	const char *home = var_get("HOME"), *cwd, *p, *v;
-	size_t hl;
-
-	for (p = ps; *p; p++) {
-		if (*p != '\\' || !p[1]) {
-			sb_putc(out, *p);
-			continue;
-		}
-		switch (*++p) {
-		case 'u':
-			v = var_get("USER");
-			sb_puts(out, v ? v : getuid() ? "user" : "root");
-			break;
-		case 'h':
-		case 'H':
-			if (uname(&u) < 0)
-				strcpy(u.nodename, "bishop");
-			if (*p == 'h' && strchr(u.nodename, '.'))
-				*strchr(u.nodename, '.') = 0;
-			sb_puts(out, u.nodename);
-			break;
-		case 'w':
-		case 'W':
-			cwd = *cwd_get() ? cwd_get() : "?";
-			hl = home ? strlen(home) : 0;
-			if (*p == 'W') {
-				v = strrchr(cwd, '/');
-				sb_puts(out, home && !strcmp(cwd, home) ? "~" : v && v[1] ? v + 1 : cwd);
-			} else if (hl > 1 && !strncmp(cwd, home, hl) && (!cwd[hl] || cwd[hl] == '/')) {
-				sb_putc(out, '~');
-				sb_puts(out, cwd + hl);
-			} else {
-				sb_puts(out, cwd);
-			}
-			break;
-		case '$':
-			sb_putc(out, getuid() ? '$' : '#');
-			break;
-		case 's':
-			sb_puts(out, "bsh");
-			break;
-		case 'v':
-		case 'V':
-			sb_puts(out, "1.0");
-			break;
-		case 'n':
-			sb_putc(out, '\n');
-			break;
-		case 'e':
-			sb_putc(out, 27);
-			break;
-		case '[':
-		case ']':
-			break;
-		case '\\':
-			sb_putc(out, '\\');
-			break;
-		default:
-			sb_putc(out, '\\');
-			sb_putc(out, *p);
-		}
+	struct winsize ws;
+	char num[16], **cmds, **keys;
+	int i, n, st = status;
+	if (option_shopt("checkwinsize") && ioctl(2, TIOCGWINSZ, &ws) == 0 && ws.ws_col) {
+		snprintf(num, sizeof num, "%d", ws.ws_col);
+		var_set("COLUMNS", num, 0);
+		snprintf(num, sizeof num, "%d", ws.ws_row);
+		var_set("LINES", num, 0);
 	}
+	n = arr_list("PROMPT_COMMAND", &cmds, &keys);
+	for (i = 0; i < n; i++) {
+		status = st;
+		run_source(cmds[i], NULL);
+		free(cmds[i]);
+		free(keys[i]);
+	}
+	free(cmds);
+	free(keys);
+	status = st;
 }
 
 static void source_if(const char *dir, const char *name)
@@ -120,9 +78,11 @@ static void source_if(const char *dir, const char *name)
 
 static void interactive_loop(void)
 {
-	static char line[LINE_MAX];
+	struct sbuf line = { 0 };
+	size_t used;
 	struct sbuf buf = { 0 }, ps = { 0 };
 	const char *p1;
+	char *text;
 	int r;
 
 	for (;;) {
@@ -130,16 +90,19 @@ static void interactive_loop(void)
 		ps.len = 0;
 		if (buf.len) {
 			p1 = var_get("PS2");
-			sb_puts(&ps, p1 ? p1 : "> ");
+			prompt_text(p1 ? p1 : "> ", &ps);
 		} else {
+			prompt_hooks();
 			p1 = var_get("PS1");
 			prompt_text(p1 ? p1 : "\\h:\\w\\$ ", &ps);
 		}
 		sigint = 0;
 		cmd_seq++;
-		r = edit_line(ps.s ? ps.s : "", line, sizeof line);
+		line.len = 0;
+		r = edit_line(ps.s ? ps.s : "", &line);
 		if (r == -3) {
 			write_all(2, ps.s, ps.len);
+			used = buf.len;
 			r = read_line(0, &buf);
 			if (r <= 0 && !buf.len)
 				break;
@@ -155,13 +118,42 @@ static void interactive_loop(void)
 			buf.len = 0;
 			continue;
 		} else {
-			sb_puts(&buf, line);
+			used = buf.len;
+			sb_puts(&buf, line.s ? line.s : "");
 			sb_putc(&buf, '\n');
+		}
+		if (option_get("histexpand") && buf.len > used) {
+			r = history_expand(buf.s + used, &text);
+			if (r < 0) {
+				buf.len = 0;
+				status = 1;
+				continue;
+			}
+			if (r)
+				write_all(2, text, strlen(text));
+			if (r == 2) {
+				history_add(text);
+				free(text);
+				buf.len = 0;
+				continue;
+			}
+			buf.len = used;
+			sb_puts(&buf, text);
+			free(text);
 		}
 		if (check_source(buf.s, NULL) == P_INCOMPLETE)
 			continue;
-		history_add(buf.s);
+		if (option_get("history")) {
+			r = history_count() + history_base();
+			history_add(buf.s);
+			history_typed = r != history_count() + history_base() ? cmd_seq : 0;
+		}
 		sigint = 0;
+		if ((p1 = var_get("PS0"))) {
+			ps.len = 0;
+			prompt_text(p1, &ps);
+			write_all(2, ps.s ? ps.s : "", ps.len);
+		}
 		run_source(buf.s, NULL);
 		buf.len = 0;
 		buf.s[0] = 0;
@@ -169,6 +161,7 @@ static void interactive_loop(void)
 	dprintf(2, "exit\n");
 	free(buf.s);
 	free(ps.s);
+	free(line.s);
 }
 
 static void stream_loop(int fd, const char *name)
@@ -298,6 +291,8 @@ int main(int argc, char **argv)
 	login_shell = login;
 	if (interactive) {
 		shopts[SO_ALIASES] = 1;
+		option_set("bsh", "history", 1);
+		option_set("bsh", "histexpand", 1);
 		signals_init();
 		job_init();
 		if (login) {

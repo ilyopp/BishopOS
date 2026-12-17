@@ -1,0 +1,21 @@
+printf '2\n\nx\n9\n1\n' | { PS3='pick> '; select x in a "b c" d; do echo "[$x] $REPLY"; [ "$REPLY" = 1 ] && break; done; echo rc=$?; } 2>&1
+echo 3 | { select x in one two three; do echo $x; done 2>/dev/null; echo "rc=$?"; }
+set -- p q; echo 2 | { select y; do echo $y; break; done; } 2>/dev/null; select z in; do echo no; done; echo $?
+f() { select a in {1..25}; do echo $a; break; done; echo 1; }; declare -f f; echo 12 | COLUMNS=40 f 2>&1
+coproc { while read l; do echo "<$l>"; done; }; echo hi >&${COPROC[1]}; read r <&${COPROC[0]}; echo $r
+[ $COPROC_PID = $! ] && echo same; exec {COPROC[1]}>&-; wait; echo "${#COPROC[@]}"
+coproc CAT { cat; }; echo a >&"${CAT[1]}"; read -u ${CAT[0]} v; echo $v
+g() { coproc X { cat; }; coproc cat -n; }; declare -f g; eval "exec ${CAT[1]}>&-"; wait $CAT_PID; echo $?
+compgen -W 'alpha beta alto "a b"' al; compgen -W 'x y' z; echo $?; compgen -k fu
+v_one=1; v_two=2; compgen -v v_; foo1() { :; }; foo2() { :; }; compgen -A function foo
+touch ab.c ab.h; mkdir abd; compgen -f ab | sort; compgen -d ab; compgen -G '*.c'
+compgen -W 'a b c' -X b; compgen -W 'a b c' -X '!b'; compgen -P '<' -S '>' -W 'q r'
+IFS=,; compgen -W 'one two,three' ; unset IFS
+complete -W 'start stop' svc; complete -F _f -o nospace cmd; complete -p; complete -p svc; complete -r svc
+complete -p svc 2>/dev/null; echo $?; _g() { COMPREPLY=(x$2 y$2); }; compgen -F _g zz 2>/dev/null
+complete -A file -X '*.o' cc; complete -p cc; compopt +o nospace cmd; complete -p cmd; complete -D -W x; complete -p -D
+history -s 'echo one'; history -s 'echo two'; history; fc -l; fc -ln 1 1; history -d 1; history; history -c; history
+history -p 'a b'; history -w h; echo $?; history -s zz; history -a h; cat h
+x='\W \$ $(echo hi) \\ \101'; mkdir '$(echo no)'; cd '$(echo no)'; echo "${x@P}"; cd ..
+coproc A { cat; }; { coproc B { cat; }; } 2>/dev/null; exec {A[1]}>&-; read -t 3 -u ${A[0]}; echo $?; exec {B[1]}>&-; wait
+(ulimit -n 40; coproc cat) 2>/dev/null; echo $?

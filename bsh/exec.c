@@ -122,11 +122,8 @@ void trace_line(const char *text)
 	if (!opt_xtrace)
 		return;
 	opt_xtrace = 0;
-	if (ps4 && strchr(ps4, '\\'))
-		prompt_text(ps4, &pre);
-	else
-		sb_puts(&pre, ps4 ? ps4 : "");
-	p = pre.s && strpbrk(pre.s, "$`") ? expand_heredoc(pre.s) : xstrdup(pre.s ? pre.s : "");
+	prompt_text(ps4 ? ps4 : "", &pre);
+	p = pre.s ? sb_take(&pre) : xstrdup("");
 	opt_xtrace = 1;
 	exp_failed = failed;
 	cmdsub_status = sub;
@@ -156,8 +153,12 @@ static int stopped(void)
 	return brk || cont || returning || abort_line || (interactive && sigint);
 }
 
+static const long *timed;
+static int timed_posix;
+
 static void in_child(void)
 {
+	timed = NULL;
 	trap_reset_child();
 	if (jc) {
 		signal(SIGTSTP, SIG_DFL);
@@ -173,7 +174,11 @@ static void in_child(void)
 
 void shell_exit(int code)
 {
+	const long *from = timed;
 	status = code;
+	timed = NULL;
+	if (from)
+		time_print(from, timed_posix);
 	trap_exit();
 	if (getpid() != shell_pid)
 		_exit(code);
@@ -261,6 +266,11 @@ int func_unset(const char *name)
 	return 1;
 }
 
+const char *func_name(int i)
+{
+	return i < nfuncs ? funcs[i].name : NULL;
+}
+
 void func_list(int bodies)
 {
 	int *order = xmalloc((nfuncs + 1) * sizeof *order), i, j, t;
@@ -274,6 +284,8 @@ void func_list(int bodies)
 		order[j] = t;
 	}
 	for (i = 0; i < nfuncs; i++) {
+		if (bodies > 1 && !funcs[order[i]].exported)
+			continue;
 		if (!bodies) {
 			printf("declare -f %s\n", funcs[order[i]].name);
 			continue;
@@ -281,6 +293,8 @@ void func_list(int bodies)
 		s = func_text(funcs[order[i]].name, funcs[order[i]].body);
 		fputs(s, stdout);
 		free(s);
+		if (bodies > 1)
+			printf("declare -fx %s\n", funcs[order[i]].name);
 	}
 	free(order);
 }
@@ -408,9 +422,13 @@ static int job_result(struct job *j)
 	return st < 0 ? 0 : st;
 }
 
+static void coproc_done(pid_t pid);
+
 static void job_status(pid_t pid, int st)
 {
 	int i, k;
+	if (!WIFSTOPPED(st) && !WIFCONTINUED(st))
+		coproc_done(pid);
 	for (i = 0; i < njobs; i++)
 		for (k = 0; k < jobs[i].npids; k++) {
 			if (jobs[i].pids[k] != pid || jobs[i].sts[k] >= 0)
@@ -497,6 +515,26 @@ void job_reap(void)
 }
 
 static int find_job(const char *spec);
+
+void jobs_names(int kind, const char *word, struct strv *out)
+{
+	size_t n = strlen(word);
+	char num[16];
+	int i;
+	for (i = 0; i < njobs; i++) {
+		if (jobs[i].fg || (kind == 's') > (jobs[i].stopped != 0) || (kind == 'r' && (jobs[i].stopped || jobs[i].done)))
+			continue;
+		if (*word == '%')
+			snprintf(num, sizeof num, "%%%d", jobs[i].id);
+		if (*word == '%' ? !strncmp(num, word, n) : !strncmp(jobs[i].cmd, word, n))
+			strv_push(out, *word == '%' ? xstrdup(num) : xstrndup(jobs[i].cmd, strcspn(jobs[i].cmd, " ")));
+	}
+}
+
+int jobs_count(void)
+{
+	return njobs;
+}
 
 int jobs_list(int argc, char **argv)
 {
@@ -736,6 +774,7 @@ int b_disown(int argc, char **argv)
 }
 
 static int wait_all(int argc, char **argv);
+static void coproc_sweep(void);
 
 int jobs_wait(int argc, char **argv)
 {
@@ -769,6 +808,7 @@ int jobs_wait(int argc, char **argv)
 	else
 		st = wait_all(argc - i + 1, argv + i - 1);
 	trap_restart(1);
+	coproc_sweep();
 	return st;
 }
 
@@ -1065,7 +1105,10 @@ static int keep_fd(const char *var, int fd, int owned)
 		return -1;
 	}
 	snprintf(num, sizeof num, "%d", d);
-	return ref_set(var, num, 0);
+	if (ref_set(var, num, 0) == 0)
+		return 0;
+	close(d);
+	return -1;
 }
 
 static int do_redir(struct redir *r, struct rstack *s)
@@ -1833,12 +1876,136 @@ static int run_pipe(struct node *n, int flags)
 	return st;
 }
 
+static struct coproc {
+	char *name;
+	pid_t pid;
+	int in, out;
+	int ended;
+} *coprocs;
+static int ncoprocs;
+
+static void coproc_done(pid_t pid)
+{
+	int i;
+	for (i = 0; i < ncoprocs; i++)
+		if (coprocs[i].pid == pid)
+			coprocs[i].ended = 1;
+}
+
+static void coproc_close(int i)
+{
+	const char *v;
+	int k;
+	for (k = 0; k < 2; k++) {
+		int fd = k ? coprocs[i].out : coprocs[i].in;
+		v = arr_get(coprocs[i].name, k, NULL);
+		if (fd >= 0 && v && atoi(v) == fd)
+			close(fd);
+	}
+}
+
+static void coproc_sweep(void)
+{
+	struct sbuf b = { 0 };
+	const char *v;
+	int i;
+	for (i = ncoprocs - 1; i >= 0; i--) {
+		if (!coprocs[i].ended)
+			continue;
+		coproc_close(i);
+		sb_puts(&b, coprocs[i].name);
+		sb_puts(&b, "_PID");
+		v = var_get(b.s);
+		if (v && atoi(v) == coprocs[i].pid) {
+			var_unset(coprocs[i].name);
+			var_unset(b.s);
+		}
+		b.len = 0;
+		free(coprocs[i].name);
+		coprocs[i] = coprocs[--ncoprocs];
+	}
+	free(b.s);
+}
+
+static int high_fd(int fd)
+{
+	int d = fcntl(fd, F_DUPFD_CLOEXEC, 50);
+	return d < 0 ? fcntl(fd, F_DUPFD_CLOEXEC, 10) : d;
+}
+
+static int coproc_start(const char *name, int *fds)
+{
+	int p[2], q[2], i;
+	coproc_sweep();
+	for (i = 0; i < ncoprocs; i++)
+		sherr("warning: coproc [%d:%s] still exists\n", (int)coprocs[i].pid, coprocs[i].name);
+	if (pipe(p) < 0) {
+		sherr("pipe: %s\n", strerror(errno));
+		return -1;
+	}
+	if (pipe(q) < 0) {
+		sherr("pipe: %s\n", strerror(errno));
+		close(p[0]);
+		close(p[1]);
+		return -1;
+	}
+	fds[0] = high_fd(q[0]);
+	fds[1] = high_fd(p[1]);
+	fds[2] = high_fd(p[0]);
+	fds[3] = high_fd(q[1]);
+	close(p[0]);
+	close(p[1]);
+	close(q[0]);
+	close(q[1]);
+	for (i = 0; i < 4 && fds[i] >= 0; i++)
+		;
+	if (i < 4)
+		sherr("coproc: %s\n", strerror(errno));
+	else if (arr_clear(name, 1) == 0)
+		return 0;
+	for (i = 0; i < 4; i++)
+		if (fds[i] >= 0)
+			close(fds[i]);
+	return -1;
+}
+
+static void coproc_add(const char *name, pid_t pid, int *fds)
+{
+	struct sbuf b = { 0 };
+	char num[16];
+	int i;
+	close(fds[2]);
+	close(fds[3]);
+	for (i = 0; i < ncoprocs; i++) {
+		if (coprocs[i].in == fds[0] || coprocs[i].in == fds[1])
+			coprocs[i].in = -1;
+		if (coprocs[i].out == fds[0] || coprocs[i].out == fds[1])
+			coprocs[i].out = -1;
+	}
+	for (i = 0; i < 2; i++) {
+		snprintf(num, sizeof num, "%d", fds[i]);
+		arr_set(name, i, NULL, num, 0);
+	}
+	sb_puts(&b, name);
+	sb_puts(&b, "_PID");
+	snprintf(num, sizeof num, "%d", (int)pid);
+	var_set(b.s, num, 0);
+	free(b.s);
+	coprocs = xrealloc(coprocs, (ncoprocs + 1) * sizeof *coprocs);
+	coprocs[ncoprocs++] = (struct coproc){ xstrdup(name), pid, fds[0], fds[1], 0 };
+}
+
 static int run_bg(struct node *n)
 {
-	pid_t pid = fork();
-	int fd, id;
+	pid_t pid;
+	int fd, id, fds[4], co = n->type == N_COPROC;
+	if (co && coproc_start(n->name, fds) < 0)
+		return 1;
+	pid = fork();
 	if (pid < 0) {
 		sherr("fork: %s\n", strerror(errno));
+		for (fd = 0; co && fd < 4; fd++)
+			close(fds[fd]);
 		return 1;
 	}
 	if (pid == 0) {
@@ -1849,7 +2016,15 @@ static int run_bg(struct node *n)
 			signal(SIGINT, SIG_IGN);
 			signal(SIGQUIT, SIG_IGN);
 		}
-		if (!was) {
+		if (co) {
+			for (fd = 0; fd < ncoprocs; fd++)
+				if (coprocs[fd].in != fds[0] && coprocs[fd].out != fds[1])
+					coproc_close(fd);
+			dup2(fds[2], 0);
+			dup2(fds[3], 1);
+			for (fd = 0; fd < 4; fd++)
+				close(fds[fd]);
+		} else if (!was) {
 			fd = open("/dev/null", O_RDONLY);
 			if (fd > 0) {
 				dup2(fd, 0);
@@ -1861,7 +2036,9 @@ static int run_bg(struct node *n)
 	}
 	last_bg = pid;
 	job_parent(pid, 0);
-	id = new_job(&pid, 1, jc ? pid : 0, node_line(n->a), 0);
+	if (co)
+		coproc_add(n->name, pid, fds);
+	id = new_job(&pid, 1, jc ? pid : 0, node_line(co ? n : n->a), 0);
 	if (interactive)
 		dprintf(2, "[%d] %d\n", id, (int)pid);
 	return 0;
@@ -1901,23 +2078,126 @@ static int loop_end(void)
 	return interactive && sigint;
 }
 
+static int loop_items(struct node *n, struct strv *items)
+{
+	int i;
+	if (n->nwords < 0) {
+		for (i = 0; i < pos_n; i++)
+			strv_push(items, xstrdup(pos_v[i]));
+		return 0;
+	}
+	exp_failed = 0;
+	for (i = 0; i < n->nwords; i++)
+		expand_fields(n->words[i], items);
+	if (exp_failed)
+		strv_free(items);
+	return exp_failed ? -1 : 0;
+}
+
+static int digits(int n)
+{
+	int d = 1;
+	while (n /= 10)
+		d++;
+	return d;
+}
+
+static int text_width(const char *s)
+{
+	int w = 0;
+	for (; *s; s++)
+		w += (*s & 0xC0) != 0x80;
+	return w;
+}
+
+static void select_menu(struct strv *items)
+{
+	struct sbuf o = { 0 };
+	char num[32];
+	int i, k, w, max = 0, rows, cols, at, end;
+	for (i = 0; i < items->n; i++)
+		if ((w = text_width(items->v[i])) > max)
+			max = w;
+	max += digits(items->n) + 4;
+	cols = term_width() / max;
+	if (cols < 1)
+		cols = 1;
+	rows = (items->n + cols - 1) / cols;
+	if (rows == 1)
+		rows = items->n;
+	for (i = 0; i < rows; i++) {
+		at = 0;
+		for (k = i; k < items->n; k += rows) {
+			end = k - i;
+			end = end / rows * max;
+			while (at < end) {
+				int tab = at / 8 != end / 8;
+				sb_putc(&o, tab ? '\t' : ' ');
+				at += tab ? 8 - at % 8 : 1;
+			}
+			w = k == i ? digits(rows) : digits(items->n);
+			snprintf(num, sizeof num, "%*d) ", w, k + 1);
+			sb_puts(&o, num);
+			sb_puts(&o, items->v[k]);
+			at += w + 2 + text_width(items->v[k]);
+		}
+		sb_putc(&o, '\n');
+	}
+	write_all(2, o.s, o.len);
+	free(o.s);
+}
+
+static int run_select(struct node *n, int flags)
+{
+	struct strv items = { 0 };
+	const char *ps, *reply;
+	int st = 0, show = 1;
+	long k;
+	char *e;
+
+	if (loop_items(n, &items) < 0)
+		return exp_error();
+	loop_depth++;
+	while (items.n) {
+		if (show)
+			select_menu(&items);
+		ps = var_get("PS3");
+		if (!ps)
+			ps = "#? ";
+		write_all(2, ps, strlen(ps));
+		if (b_read(1, (char *[]){ "read", NULL })) {
+			if (!sigint)
+				write_all(1, "\n", 1);
+			st = sigint ? 130 : 1;
+			break;
+		}
+		reply = var_get("REPLY");
+		show = !reply || !*reply;
+		if (show)
+			continue;
+		k = strtol(reply, &e, 10);
+		if (*e || k < 1 || k > items.n)
+			k = 0;
+		if (var_set(n->name, k ? items.v[k - 1] : "", 0) < 0) {
+			st = 1;
+			break;
+		}
+		st = exec_node(n->a, flags);
+		if (loop_end() || returning)
+			break;
+	}
+	loop_depth--;
+	strv_free(&items);
+	return st;
+}
+
 static int run_for(struct node *n, int flags)
 {
 	struct strv items = { 0 };
 	int i, st = 0;
 
-	if (n->nwords < 0) {
-		for (i = 0; i < pos_n; i++)
-			strv_push(&items, xstrdup(pos_v[i]));
-	} else {
-		exp_failed = 0;
-		for (i = 0; i < n->nwords; i++)
-			expand_fields(n->words[i], &items);
-		if (exp_failed) {
-			strv_free(&items);
-			return exp_error();
-		}
-	}
+	if (loop_items(n, &items) < 0)
+		return exp_error();
 	loop_depth++;
 	for (i = 0; i < items.n; i++) {
 		trap_run(TRAP_DEBUG);
@@ -2075,8 +2355,14 @@ static int dispatch(struct node *n, int flags)
 		return run_pipe(n, sub);
 	case N_TIME: {
 		long from[3];
+		const long *outer = timed;
+		int posix = timed_posix;
 		time_read(from);
+		timed = from;
+		timed_posix = n->nitems;
 		st = n->a ? exec_node(n->a, sub) : 0;
+		timed = outer;
+		timed_posix = posix;
 		time_print(from, n->nitems);
 		return st;
 	}
@@ -2094,6 +2380,7 @@ static int dispatch(struct node *n, int flags)
 			return status;
 		return exec_node(n->b, sub);
 	case N_BG:
+	case N_COPROC:
 		return run_bg(n);
 	case N_SUBSHELL:
 		return run_subshell(n, flags);
@@ -2113,6 +2400,8 @@ static int dispatch(struct node *n, int flags)
 		return run_while(n, sub);
 	case N_FOR:
 		return run_for(n, sub);
+	case N_SELECT:
+		return run_select(n, sub);
 	case N_FORA:
 		return run_fora(n, sub);
 	case N_CASE:

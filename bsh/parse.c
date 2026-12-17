@@ -54,8 +54,14 @@ struct parser {
 
 static const char *const reserved[] = {
 	"if", "then", "elif", "else", "fi", "do", "done", "case", "esac",
-	"while", "until", "for", "in", "{", "}", "!", "function", "[[", "]]", "time", NULL,
+	"while", "until", "for", "in", "{", "}", "!", "function", "[[", "]]", "time", "select", "coproc",
+	NULL,
 };
+
+const char *reserved_name(int i)
+{
+	return reserved[i];
+}
 
 int is_reserved(const char *s)
 {
@@ -993,16 +999,25 @@ static int valid_fname(const char *w)
 	return *w && plain_word(w) && !strchr(w, '=') && !is_reserved(w);
 }
 
+static int compound_start(struct tok *t)
+{
+	static const char *const w[] = { "if", "while", "until", "for", "select", "case", "{", "[[", NULL };
+	int i;
+	if (t->type == T_LPAREN || t->type == T_ARITH)
+		return 1;
+	for (i = 0; t->type == T_WORD && w[i]; i++)
+		if (!strcmp(w[i], t->text))
+			return 1;
+	return 0;
+}
+
 static struct node *parse_compound_body(struct parser *p)
 {
 	struct node *n;
 	struct tok *t = peek(p, 1);
 	if (t->type == T_EOF)
 		incomplete(p);
-	if (t->type != T_LPAREN && !(t->type == T_WORD &&
-	    (!strcmp(t->text, "{") || !strcmp(t->text, "if") || !strcmp(t->text, "while") ||
-	     !strcmp(t->text, "until") || !strcmp(t->text, "for") || !strcmp(t->text, "case") ||
-	     !strcmp(t->text, "[["))) && t->type != T_ARITH)
+	if (!compound_start(t))
 		syntax(p);
 	n = parse_command(p);
 	return n;
@@ -1111,7 +1126,7 @@ static struct node *parse_do_done(struct parser *p)
 	return body;
 }
 
-static struct node *parse_for(struct parser *p)
+static struct node *parse_for(struct parser *p, int type)
 {
 	struct node *n;
 	struct pvec words = { 0 };
@@ -1120,7 +1135,7 @@ static struct node *parse_for(struct parser *p)
 
 	consume(p);
 	t = peek(p, 0);
-	if (t->type == T_ARITH) {
+	if (t->type == T_ARITH && type == N_FOR) {
 		n = mk(p, N_FORA);
 		text = t->text;
 		consume(p);
@@ -1145,7 +1160,7 @@ static struct node *parse_for(struct parser *p)
 			incomplete(p);
 		syntax(p);
 	}
-	n = mk(p, N_FOR);
+	n = mk(p, type);
 	n->name = t->text;
 	n->nwords = -1;
 	consume(p);
@@ -1353,6 +1368,39 @@ static struct node *parse_command(struct parser *p)
 	return n;
 }
 
+static struct node *parse_coproc(struct parser *p)
+{
+	struct node *n = mk(p, N_COPROC);
+	struct tok *t;
+	char *first, **words;
+	consume(p);
+	n->name = "COPROC";
+	t = peek(p, 1);
+	if (t->type != T_WORD || compound_start(t) || !is_name(t->text)) {
+		n->a = parse_command(p);
+		return n;
+	}
+	first = t->text;
+	consume(p);
+	t = peek(p, 1);
+	if (compound_start(t)) {
+		n->name = first;
+		n->a = parse_command(p);
+		return n;
+	}
+	if (t->type == T_WORD || t->type == T_REDIR)
+		n->a = parse_simple(p);
+	else
+		n->a = mk(p, N_SIMPLE);
+	words = arena_alloc(p->arena, (n->a->nwords + 1) * sizeof *words);
+	words[0] = first;
+	if (n->a->nwords)
+		memcpy(words + 1, n->a->words, n->a->nwords * sizeof *words);
+	n->a->words = words;
+	n->a->nwords++;
+	return n;
+}
+
 static struct node *parse_command_inner(struct parser *p, struct tok *t, const char *sw, int sl)
 {
 	struct node *n;
@@ -1381,7 +1429,7 @@ static struct node *parse_command_inner(struct parser *p, struct tok *t, const c
 		syntax(p);
 	w = t->text;
 	if (!strcmp(w, "if") || !strcmp(w, "while") || !strcmp(w, "until") || !strcmp(w, "for") ||
-	    !strcmp(w, "case") || !strcmp(w, "{")) {
+	    !strcmp(w, "select") || !strcmp(w, "case") || !strcmp(w, "{")) {
 		p->cword = w;
 		p->cline = p->line;
 	}
@@ -1392,7 +1440,11 @@ static struct node *parse_command_inner(struct parser *p, struct tok *t, const c
 	else if (!strcmp(w, "until"))
 		n = parse_loop(p, N_UNTIL);
 	else if (!strcmp(w, "for"))
-		n = parse_for(p);
+		n = parse_for(p, N_FOR);
+	else if (!strcmp(w, "select"))
+		n = parse_for(p, N_SELECT);
+	else if (!strcmp(w, "coproc"))
+		return parse_coproc(p);
 	else if (!strcmp(w, "case"))
 		n = parse_case(p);
 	else if (!strcmp(w, "[["))
@@ -1463,6 +1515,10 @@ static struct node *parse_pipeline(struct parser *p)
 		t = peek(p, 1);
 		if (t->type == T_WORD && !strcmp(t->text, "-p")) {
 			timed->nitems = 1;
+			consume(p);
+			t = peek(p, 1);
+		}
+		if (t->type == T_WORD && !strcmp(t->text, "--")) {
 			consume(p);
 			t = peek(p, 1);
 		}

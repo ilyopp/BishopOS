@@ -341,6 +341,16 @@ static int b_trap(int argc, char **argv)
 	return st;
 }
 
+const char *alias_name(int i)
+{
+	return i < naliases ? aliases[i].name : NULL;
+}
+
+const char *signal_name(int i)
+{
+	return i < (int)(sizeof signames / sizeof *signames) ? signames[i] : NULL;
+}
+
 const char *alias_get(const char *name)
 {
 	int i;
@@ -1233,6 +1243,8 @@ static int b_export(int argc, char **argv)
 			funcs = 1;
 		else if (!strcmp(argv[i], "-fn") || !strcmp(argv[i], "-nf"))
 			funcs = un = 1;
+		else if (!strcmp(argv[i], "-fp") || !strcmp(argv[i], "-pf"))
+			funcs = 1;
 		else if (!strcmp(argv[i], "--")) {
 			i++;
 			break;
@@ -1242,7 +1254,9 @@ static int b_export(int argc, char **argv)
 		}
 	}
 	if (i == argc) {
-		if (!funcs)
+		if (funcs)
+			func_list(2);
+		else
 			var_list(1);
 		return 0;
 	}
@@ -1276,7 +1290,7 @@ static int b_readonly(int argc, char **argv)
 	return st;
 }
 
-static int b_read(int argc, char **argv)
+int b_read(int argc, char **argv)
 {
 	struct sbuf line = { 0 }, esc = { 0 };
 	struct termios saved, t;
@@ -1805,22 +1819,6 @@ static int b_let(int argc, char **argv)
 	return v ? 0 : 1;
 }
 
-static int b_history(int argc, char **argv)
-{
-	int n = history_count(), i = 0;
-	if (argc > 1 && !strcmp(argv[1], "-c")) {
-		history_clear();
-		return 0;
-	}
-	if (argc > 1)
-		i = n - atoi(argv[1]);
-	if (i < 0)
-		i = 0;
-	for (; i < n; i++)
-		printf("%5d  %s\n", i + 1, history_entry(i));
-	return 0;
-}
-
 static int b_getopts(int argc, char **argv)
 {
 	static int sub = 1, last = -1;
@@ -1954,9 +1952,10 @@ static const struct {
 	builtin_fn fn;
 } table[] = {
 	{ ":", b_colon }, { ".", b_source }, { "[", b_test }, { "alias", b_alias },
-	{ "break", b_break }, { "builtin", b_builtin }, { "caller", b_caller }, { "cd", b_cd }, { "command", b_command }, { "continue", b_continue },
+	{ "bind", b_bind }, { "break", b_break }, { "builtin", b_builtin }, { "caller", b_caller }, { "cd", b_cd }, { "command", b_command }, { "compgen", b_compgen }, { "complete", b_complete }, { "compopt", b_compopt },
+	{ "continue", b_continue },
 	{ "declare", b_declare }, { "dirs", b_dirs }, { "disown", b_disown }, { "echo", b_echo }, { "enable", b_enable }, { "eval", b_eval }, { "exec", b_exec_stub },
-	{ "exit", b_exit }, { "export", b_export }, { "false", b_false }, { "getopts", b_getopts },
+	{ "exit", b_exit }, { "export", b_export }, { "fc", b_fc }, { "false", b_false }, { "getopts", b_getopts },
 	{ "hash", b_hash }, { "help", b_help }, { "history", b_history }, { "jobs", b_jobs }, { "fg", b_fg }, { "bg", b_bg }, { "kill", b_kill },
 	{ "let", b_let }, { "local", b_declare }, { "logout", b_logout }, { "mapfile", b_mapfile },
 	{ "popd", b_popd }, { "printf", b_printf }, { "pushd", b_pushd }, { "pwd", b_pwd },

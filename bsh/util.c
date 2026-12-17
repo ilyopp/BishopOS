@@ -4,6 +4,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <sys/ioctl.h>
+#include <termios.h>
 #include "bsh.h"
 
 struct chunk {
@@ -252,4 +254,14 @@ void sherr(const char *fmt, ...)
 	vsnprintf(buf + n, sizeof buf - n, fmt, ap);
 	va_end(ap);
 	write_all(2, buf, strlen(buf));
+}
+
+int term_width(void)
+{
+	struct winsize ws;
+	const char *c = var_get("COLUMNS");
+	int n = c ? atoi(c) : 0;
+	if (n > 0)
+		return n;
+	return ioctl(2, TIOCGWINSZ, &ws) == 0 && ws.ws_col ? ws.ws_col : 80;
 }

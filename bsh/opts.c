@@ -124,6 +124,25 @@ static int change(int i, int on)
 	return 0;
 }
 
+const char *option_name(int i)
+{
+	return i < NOPTIONS ? options[i].name : NULL;
+}
+
+const char *shopt_name(int i)
+{
+	return i < NNAMES ? names[i].name : NULL;
+}
+
+int option_shopt(const char *name)
+{
+	int i;
+	for (i = 0; i < NNAMES; i++)
+		if (!strcmp(names[i].name, name))
+			return *shopt_slot(i);
+	return 0;
+}
+
 int option_set(const char *who, const char *name, int on)
 {
 	int i;

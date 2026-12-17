@@ -22,8 +22,8 @@ line.
 | `execfail`, `shift_verbose`, `sourcepath`, `xpg_echo` | details of `exec`, `shift`, `.` and `echo` |
 
 The other names that `shopt` lists are accepted so that existing startup files work, but change nothing.
-The same goes for the `set -o` options `histexpand`, `history`, `ignoreeof`, `keyword`, `monitor`, `nolog`,
-`notify`, `onecmd`, `privileged`, `emacs` and `vi`.
+The same goes for the `set -o` options `ignoreeof`, `keyword`, `monitor`, `nolog`, `notify`, `onecmd`, `privileged`,
+`emacs` and `vi`.
 
 ## Builtins worth knowing
 
@@ -43,6 +43,53 @@ The same goes for the `set -o` options `histexpand`, `history`, `ignoreeof`, `ke
 
 `trap` takes signals and `EXIT`, `ERR`, `DEBUG` and `RETURN`. `ERR` follows functions and subshells only with
 `set -E`, `DEBUG` and `RETURN` only with `set -T`.
+
+## Menus and helpers
+
+`select x in a b c; do ...; done` prints a numbered menu with the prompt `PS3`. `coproc name { ...; }` runs a
+command beside the shell, linked by `${name[0]}` (read), `${name[1]}` (write) and `name_PID`.
+
+## Line editing
+
+Arrows, `Home`, `End`, `Ctrl-A/E/K/U/W/Y/T/L`, `Alt-B/F/D/U/L/C`, `Ctrl-_` to undo, `Ctrl-R` to search the history,
+`Alt-P` or `PageUp` for the previous line that starts the same, `Alt-.` for the last argument of the previous
+line, `Ctrl-X Ctrl-E` to open the line in `$EDITOR`. Pasted text is never run before `Enter`.
+
+`bind` changes the keys, in the shell or in `~/.inputrc` (else `/etc/inputrc`):
+
+```
+bind '"\C-g": kill-whole-line'
+bind '"\C-xs": "sudo "'
+bind -x '"\C-xl": ls'
+bind 'set completion-ignore-case on'
+```
+
+`bind -l` lists the functions and `bind -p` the current keys. There is no `vi` editing mode.
+
+## Completion
+
+`Tab` completes commands, files, `$variables`, `~users` and the usual arguments of builtins. `complete` adds rules
+for a command, `compgen` prints what a rule gives, `compopt` adjusts the rule from inside a function:
+
+```
+complete -W 'start stop restart' service
+complete -F _my_function -o nospace mycommand
+```
+
+Unknown `-o` names are ignored.
+
+## History
+
+`!!`, `!42`, `!-2`, `!text`, `!?text?`, `^old^new^`, with words (`!$`, `!^`, `!*`, `!!:2-4`) and modifiers
+(`:h :t :r :e :p :q :x :s/a/b/ :gs/a/b/ :&`). `fc -l` lists, `fc` edits then runs, `fc -s a=b` runs again.
+`HISTSIZE`, `HISTFILESIZE`, `HISTFILE`, `HISTCONTROL`, `HISTIGNORE` and `HISTTIMEFORMAT` apply. Each shell adds
+its own lines at the end of the file, so several terminals do not erase each other. `set +o histexpand` turns
+`!` off.
+
+## Prompt
+
+`PS1`, `PS2` and `PS4` accept `\u \h \w \W \$ \t \A \d \D{format} \j \! \# \e \n \[ \]` and then `$variables` and
+`$(commands)`. `PROMPT_COMMAND` runs before each prompt and `PS0` shows after the line is read.
 
 ## Startup files
 

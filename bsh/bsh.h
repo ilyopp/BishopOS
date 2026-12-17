@@ -4,11 +4,9 @@
 #include <stddef.h>
 #include <sys/types.h>
 
-#define LINE_MAX 4096
-
 enum {
 	N_SIMPLE, N_PIPE, N_NOT, N_AND, N_OR, N_SEQ, N_BG, N_SUBSHELL, N_BRACE,
-	N_IF, N_WHILE, N_UNTIL, N_FOR, N_FORA, N_CASE, N_FUNC, N_ARITH, N_COND, N_TIME
+	N_IF, N_WHILE, N_UNTIL, N_FOR, N_FORA, N_CASE, N_FUNC, N_ARITH, N_COND, N_TIME, N_SELECT, N_COPROC
 };
 
 enum {
@@ -227,6 +225,7 @@ void func_list(int bodies);
 char *func_text(const char *name, struct node *fn);
 void fmt_float(struct sbuf *o, char conv, const char *flags, int width, int prec, const char *arg, int *err);
 int jobs_list(int argc, char **argv);
+int jobs_count(void);
 int job_fg(int argc, char **argv, int bg);
 void job_init(void);
 int jobs_stopped(void);
@@ -236,6 +235,7 @@ void trace_line(const char *text);
 void prompt_text(const char *ps, struct sbuf *out);
 void opts_init(void);
 int option_get(const char *name);
+int option_shopt(const char *name);
 int option_set(const char *who, const char *name, int on);
 int option_letter(char c, int on);
 void option_list(int reusable);
@@ -246,6 +246,8 @@ void opts_restore(int *v);
 extern int *local_opts;
 extern int login_shell;
 int b_cd(int argc, char **argv);
+int b_read(int argc, char **argv);
+int term_width(void);
 int b_pwd(int argc, char **argv);
 int b_dirs(int argc, char **argv);
 int b_pushd(int argc, char **argv);
@@ -288,10 +290,41 @@ void signals_init(void);
 void builtins_init(void);
 int read_file(const char *path, char **out);
 
-int edit_line(const char *prompt, char *line, size_t cap);
+int edit_line(const char *prompt, struct sbuf *line);
+const char *edit_function(int i);
+int b_bind(int argc, char **argv);
+
+struct compl {
+	struct strv v;
+	size_t start;
+	int files, nospace, nosort, again, raw;
+	char quote, close;
+};
+
+extern int completion_fold;
+void complete_at(const char *buf, size_t len, size_t pos, struct compl *c);
+void complete_files(const char *word, int mode, struct strv *out);
+int b_complete(int argc, char **argv);
+int b_compgen(int argc, char **argv);
+int b_compopt(int argc, char **argv);
+const char *alias_name(int i);
+const char *reserved_name(int i);
+const char *func_name(int i);
+const char *option_name(int i);
+const char *shopt_name(int i);
+const char *signal_name(int i);
+void jobs_names(int kind, const char *word, struct strv *out);
+void expand_words(const char *text, struct strv *out);
 void history_add(const char *line);
 void history_load(void);
 int history_count(void);
+int history_base(void);
+int history_expand(const char *line, char **out);
+char *history_last_word(int i);
+char *history_edit(const char *ed, const char *text);
+extern long history_typed;
+int b_history(int argc, char **argv);
+int b_fc(int argc, char **argv);
 const char *history_entry(int i);
 void history_clear(void);
 void history_save(void);

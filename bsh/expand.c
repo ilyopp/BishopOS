@@ -2155,6 +2155,28 @@ struct aitem {
 	int app;
 };
 
+void expand_words(const char *text, struct strv *out)
+{
+	const char *sep = ifs(), *p = text, *s, *end = text + strlen(text);
+	int keep = opt_noglob;
+	char *w;
+	opt_noglob = 1;
+	for (;;) {
+		while (*p && strchr(sep, *p))
+			p++;
+		if (!*p)
+			break;
+		for (s = p; p < end && !strchr(sep, *p); p++)
+			p = brace_skip(p, end);
+		if (p > end)
+			p = end;
+		w = xstrndup(s, p - s);
+		expand_fields(w, out);
+		free(w);
+	}
+	opt_noglob = keep;
+}
+
 int expand_array_list(const char *name, const char *raw, int append)
 {
 	struct strv items = { 0 }, fields = { 0 };
