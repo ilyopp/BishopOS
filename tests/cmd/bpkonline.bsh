@@ -1,0 +1,27 @@
+mkdir -p r/hi pub root/etc/bpk/keys/bishop
+mk() {
+	printf '%s\n' name=hi "version=$1" 'desc="Says hi"' "package() { mkdir -p \"\$PKG/usr/bin\"; echo 'echo hi $1' > \"\$PKG/usr/bin/hi\"; chmod 755 \"\$PKG/usr/bin/hi\"; }" > r/hi/recipe
+	bpk build -o pub r/hi > /dev/null && bpk index pub
+}
+bpk keygen key > root/etc/bpk/keys/bishop/test.pub; echo st=$? $(stat -c %a key)
+bpk keygen key 2>&1
+bpk keygen other > other.pub
+echo "repo file://$PWD/pub" > root/etc/bpk.conf
+mk 1.0
+bpk -r root update 2>&1 | sed "s|$PWD|W|"
+bpk sign key pub | cut -c1-6
+bpk -r root update; echo st=$?
+bpk -r root install hi; sh root/usr/bin/hi
+cp pub/INDEX.sig old.sig; cp pub/INDEX old.ix
+mk 2.0; bpk sign other pub > /dev/null
+bpk -r root update 2>&1 | sed "s|$PWD|W|"
+bpk sign key pub > /dev/null; sed -i 's/Says hi/Says ho/' pub/INDEX
+bpk -r root update 2>&1 | sed "s|$PWD|W|"
+mk 2.0; bpk sign key pub > /dev/null
+bpk -r root update; bpk -r root upgrade; sh root/usr/bin/hi; ls root/var/lib/bpk/downloads
+cp pub/INDEX.sig cur.sig; cp pub/INDEX cur.ix; cp old.sig pub/INDEX.sig; cp old.ix pub/INDEX
+bpk -r root update 2>&1 | sed "s|$PWD|W|"
+cp cur.sig pub/INDEX.sig; mk 3.0; bpk sign key pub > /dev/null; echo junk >> pub/hi-3.0-1.bpk
+bpk -r root update; bpk -r root upgrade 2>&1 | sed 's|/[^ ]*/|.../|'; sh root/usr/bin/hi
+rm pub/INDEX.sig; bpk -r root update 2>&1 | sed "s|$PWD|W|"
+bpk sign nothere pub 2>&1

@@ -1190,11 +1190,14 @@ static int pkg_newer(const char *v1, const char *r1, const char *v2, const char 
 	return a > b ? 1 : a < b ? -1 : 0;
 }
 
-static void load_repo(const char *dir)
+static void load_repo(const char *dir, const char *base)
 {
 	char *path = fmt("%s/INDEX", dir), *text = read_file(path), *line, *next;
 	if (!text) {
-		warn("%s: no package index (run 'bpk index %s')", dir, dir);
+		if (base != dir)
+			warn("%s: no package list yet (run 'bpk update')", base);
+		else
+			warn("%s: no package index (run 'bpk index %s')", dir, dir);
 		free(path);
 		return;
 	}
@@ -1214,7 +1217,7 @@ static void load_repo(const char *dir)
 			p = t + 1;
 		}
 		if (i < 6 || !valid_name(f[0]) || !valid_version(f[1]) || !valid_release(f[2]) || strlen(f[3]) != 64 ||
-		    strchr(f[4], '/')) {
+		    strchr(f[4], '/') || f[4][0] == '.') {
 			warn("%s: skipping a malformed index line", path);
 			continue;
 		}
@@ -1225,7 +1228,7 @@ static void load_repo(const char *dir)
 		rp->version = xstrdup(f[1]);
 		rp->release = xstrdup(f[2]);
 		rp->sha = xstrdup(f[3]);
-		rp->file = fmt("%s/%s", dir, f[4]);
+		rp->file = fmt("%s/%s", base, f[4]);
 		for (p = f[5]; *p; p++)
 			if (*p == ',')
 				*p = ' ';
@@ -1246,7 +1249,7 @@ static void load_repos(void)
 	conf = fmt("%s/etc/bpk.conf", root);
 	text = read_file(conf);
 	for (i = 0; i < nextra; i++)
-		load_repo(extra_repos[i]);
+		load_repo(extra_repos[i], extra_repos[i]);
 	for (line = text; line && *line; line = next) {
 		next = strchr(line, '\n');
 		if (next)
@@ -1257,9 +1260,10 @@ static void load_repos(void)
 			char *dir = line + 5, *abs;
 			while (*dir == ' ' || *dir == '\t')
 				dir++;
-			abs = *dir == '/' ? fmt("%s%s", root, dir) : NULL;
+			dir[strcspn(dir, " \t")] = 0;
+			abs = *dir == '/' ? fmt("%s%s", root, dir) : repo_remote(dir) ? repo_cache(dir) : NULL;
 			if (abs)
-				load_repo(abs);
+				load_repo(abs, *dir == '/' ? abs : dir);
 			else
 				warn("%s: repository paths must be absolute", conf);
 			free(abs);
@@ -1368,7 +1372,17 @@ static int run_plan(struct plan *pl, char **files, int nfiles)
 		batch[pl->n + k] = xstrdup(info[k]->name);
 	}
 	for (i = 0; i < pl->n; i++)
+		if (repo_remote(pl->v[i]->file)) {
+			char *url = pl->v[i]->file;
+			printf("downloading %s\n", strrchr(url, '/') + 1);
+			pl->v[i]->file = repo_fetch(url);
+			free(url);
+		}
+	for (i = 0; i < pl->n; i++) {
 		install_one(pl->v[i]->file, pl->v[i]->sha, batch, pl->n + nfiles);
+		if (!strncmp(pl->v[i]->file, root, strlen(root)) && strstr(pl->v[i]->file, "/" DB_DIR "/downloads/"))
+			unlink(pl->v[i]->file);
+	}
 	while (left) {
 		int progress = 0;
 		for (k = 0; k < nfiles; k++) {
@@ -2231,9 +2245,11 @@ static void usage(void)
 		   "  install name|source/name|file.bpk...\n"
 		   "                              install packages and their dependencies\n"
 		   "  upgrade                     upgrade every package with a newer version\n"
-		   "  update [source...]          download the package lists of foreign sources\n"
+		   "  update [source...]          download the package lists of online repositories and sources\n"
 		   "  search [word...]            list packages available in the repositories\n"
 		   "  index dir                   write the index of a package directory\n"
+		   "  keygen secret-key-file      make a key to sign a repository\n"
+		   "  sign secret-key-file dir    sign the index of a repository\n"
 		   "  remove name...              remove packages\n"
 		   "  autoremove                  remove foreign packages nothing needs any more\n"
 		   "  run source [command...]     run a command in the view of a foreign source\n"
@@ -2289,7 +2305,7 @@ int main(int argc, char **argv)
 	umask(022);
 	if (strcmp(cmd, "build") && strcmp(cmd, "install") && strcmp(cmd, "remove") && strcmp(cmd, "upgrade") &&
 	    strcmp(cmd, "autoremove") &&
-	    strcmp(cmd, "index")) {
+	    strcmp(cmd, "index") && strcmp(cmd, "sign") && strcmp(cmd, "keygen")) {
 		char *j = journal_path();
 		struct stat st;
 		if (lstat(j, &st) == 0)
@@ -2310,6 +2326,10 @@ int main(int argc, char **argv)
 		return cmd_search(argc, argv);
 	if (!strcmp(cmd, "index"))
 		return cmd_index(argc, argv);
+	if (!strcmp(cmd, "sign"))
+		return cmd_sign(argc, argv);
+	if (!strcmp(cmd, "keygen"))
+		return cmd_keygen(argc, argv);
 	if (!strcmp(cmd, "remove"))
 		return cmd_remove(argc, argv);
 	if (!strcmp(cmd, "autoremove"))

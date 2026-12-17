@@ -547,12 +547,14 @@ static void update_one(struct source *s)
 
 int cmd_update(int argc, char **argv)
 {
-	int i;
+	int i, bad = 0, nrem = 0;
 	setup_db();
 	lock_db();
 	load_sources();
-	if (!nsources)
-		die("no source in /etc/bpk.conf (add 'source NAME TYPE URL ARGS...')");
+	if (!argc)
+		nrem = repo_update_all(&bad);
+	if (!nsources && !nrem)
+		die("no online repository or source in /etc/bpk.conf (add 'repo URL' or 'source NAME TYPE URL ARGS...')");
 	if (!argc)
 		for (i = 0; i < nsources; i++)
 			update_one(&sources[i]);
@@ -562,7 +564,7 @@ int cmd_update(int argc, char **argv)
 			die("%s: no such source", argv[i]);
 		update_one(s);
 	}
-	return 0;
+	return bad;
 }
 
 int foreign_search(int argc, char **argv)

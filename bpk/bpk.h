@@ -66,6 +66,12 @@ void free_all(char **names, int n, struct pkg **all);
 void copy_file(const char *src, const char *dst);
 void install_staged(char *staging, struct pkg *p, char **batch, int nbatch);
 int remove_packages(int argc, char **argv);
+int repo_remote(const char *);
+char *repo_cache(const char *url);
+char *repo_fetch(const char *url);
+int repo_update_all(int *bad);
+int cmd_sign(int argc, char **argv);
+int cmd_keygen(int argc, char **argv);
 int is_foreign_spec(const char *);
 const char *pkg_ver(const struct pkg *);
 

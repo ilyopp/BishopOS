@@ -1,0 +1,23 @@
+st=0 600
+bpk: key: File exists
+1 package indexed
+bpk: file://W/pub: download failed, the previous package list stays
+signed
+st=0
+downloading hi-1.0-1.bpk
+installed hi 1.0-1
+hi 1.0
+2 packages indexed
+bpk: file://W/pub: the package list is not signed by a trusted key, it is ignored
+bpk: file://W/pub: the package list is not signed by a trusted key, it is ignored
+2 packages indexed
+downloading hi-2.0-1.bpk
+upgraded hi 1.0-1 -> 2.0-1
+hi 2.0
+bpk: file://W/pub: the package list is older than the one already accepted, it is ignored
+3 packages indexed
+downloading hi-3.0-1.bpk
+bpk: root.../hi-3.0-1.bpk: checksum does not match the repository index
+hi 2.0
+bpk: file://W/pub: download failed, the previous package list stays
+bpk: nothere: not a bpk secret key
