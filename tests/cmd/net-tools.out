@@ -1,0 +1,19 @@
+0
+exchanged
+1
+over udp
+1
+nc: connect to 127.0.0.1 port 28473 (tcp) failed: Connection refused
+nc: invalid port: 0
+1
+traceroute to 127.0.0.1 (127.0.0.1), 30 hops max
+ 1  127.0.0.1  T  T  T
+lo: flags=73<UP,LOOPBACK,RUNNING>  mtu 65536
+        inet 127.0.0.1  netmask 255.0.0.0
+ifconfig: nothere: No such device
+1
+ifconfig: invalid address: 300.1.1.1
+route: invalid netmask: 255.0.255.0
+arp: invalid hardware address: zz:00
+host: unknown record type: NOPE
+1

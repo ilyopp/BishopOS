@@ -19,6 +19,7 @@
 #define SYS_accept 43
 #define SYS_sendto 44
 #define SYS_recvfrom 45
+#define SYS_recvmsg 47
 #define SYS_shutdown 48
 #define SYS_bind 49
 #define SYS_listen 50
@@ -60,6 +61,11 @@ ssize_t sendto(int fd, const void *b, size_t n, int flags, const struct sockaddr
 ssize_t recvfrom(int fd, void *b, size_t n, int flags, struct sockaddr *a, socklen_t *l)
 {
 	return syscall6(SYS_recvfrom, fd, b, n, flags, a, l);
+}
+
+ssize_t recvmsg(int fd, struct msghdr *m, int flags)
+{
+	return syscall3(SYS_recvmsg, fd, m, flags);
 }
 
 ssize_t send(int fd, const void *b, size_t n, int flags)
@@ -130,9 +136,44 @@ int inet_pton(int af, const char *s, void *dst)
 	return 1;
 }
 
+static const char *show6(const unsigned char *b, char *dst, socklen_t size)
+{
+	char buf[INET6_ADDRSTRLEN], *p = buf;
+	int word[8], best = -1, len = 1, i, k;
+	for (i = 0; i < 8; i++)
+		word[i] = b[2 * i] << 8 | b[2 * i + 1];
+	for (i = 0; i < 8; i = k + 1) {
+		for (k = i; k < 8 && !word[k]; k++)
+			;
+		if (k - i > len) {
+			best = i;
+			len = k - i;
+		}
+	}
+	if (best == 0 && (len == 5 && word[5] == 0xffff)) {
+		snprintf(buf, sizeof buf, "::ffff:%u.%u.%u.%u", b[12], b[13], b[14], b[15]);
+	} else {
+		for (i = 0; i < 8; i++) {
+			if (i == best) {
+				p += sprintf(p, "::");
+				i += len - 1;
+				continue;
+			}
+			p += sprintf(p, i && (best < 0 || i != best + len) ? ":%x" : "%x", word[i]);
+		}
+	}
+	if (strlen(buf) >= size) {
+		errno = ENOSPC;
+		return NULL;
+	}
+	return strcpy(dst, buf);
+}
+
 const char *inet_ntop(int af, const void *src, char *dst, socklen_t size)
 {
 	const unsigned char *b = src;
+	if (af == AF_INET6)
+		return show6(b, dst, size);
 	if (af != AF_INET) {
 		errno = EAFNOSUPPORT;
 		return NULL;

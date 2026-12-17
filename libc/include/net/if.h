@@ -43,6 +43,16 @@ struct rtentry {
 	unsigned short rt_irtt;
 };
 
+struct arpreq {
+	struct sockaddr arp_pa, arp_ha;
+	int arp_flags;
+	struct sockaddr arp_netmask;
+	char arp_dev[IFNAMSIZ];
+};
+
+#define ATF_COM 0x2
+#define ATF_PERM 0x4
+
 #define RTF_UP 0x1
 #define RTF_GATEWAY 0x2
 #define RTF_HOST 0x4
@@ -61,6 +71,8 @@ struct rtentry {
 #define SIOCSIFMTU 0x8922
 #define SIOCGIFHWADDR 0x8927
 #define SIOCGIFINDEX 0x8933
+#define SIOCDARP 0x8953
+#define SIOCSARP 0x8955
 
 unsigned if_nametoindex(const char *);
 

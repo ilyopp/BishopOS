@@ -60,6 +60,11 @@ Edit it to use static addresses, skip interfaces, or start anything else at boot
 | `dhcp [-b] [-d] [-q] IFACE` | Get an address. Alone it configures once and exits; `-d` stays to renew the lease; `-b` does the same in the background, returning as soon as the first lease is set (or after two failed tries) |
 | `ping [-c N] [-i S] [-W S] [-q] HOST` | Send ICMP echo requests |
 | `wget [-q] [-O FILE] [-T S] [--max-size=BYTES] [--no-check-certificate] URL` | Download over HTTP or HTTPS, following redirects. `-O -` writes to standard output; `--max-size` stops (exit 5) once the body passes that many bytes |
+| `nc [-dnNuvz] [-p PORT] [-s ADDRESS] [-w S] HOST PORT[-PORT]`, `nc -l [-dkNuv] [-w S] [ADDRESS] PORT` | Send standard input to a TCP or UDP (`-u`) peer and print what it answers; `-N` ends the sending side at end of input, `-z` only tests the ports |
+| `ss [-46Halnptux]` | List TCP, UDP and local sockets; `-l` those waiting for connections, `-a` all, `-p` with their programs |
+| `host [-t TYPE] NAME\|ADDRESS [SERVER]` | Ask the DNS (A, AAAA, MX, NS, TXT, CNAME, PTR, SOA, SRV) |
+| `traceroute [-f FIRST] [-m HOPS] [-q PROBES] [-w S] HOST` | Show the routers on the way; needs no privilege |
+| `ifconfig`, `route`, `arp` | The older way to show and change interfaces, routes and neighbours |
 
 An interface holds one IPv4 address: `ip addr add` replaces it, `ip addr del` removes it only if it matches.
 

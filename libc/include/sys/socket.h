@@ -12,6 +12,34 @@ struct sockaddr {
 	char sa_data[14];
 };
 
+struct iovec {
+	void *iov_base;
+	size_t iov_len;
+};
+
+struct msghdr {
+	void *msg_name;
+	socklen_t msg_namelen;
+	struct iovec *msg_iov;
+	size_t msg_iovlen;
+	void *msg_control;
+	size_t msg_controllen;
+	int msg_flags;
+};
+
+struct cmsghdr {
+	size_t cmsg_len;
+	int cmsg_level, cmsg_type;
+};
+
+#define CMSG_ALIGN(n) (((n) + sizeof(size_t) - 1) & ~(sizeof(size_t) - 1))
+#define CMSG_DATA(c) ((unsigned char *)(c) + sizeof(struct cmsghdr))
+#define CMSG_FIRSTHDR(m) ((m)->msg_controllen >= sizeof(struct cmsghdr) ? (struct cmsghdr *)(m)->msg_control : NULL)
+#define CMSG_NXTHDR(m, c) ((c)->cmsg_len < sizeof(struct cmsghdr) || \
+	CMSG_ALIGN((c)->cmsg_len) + sizeof(struct cmsghdr) > \
+	(size_t)((char *)(m)->msg_control + (m)->msg_controllen - (char *)(c)) ? \
+	NULL : (struct cmsghdr *)((char *)(c) + CMSG_ALIGN((c)->cmsg_len)))
+
 struct sockaddr_storage {
 	sa_family_t ss_family;
 	char __ss_pad[118];
@@ -47,6 +75,7 @@ struct sockaddr_storage {
 
 #define MSG_PEEK 0x2
 #define MSG_DONTWAIT 0x40
+#define MSG_ERRQUEUE 0x2000
 #define MSG_NOSIGNAL 0x4000
 
 #define SHUT_RD 0
@@ -60,6 +89,7 @@ int listen(int, int);
 int accept(int, struct sockaddr *, socklen_t *);
 ssize_t send(int, const void *, size_t, int);
 ssize_t recv(int, void *, size_t, int);
+ssize_t recvmsg(int, struct msghdr *, int);
 ssize_t sendto(int, const void *, size_t, int, const struct sockaddr *, socklen_t);
 ssize_t recvfrom(int, void *, size_t, int, struct sockaddr *, socklen_t *);
 int setsockopt(int, int, int, const void *, socklen_t);

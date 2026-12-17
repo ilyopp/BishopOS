@@ -1,0 +1,21 @@
+listening() { n=0; while [ $n -lt 50 ] && [ -z "$(ss "$1" | grep -F "127.0.0.1:$2 ")" ]; do sleep 0.1; n=$((n + 1)); done; }
+seq 1 40000 > up; seq 40000 -1 1 > down
+nc -l 127.0.0.1 28471 < down > got-up &
+listening -tlnH 28471
+nc -N 127.0.0.1 28471 < up > got-down; echo $?
+wait; cmp up got-up; cmp down got-down; echo exchanged
+nc -lu -w 1 127.0.0.1 28472 > datagram &
+listening -ulnH 28472
+ss -ulnpH | grep -c '127.0.0.1:28472 .*"nc"'
+echo over udp | nc -u -w 1 127.0.0.1 28472
+wait; cat datagram
+nc -z 127.0.0.1 28473; echo $?
+nc -v -z -w 1 127.0.0.1 28473 2>&1
+nc 127.0.0.1 0 2>&1; nc -l 2> /dev/null; echo $?
+traceroute -w 1 127.0.0.1 | sed 's/[0-9.]* ms/T/g'
+ifconfig lo | head -2
+ifconfig nothere 2>&1; echo $?
+ifconfig lo 300.1.1.1 2>&1
+route add -net 10.0.0.0 netmask 255.0.255.0 gw 1.2.3.4 2>&1
+arp -s 10.0.0.1 zz:00 2>&1
+host -t NOPE x 2>&1; echo $?
