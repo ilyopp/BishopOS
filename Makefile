@@ -264,6 +264,7 @@ $(DISK): | $(DISKROOT).tar
 disk: $(DISK)
 
 disk-update: $(DISKROOT).tar $(DISK)
+	e2fsck -fy $(DISK) > /dev/null || [ $$? -eq 1 ]
 	{ cd $(DISKROOT) && for d in $$(find bin sbin usr var/cache -type d); do \
 		debugfs -R "stat /$$d" $(CURDIR)/$(DISK) 2>/dev/null | grep -q 'Type: directory' || echo "mkdir /$$d"; \
 		echo "sif /$$d uid 0"; echo "sif /$$d gid 0"; echo "sif /$$d mode 0x$$(stat -c %f $$d)"; \
