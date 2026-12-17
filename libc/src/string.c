@@ -42,11 +42,19 @@ int memcmp(const void *a, const void *b, size_t n)
 	return 0;
 }
 
+typedef unsigned long __attribute__((may_alias)) word;
+
 size_t strlen(const char *s)
 {
 	const char *p = s;
-	while (*p)
-		p++;
+	const word *w;
+	for (; (unsigned long)p & 7; p++)
+		if (!*p)
+			return p - s;
+	for (w = (const word *)p; !((*w - 0x0101010101010101UL) & ~*w & 0x8080808080808080UL); w++)
+		;
+	for (p = (const char *)w; *p; p++)
+		;
 	return p - s;
 }
 
