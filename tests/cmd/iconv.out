@@ -1,0 +1,28 @@
+ 68 e9 20 a4 20 bd 0a
+ 68 e9 20 80 20 9c 0a
+ 00 68 00 e9 00 20 20 ac 00 20 01 53 00 0a
+ ff fe 68 00 e9 00 20 00 ac 20 20 00 53 01 0a 00
+ ff fe 00 00 68 00 00 00 e9 00 00 00 20 00 00 00
+ ac 20 00 00 20 00 00 00 53 01 00 00 0a 00 00 00
+hiconv: u: U+00E9 before byte 3 does not exist in the target encoding
+1
+h  
+1
+he EUR oe
+   h 351          \n
+aiconv: -: invalid input before byte 2
+1
+éü
+iconv: unknown encoding 'NOPE' (iconv -l lists them)
+1
+ 3d d8 00 de
+hello
+terminal
+3
+Script started on DATE 
+hello
+terminal
+Script done on DATE [COMMAND_EXIT_CODE="3"]
+fsck: nothere: No such file or directory
+8
+NAME     LINE         TIME

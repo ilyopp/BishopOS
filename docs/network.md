@@ -62,6 +62,7 @@ Edit it to use static addresses, skip interfaces, or start anything else at boot
 | `wget [-q] [-O FILE] [-T S] [--max-size=BYTES] [--no-check-certificate] URL` | Download over HTTP or HTTPS, following redirects. `-O -` writes to standard output; `--max-size` stops (exit 5) once the body passes that many bytes |
 | `nc [-dnNuvz] [-p PORT] [-s ADDRESS] [-w S] HOST PORT[-PORT]`, `nc -l [-dkNuv] [-w S] [ADDRESS] PORT` | Send standard input to a TCP or UDP (`-u`) peer and print what it answers; `-N` ends the sending side at end of input, `-z` only tests the ports |
 | `ss [-46Halnptux]` | List TCP, UDP and local sockets; `-l` those waiting for connections, `-a` all, `-p` with their programs |
+| `netstat`, `nslookup` | Short names for `ss` (or `route`, `ifconfig`) and `host`, with the usual options |
 | `host [-t TYPE] NAME\|ADDRESS [SERVER]` | Ask the DNS (A, AAAA, MX, NS, TXT, CNAME, PTR, SOA, SRV) |
 | `traceroute [-f FIRST] [-m HOPS] [-q PROBES] [-w S] HOST` | Show the routers on the way; needs no privilege |
 | `ifconfig`, `route`, `arp` | The older way to show and change interfaces, routes and neighbours |

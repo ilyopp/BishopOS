@@ -37,3 +37,13 @@ gzip compresses to the same size as GNU gzip at every level and runs within abou
 decoders are slower than the reference libraries (xz about 2x, zstd about 1.4x) but far faster than the
 network or disk they read from. gzip, xz, zstd and sha256sum are built with `-O2`, the rest of the system
 with `-Os`.
+
+## cpio
+
+`cpio -o` packs the names read from standard input, `cpio -i` unpacks and `cpio -t` lists. Formats are `newc`
+(the default, the one the kernel wants for an initramfs) and `odc`. Extraction refuses names with `..` and never
+goes through a symbolic link. `-R 0:0` stores every file as root:
+
+```sh
+find . | cpio -o -R 0:0 | gzip > ../initramfs.gz
+```

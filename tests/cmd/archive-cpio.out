@@ -1,0 +1,42 @@
+d
+d/e
+d/e/big
+d/hard
+d/sym
+f
+215 blocks
+0
+../f
+600 2 1614834367 f
+644 1 1614834367 d/e/big
+750 1614834367 d/e
+d
+d/e
+d/e/big
+d/hard
+d/sym
+f
+214 blocks
+0
+../f
+600 2 1614834367 f
+644 1 1614834367 d/e/big
+750 1614834367 d/e
+drwxr-x---   1     0     0         0 2021-03-04 05:06 d/e
+-rw-r--r--   1     0     0    108894 2021-03-04 05:06 d/e/big
+cpio: f: not replaced, the existing one is as recent (use -u)
+changed
+one
+cpio: d/e/big: not replaced, the existing one is as recent (use -u)
+cpio: ../out/evil: name contains '..', skipped
+1
+cpio: l: not a directory, its content is skipped
+d
+evil
+f
+cpio: archive: not a newc or odc cpio archive
+2
+d
+d/e
+cpio: archive: premature end
+2

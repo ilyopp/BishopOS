@@ -1,0 +1,13 @@
+printf 'h\303\251 \342\202\254 \305\223\n' > u
+for s in ISO-8859-15 CP1252 UTF-16BE UTF-16 utf32; do iconv -t $s u | od -An -tx1; iconv -t $s u | iconv -f $s | cmp - u; done
+iconv -t ASCII u 2>&1; echo $?
+iconv -c -t ASCII u; echo $?
+iconv -t ASCII//TRANSLIT u; iconv -t latin1//IGNORE u | od -An -c
+printf 'a\377b\n' | iconv -t UTF-8 2>&1; echo $?
+printf '\202\201\n' | iconv -f cp850
+iconv -t NOPE u 2>&1; echo $?
+printf '\360\237\230\200' | iconv -t UTF-16LE | od -An -tx1
+script -q -e -c 'echo hello; [ -t 0 ] && echo terminal; exit 3' log < /dev/null; echo $?
+sed 's/on 2[^[]*/on DATE /' log
+fsck nothere 2>&1; echo $?
+who -H | head -1
