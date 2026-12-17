@@ -247,15 +247,21 @@ $(PKGDIR)/INDEX: $(STAGE)/.stamp
 packages: $(PKGDIR)/INDEX
 
 KEY          ?= $(HOME)/.config/bishop/repo.key
+UNPUBLISHED  ?= bishop-src
 RELEASE_REPO ?= $(shell sed -n 's|^https://github.com/\([^/]*/[^/]*\)/releases/.*|\1|p' recipes/REPO)
 
 release: $(PKGDIR)/INDEX
 	@v=$$(cat recipes/VERSION); if gh release view "v$$v" -R $(RELEASE_REPO) > /dev/null 2>&1; then \
 		echo "v$$v is already published: raise recipes/VERSION"; exit 1; fi
-	build/rootfs/bin/bpk sign $(KEY) $(PKGDIR)
+	rm -rf out/release
+	mkdir -p out/release
+	cp $(PKGDIR)/*.bpk out/release/
+	for p in $(UNPUBLISHED); do rm -f out/release/$$p-[0-9]*.bpk; done
+	build/rootfs/bin/bpk index out/release
+	build/rootfs/bin/bpk sign $(KEY) out/release
 	v=$$(cat recipes/VERSION); gh release create "v$$v" -R $(RELEASE_REPO) --title "Bishop OS $$v" \
 		--notes "Packages of Bishop OS $$v. Installed systems get them with: bpk update && bpk upgrade" \
-		$(PKGDIR)/*.bpk $(PKGDIR)/INDEX $(PKGDIR)/INDEX.sig
+		out/release/*.bpk out/release/INDEX out/release/INDEX.sig
 
 $(DISKROOT).tar: $(PKGDIR)/INDEX
 	rm -rf $(DISKROOT)

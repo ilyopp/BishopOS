@@ -254,7 +254,8 @@ To publish, with the GitHub command line `gh` logged in:
 
 1. raise `recipes/VERSION` (an upgrade only takes a newer version);
 2. `make release` builds the packages, signs the list with `~/.config/bishop/repo.key` (`KEY=` to change it)
-   and creates the GitHub release `vVERSION` with every package, `INDEX` and `INDEX.sig`.
+   and creates the GitHub release `vVERSION` with every package but those of `UNPUBLISHED` (`bishop-src`,
+   the source code, by default), `INDEX` and `INDEX.sig`.
 
 The key is made once with `bpk keygen ~/.config/bishop/repo.key`, which prints the public key to put in
 `recipes/bpk-keys/keys/bishop/`. Keep a copy of the secret key away from the computer: without it, no
