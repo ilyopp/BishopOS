@@ -1,9 +1,9 @@
 bpk: package path bin/known goes through something that is not a directory
 st=1
+root/bin:
+
 victim:
 known
-
-root/bin:
 bpk: package contains an unsafe path: lib/
 st=1
 bpk: package entry bin/x has a different mode than its manifest
