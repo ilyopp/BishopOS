@@ -11,6 +11,7 @@
 #include <unistd.h>
 #include <sys/file.h>
 #include <sys/stat.h>
+#include <sys/statfs.h>
 #include <sys/wait.h>
 #include "source.h"
 
@@ -1897,6 +1898,12 @@ static int cmd_owner(int argc, char **argv)
 	return ret;
 }
 
+static int no_modes(const char *path)
+{
+	struct statfs f;
+	return statfs(path, &f) == 0 && f.f_type == 0x4d44;
+}
+
 static int check_pkg(struct pkg *p)
 {
 	size_t k;
@@ -1921,7 +1928,7 @@ static int check_pkg(struct pkg *p)
 			ssize_t n = readlink(dst, t, sizeof t - 1);
 			if (n < 0 || (t[n] = 0, strcmp(t, e->data)))
 				what = "link target changed";
-		} else if (e->type == 'f' && (st.st_mode & 07777) != e->mode)
+		} else if (e->type == 'f' && (st.st_mode & 07777) != e->mode && !no_modes(dst))
 			what = "mode changed";
 		if (what) {
 			printf("%s: /%s: %s\n", p->name, e->path, what);
