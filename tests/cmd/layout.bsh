@@ -1,0 +1,15 @@
+cat > t <<'X'
+The quick brown fox jumps over the lazy dog. Then it sleeps, far away from the noise of the town, until the next morning comes.
+A second line (short).
+
+  An indented paragraph that is long enough to be folded once or twice by the
+command.
+
+> quoted text that goes on and on and on
+> and on
+X
+fmt t; fmt -w 40 t; fmt -30 -s t; fmt -t -u -w 50 t; fmt -p '>' -w 24 t
+seq 1 9 > n
+pr n | head -8 | sed 's,^2[-0-9]* [0-9:]*,DATE,'; pr -l 14 -3 -h Title n | sed 's,^2[-0-9]* [0-9:]*,DATE,'; pr -t -3 -a n; pr -t -2 -n: -w 30 n
+pr -t -m -s: n n; pr -t -d -o 2 n | head -4; pr -l 13 +3 -F n | od -c | tail -4
+pr missing; echo $?

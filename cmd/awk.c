@@ -1539,7 +1539,6 @@ static int read_record(struct input *in, char **rp, size_t *lp)
 			scan = in->pos + off;
 		}
 	}
-	/* shortcut: a regex RS reads the whole input first, fine for files, not for endless streams */
 	while (fill(in))
 		;
 	if (in->pos >= in->len)

@@ -1,0 +1,9 @@
+numfmt --to=si 999 1000 1500 123456789
+numfmt --to=iec 1023 1024 1536 1048576; numfmt --to=iec-i --suffix=B 4096
+numfmt --from=si 1K 2.5M; numfmt --from=iec 1K; numfmt --from=auto 1K 1Ki
+printf 'a 1024 x\nbb 5000000 y\n' | numfmt --field=2 --to=iec
+printf 'size:n\n2048:1\n' | numfmt -d: --header --to=iec
+numfmt --round=down --to=si 1999; numfmt --format='<%8.2f>' --to=si 123456
+numfmt --padding=-8 5 | od -c; numfmt --to-unit=1024 10240
+numfmt 1K 2> /dev/null; echo $?
+printf '1\nx\n3\n' | numfmt --invalid=fail --to=si 2> /dev/null; echo $?

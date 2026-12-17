@@ -211,7 +211,7 @@ static long apk_token(int *type, const char **s)
 			*type = T_DIGIT;
 			return -i;
 		}
-		/* fall through */
+		__attribute__((fallthrough));
 	case T_DIGIT:
 	case T_SUFFIX_NO:
 	case T_REVISION_NO:
@@ -238,7 +238,7 @@ static long apk_token(int *type, const char **s)
 			v = i;
 			break;
 		}
-		/* fall through */
+		__attribute__((fallthrough));
 	default:
 		*type = T_INVALID;
 		return -1;
