@@ -1,0 +1,56 @@
+def ABC Hello
+declare -l s="def"
+declare -u t="ABC"
+v
+51
+3 z 2 9 0 1 2
+z 2 9
+2
+z new 9
+declare -n e="arr[1]"
+ref
+[]
+3
+[]
+../attrs.bsh: line 6: declare: `1b': invalid variable name for name reference
+1
+1
+[unset]
+[out]
+out
+out
+1 2 3
+1 2
+../attrs.bsh: line 11: local: ro: readonly variable
+1
+'a b' A B A b a b x='a b' 'it'\''s' $'a\nb' a	b
+'x' 'y z' declare -a a=([0]="x" [1]="y z") 0 "x" 1 "y z" a A a b
+'aa' 'q r' a q r xa q r Aa Q r
+aab aac
+aab
+aac
+set
+unset
+key
+declare -- z=$'a\nb'
+100
+last
+last
+0 1 3
+0
+f main
+g f main 3
+[]
+../attrs.bsh: line 22: UID: readonly variable
+1
+epoch
+short
+[   1970-01]
+$'a\001\r'
+[x y  ]
+q
+142
+in:1
+out:2
+declare -n r="b"
+0 21

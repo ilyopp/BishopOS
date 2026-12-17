@@ -10,6 +10,7 @@
 
 int interactive;
 int dash_c;
+int script_file;
 volatile int sigint;
 
 static int read_line(int fd, struct sbuf *b)
@@ -33,7 +34,7 @@ static int read_line(int fd, struct sbuf *b)
 	}
 }
 
-static void prompt_text(const char *ps, struct sbuf *out)
+void prompt_text(const char *ps, struct sbuf *out)
 {
 	struct utsname u;
 	char cwd[4096];
@@ -197,18 +198,9 @@ static int set_flags(const char *s)
 {
 	int on = *s == '-';
 	for (s++; *s; s++) {
-		switch (*s) {
-		case 'e': opt_errexit = on; break;
-		case 'u': opt_nounset = on; break;
-		case 'x': opt_xtrace = on; break;
-		case 'f': opt_noglob = on; break;
-		case 'i': interactive = on; break;
-		case 'n': syntax_only = on; break;
-		case 'l':
-		case 's':
-		case 'v':
-			break;
-		default:
+		if (*s == 'i') {
+			interactive = on;
+		} else if (*s != 'l' && *s != 's' && option_letter(*s, on) < 0) {
 			dprintf(2, "bsh: -%c: invalid option\n", *s);
 			return -1;
 		}
@@ -224,8 +216,10 @@ int main(int argc, char **argv)
 	setvbuf(stdout, NULL, _IONBF, 0);
 
 	shell_pid = getpid();
-	var_init(environ);
 	arg0 = shell_name = argv[0];
+	opts_init();
+	builtins_init();
+	var_init(environ);
 	{
 		const char *base = strrchr(argv[0], '/') ? strrchr(argv[0], '/') + 1 : argv[0];
 		if (!strcmp(base, "test") || !strcmp(base, "[") || !strcmp(base, "printf") || !strcmp(base, "pwd"))
@@ -248,8 +242,20 @@ int main(int argc, char **argv)
 			continue;
 		}
 		if (!strcmp(argv[i], "-o") || !strcmp(argv[i], "+o")) {
-			if (++i < argc && !strcmp(argv[i], "pipefail"))
-				opt_pipefail = argv[i - 1][0] == '-';
+			if (++i >= argc) {
+				option_list(argv[i - 1][0] == '+');
+				return 0;
+			}
+			if (option_set("bsh", argv[i], argv[i - 1][0] == '-'))
+				return 2;
+			continue;
+		}
+		if (!strcmp(argv[i], "-O") || !strcmp(argv[i], "+O")) {
+			char *v[] = { "shopt", argv[i][0] == '-' ? "-s" : "-u", i + 1 < argc ? argv[i + 1] : NULL, NULL };
+			if (b_shopt(v[2] ? 3 : 2, v))
+				return 2;
+			if (++i >= argc)
+				return 0;
 			continue;
 		}
 		if (!strcmp(argv[i], "--login") || !strcmp(argv[i], "-l")) {
@@ -283,6 +289,7 @@ int main(int argc, char **argv)
 		}
 		if (syntax_only)
 			return check_syntax(text, file);
+		script_file = 1;
 		run_source(text, file);
 		free(text);
 		shell_exit(status);
@@ -290,6 +297,7 @@ int main(int argc, char **argv)
 	pos_set(argc - i, argv + i);
 	interactive = force_i || (isatty(0) && isatty(2));
 	if (interactive) {
+		shopts[SO_ALIASES] = 1;
 		signals_init();
 		job_init();
 		if (login) {

@@ -1,0 +1,40 @@
+trap 'echo err $? $LINENO' ERR
+false
+f(){ false; echo in; return 3; }
+f
+false || true
+! true
+(exit 5)
+x=$(false)
+true | false
+[[ a == b ]]
+((0))
+set -E
+f
+set +E
+trap 'true | true' ERR; true | false; echo "${PIPESTATUS[*]}"
+trap - ERR
+trap 'echo dbg' DEBUG
+x=1
+for i in 1 2; do echo $i; done
+f(){ echo inf; }
+f
+trap - DEBUG
+f(){ trap 'echo ret' RETURN; echo in; }; f
+trap - RETURN
+trap 'echo int' INT TERM; trap; trap -p INT; y=$(trap); echo "$y"; (trap 'q' TERM; trap)
+trap 'echo usr; trap - USR1' USR1; kill -USR1 $$; trap -p USR1
+trap - INT TERM
+(trap 'echo exit $?' EXIT; exit 3)
+(set -e; eval false || echo kept; trap 'echo E $?' ERR; f(){ false; echo no; }; f; echo no)
+echo $?
+PS4='+$x '; set -x
+a=1; b="x y"; c=$a echo hi "a b" ''
+for i in 1 2; do :; done
+case $a in 1) :;; esac
+[[ $a == 1 && -n $b || x ]]
+(( a+1 )); arr=(1 "2 3"); x=$(echo q); eval 'echo e'; echo '~' 'a#b' '#' $'\t'
+set +x
+set -v
+echo verbose
+set +v

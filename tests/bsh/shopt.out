@@ -1,0 +1,70 @@
+shopt -u nullglob
+1
+nullglob            	off
+extglob             	off
+../shopt.bsh: line 2: shopt: nonsense: invalid shell option name
+1
+a c.o d.txt l
+a.c c.o
+none
+@(a|b)
+a a.c a/1 a/b a/b/2 a/b/c a/b/c/3 b.h c.o d.txt l
+a/ a/b/ a/b/c/ l/
+a/ a/1 a/b a/b/2 a/b/c a/b/c/3
+a/1 a/b/2 a/b/c/3
+a/b/c/3
+a/ a/b/ a/b/c/
+.h a a.c b.h c.o d.txt l
+aabb p
+aabb ab
+foo.c s
+foo.c n
+ n
+ q
+ ab
+a p
+a q
+a ab
+123 n
+123 d
+12a n
+1
+2
+bbbccc aaabbb aaa-ccc Xaabbbccc aaabbYYY
+active
+literal
+always
+fold
+fold
+fold
+A.C
+a.c
+a b
+a[b]cb a&c& abbcbb a&&c&&
+alias x
+../shopt.bsh: line 33: no match: none*
+none*
+../shopt.bsh: line 35: f: cannot overwrite existing file
+c
+1
+V=3
+{a,b}
+hB
+allexport      	off
+braceexpand    	on
+emacs          	off
+errexit        	off
+set +o vi
+set +o xtrace
+../shopt.bsh: line 39: set: nothing: invalid option name
+2
+1
+0
+b
+bc
+1
+[_]
+_c _c _c
+_c_ _ca _c_
+_c_b_c _cbc _c_b_c
+___b _ab __b

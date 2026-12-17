@@ -52,12 +52,76 @@ static int src_depth;
 char *arg0 = "bsh";
 char *shell_name = "bsh";
 
+int in_cond, trace_level;
+
+static struct frame {
+	char *name;
+	const char *file;
+	int line;
+} *frames;
+static int nframes, framecap;
+
 static struct func *funcs;
 static int nfuncs, fcap;
 static struct job *jobs;
 static int njobs, jcap, cur_job, prev_job;
 static struct arena *kept;
 static int nkept;
+
+void frame_push(const char *name)
+{
+	if (nframes == framecap)
+		frames = xrealloc(frames, (framecap = framecap ? framecap * 2 : 16) * sizeof *frames);
+	frames[nframes].name = xstrdup(name);
+	frames[nframes].file = err_name;
+	frames[nframes++].line = err_line;
+	frames_dirty = 1;
+}
+
+void frame_pop(void)
+{
+	free(frames[--nframes].name);
+	frames_dirty = 1;
+}
+
+int frame_names(void)
+{
+	return func_depth ? nframes + script_file : 0;
+}
+
+const char *frame_name(int i)
+{
+	return i < nframes ? frames[nframes - 1 - i].name : "main";
+}
+
+void trace_line(const char *text)
+{
+	struct sbuf b = { 0 }, pre = { 0 };
+	const char *ps4 = var_get("PS4");
+	int i, failed = exp_failed, sub = cmdsub_status, st = status;
+	char *p;
+	if (!opt_xtrace)
+		return;
+	opt_xtrace = 0;
+	if (ps4 && strchr(ps4, '\\'))
+		prompt_text(ps4, &pre);
+	else
+		sb_puts(&pre, ps4 ? ps4 : "");
+	p = pre.s && strpbrk(pre.s, "$`") ? expand_heredoc(pre.s) : xstrdup(pre.s ? pre.s : "");
+	opt_xtrace = 1;
+	exp_failed = failed;
+	cmdsub_status = sub;
+	status = st;
+	for (i = 0; *p && i < trace_level; i++)
+		sb_putc(&b, *p);
+	sb_puts(&b, p);
+	sb_puts(&b, text);
+	sb_putc(&b, '\n');
+	write_all(2, b.s, b.len);
+	free(b.s);
+	free(pre.s);
+	free(p);
+}
 
 static int decode(int st)
 {
@@ -88,6 +152,7 @@ static void in_child(void)
 
 void shell_exit(int code)
 {
+	status = code;
 	trap_exit();
 	if (getpid() != shell_pid)
 		_exit(code);
@@ -161,6 +226,7 @@ void func_list(int bodies)
 int call_function(struct node *body, int argc, char **argv, int flags)
 {
 	struct posave ps;
+	char *traps[3];
 	int saved_loop = loop_depth, st;
 
 	if (func_depth >= 1000) {
@@ -170,12 +236,20 @@ int call_function(struct node *body, int argc, char **argv, int flags)
 	pos_save(&ps);
 	pos_set(argc - 1, argv + 1);
 	local_push();
+	frame_push(argv[0]);
 	func_depth++;
+	frames_dirty = 1;
 	loop_depth = 0;
+	trap_enter(traps);
+	if (opt_functrace)
+		trap_run(TRAP_DEBUG);
 	exec_node(body, flags & F_COND);
 	st = status;
 	returning = brk = cont = 0;
+	trap_run(TRAP_RETURN);
+	trap_leave(traps);
 	func_depth--;
+	frame_pop();
 	loop_depth = saved_loop;
 	local_pop();
 	pos_restore(&ps);
@@ -823,6 +897,13 @@ static int do_redir(struct redir *r, struct rstack *s)
 	case R_BOTHAPP: flags = O_WRONLY | O_CREAT | O_APPEND; break;
 	default: flags = O_WRONLY | O_CREAT | O_TRUNC; break;
 	}
+	if (opt_noclobber && (type == R_OUT || type == R_BOTH)) {
+		struct stat sb2;
+		if (stat(word, &sb2) == 0 && S_ISREG(sb2.st_mode)) {
+			sherr("%s: cannot overwrite existing file\n", word);
+			goto out;
+		}
+	}
 	if (save_fd(s, tfd) < 0)
 		goto out;
 	if ((type == R_BOTH || type == R_BOTHAPP) && save_fd(s, 2) < 0)
@@ -889,11 +970,22 @@ static int assign(const char *raw, int export, int declare_local)
 	char *target = xstrndup(raw, n), *name = xstrndup(raw, base), *v;
 
 	if (declare_local)
-		local_declare(name);
+		local_declare(name, 0);
 	if (base == n && vlen >= 2 && vraw[0] == '(' && vraw[vlen - 1] == ')') {
+		trace_line(raw);
 		r = expand_array_list(name, vraw, app);
 	} else {
 		v = expand_str(vraw);
+		if (opt_xtrace && !exp_failed) {
+			struct sbuf b = { 0 };
+			char *q = *v ? shell_quote(v) : xstrdup("");
+			sb_puts(&b, target);
+			sb_puts(&b, app ? "+=" : "=");
+			sb_puts(&b, q);
+			trace_line(b.s);
+			free(b.s);
+			free(q);
+		}
 		r = exp_failed ? -1 : ref_set(target, v, app);
 		free(v);
 	}
@@ -940,28 +1032,21 @@ static int expand_args(struct node *n, struct strv *argv)
 	return 0;
 }
 
-static void trace(struct node *n, struct strv *argv)
+static void trace(struct strv *argv)
 {
 	struct sbuf b = { 0 };
-	const char *ps4 = var_get("PS4");
 	char *q;
 	int i;
-	if (!opt_xtrace)
+	if (!opt_xtrace || !argv->n)
 		return;
-	sb_puts(&b, ps4 ? ps4 : "+ ");
-	for (i = 0; i < n->nassigns; i++) {
-		sb_puts(&b, n->assigns[i]);
-		sb_putc(&b, ' ');
-	}
 	for (i = 0; i < argv->n; i++) {
-		q = shell_quote(argv->v[i]);
+		q = shell_quote(argv->v[i] + (argv->v[i][0] == '\001'));
+		if (i)
+			sb_putc(&b, ' ');
 		sb_puts(&b, q);
 		free(q);
-		if (i + 1 < argv->n)
-			sb_putc(&b, ' ');
 	}
-	sb_putc(&b, '\n');
-	write_all(2, b.s, b.len);
+	trace_line(b.s);
 	free(b.s);
 }
 
@@ -1088,6 +1173,16 @@ static int do_exec(struct node *n, struct strv *argv)
 		return 0;
 	for (i = 0; i < n->nassigns; i++)
 		assign(n->assigns[i], 1, 0);
+	if (!strchr(argv->v[1], '/') || interactive || shopts[SO_EXECFAIL]) {
+		char *path = find_in_path(argv->v[1]);
+		if (!path) {
+			sherr("exec: %s: not found\n", argv->v[1]);
+			if (interactive || shopts[SO_EXECFAIL])
+				return 127;
+			shell_exit(127);
+		}
+		free(path);
+	}
 	trap_reset_child();
 	exec_external(argv->v + 1);
 	return 127;
@@ -1100,7 +1195,7 @@ static int run_simple(struct node *n, int flags)
 	struct node *f;
 	builtin_fn b = NULL;
 	pid_t pid;
-	int i, st = 0;
+	int i, st = 0, cond = in_cond;
 
 	exp_failed = 0;
 	cmdsub_status = -1;
@@ -1109,7 +1204,6 @@ static int run_simple(struct node *n, int flags)
 		return exp_error();
 	}
 	if (!argv.n) {
-		trace(n, &argv);
 		for (i = 0; i < n->nassigns; i++)
 			if (assign(n->assigns[i], 0, 0) < 0) {
 				strv_free(&argv);
@@ -1124,8 +1218,9 @@ static int run_simple(struct node *n, int flags)
 		strv_free(&argv);
 		return st;
 	}
-	trace(n, &argv);
+	var_last_arg(argv.v[argv.n - 1]);
 	if (!strcmp(argv.v[0], "exec")) {
+		trace(&argv);
 		st = do_exec(n, &argv);
 		strv_free(&argv);
 		return st;
@@ -1133,16 +1228,32 @@ static int run_simple(struct node *n, int flags)
 	f = func_get(argv.v[0]);
 	if (!f)
 		b = builtin_get(argv.v[0]);
+	if (!f && !b && shopts[SO_AUTOCD] && interactive && argv.n == 1) {
+		struct stat sb2;
+		char *path = find_in_path(argv.v[0]);
+		if (!path && stat(argv.v[0], &sb2) == 0 && S_ISDIR(sb2.st_mode)) {
+			strv_push(&argv, argv.v[0]);
+			argv.v[0] = xstrdup("--");
+			strv_push(&argv, argv.v[1]);
+			argv.v[1] = argv.v[0];
+			argv.v[0] = xstrdup("cd");
+			b = builtin_get("cd");
+		}
+		free(path);
+	}
 	if (f || b) {
 		if (n->nassigns)
 			local_push();
 		for (i = 0; i < n->nassigns; i++)
 			if (assign(n->assigns[i], 1, 1) < 0)
 				st = -1;
+		trace(&argv);
+		in_cond = flags & F_COND;
 		if (st < 0 || apply_redirs(n->redirs, n->nredirs, &rs) < 0)
 			st = 1;
 		else
 			st = f ? call_function(f, argv.n, argv.v, flags) : b(argv.n, argv.v);
+		in_cond = cond;
 		restore_fds(&rs);
 		if (n->nassigns)
 			local_pop();
@@ -1162,6 +1273,7 @@ static int run_simple(struct node *n, int flags)
 		for (i = 0; i < n->nassigns; i++)
 			if (assign(n->assigns[i], 1, 0) < 0)
 				_exit(1);
+		trace(&argv);
 		if (apply_redirs(n->redirs, n->nredirs, NULL) < 0)
 			_exit(1);
 		exec_external(argv.v);
@@ -1177,7 +1289,7 @@ static int run_pipe(struct node *n, int flags)
 	struct node **el;
 	struct node *m;
 	pid_t *pids;
-	int k = 1, i, in = -1, p[2], st = 0, last = 0, *sts;
+	int k = 1, i, in = -1, p[2], st = 0, last = 0, *sts, here = -1, saved;
 
 	for (m = n; m->type == N_PIPE; m = m->a)
 		k++;
@@ -1193,18 +1305,36 @@ static int run_pipe(struct node *n, int flags)
 			st = 1;
 			break;
 		}
+		if (i == k - 1 && shopts[SO_LASTPIPE] && !jc) {
+			saved = fcntl(0, F_DUPFD_CLOEXEC, 60);
+			dup2(in, 0);
+			close(in);
+			here = exec_node(el[i], flags);
+			if (saved >= 0) {
+				dup2(saved, 0);
+				close(saved);
+			} else {
+				close(0);
+			}
+			k--;
+			break;
+		}
+		if (el[i]->type == N_SIMPLE && !opt_functrace)
+			trap_run(TRAP_DEBUG);
 		pids[i] = fork();
 		if (pids[i] == 0) {
 			job_child(i ? pids[0] : 0, 1);
 			in_child();
-			if (in >= 0) {
+			if (in > 0) {
 				dup2(in, 0);
 				close(in);
 			}
 			if (i < k - 1) {
 				close(p[0]);
-				dup2(p[1], 1);
-				close(p[1]);
+				if (p[1] != 1) {
+					dup2(p[1], 1);
+					close(p[1]);
+				}
 			}
 			exec_node(el[i], (flags & ~F_COND) | F_NOFORK);
 			shell_exit(status);
@@ -1226,8 +1356,11 @@ static int run_pipe(struct node *n, int flags)
 			break;
 		}
 	}
-	sts = xmalloc((k + 1) * sizeof *sts);
+	sts = xmalloc((k + 2) * sizeof *sts);
 	wait_group(pids, k, sts, n, NULL);
+	if (here >= 0)
+		sts[k++] = here;
+	pipe_status(sts, k);
 	for (i = 0; i < k; i++) {
 		last = sts[i];
 		if (opt_pipefail && last)
@@ -1328,7 +1461,13 @@ static int run_for(struct node *n, int flags)
 	}
 	loop_depth++;
 	for (i = 0; i < items.n; i++) {
-		if (var_set(n->name, items.v[i], 0) < 0) {
+		trap_run(TRAP_DEBUG);
+		if (opt_xtrace) {
+			char *h = head_line(n);
+			trace_line(h);
+			free(h);
+		}
+		if ((var_ref(n->name) ? var_set_ref(n->name, items.v[i], 0) : var_set(n->name, items.v[i], 0)) < 0) {
 			st = 1;
 			break;
 		}
@@ -1341,12 +1480,26 @@ static int run_for(struct node *n, int flags)
 	return st;
 }
 
+static void trace_arith(const char *e)
+{
+	struct sbuf b = { 0 };
+	trap_run(TRAP_DEBUG);
+	if (!opt_xtrace)
+		return;
+	sb_puts(&b, "(( ");
+	sb_puts(&b, e);
+	sb_puts(&b, " ))");
+	trace_line(b.s);
+	free(b.s);
+}
+
 static int arith_cond(const char *e, long *v)
 {
 	if (!*e) {
 		*v = 1;
 		return 0;
 	}
+	trace_arith(e);
 	return arith_text(e, v);
 }
 
@@ -1354,6 +1507,8 @@ static int run_fora(struct node *n, int flags)
 {
 	long v;
 	int st = 0;
+	if (*n->words[0])
+		trace_arith(n->words[0]);
 	if (arith_text(n->words[0], &v) < 0)
 		return 1;
 	loop_depth++;
@@ -1367,6 +1522,8 @@ static int run_fora(struct node *n, int flags)
 		st = exec_node(n->a, flags);
 		if (loop_end() || returning)
 			break;
+		if (*n->words[2])
+			trace_arith(n->words[2]);
 		if (arith_text(n->words[2], &v) < 0) {
 			st = 1;
 			break;
@@ -1402,7 +1559,12 @@ static int run_while(struct node *n, int flags)
 static int run_case(struct node *n, int flags)
 {
 	char *word, *pat;
-	int i, j, m;
+	int i, j, m, st = 0;
+	if (opt_xtrace) {
+		pat = head_line(n);
+		trace_line(pat);
+		free(pat);
+	}
 	exp_failed = 0;
 	word = expand_str(n->name);
 	if (exp_failed) {
@@ -1414,21 +1576,28 @@ static int run_case(struct node *n, int flags)
 			pat = expand_pattern(n->items[i].pats[j]);
 			m = glob_match(pat, word);
 			free(pat);
-			if (m) {
-				free(word);
-				return n->items[i].body ? exec_node(n->items[i].body, flags) : 0;
+			if (!m)
+				continue;
+			st = n->items[i].body ? exec_node(n->items[i].body, flags) : 0;
+			while (n->items[i].next == 1 && i + 1 < n->nitems && !stopped()) {
+				i++;
+				st = n->items[i].body ? exec_node(n->items[i].body, flags) : 0;
 			}
+			if (n->items[i].next != 2 || stopped()) {
+				free(word);
+				return st;
+			}
+			break;
 		}
 	}
 	free(word);
-	return 0;
+	return st;
 }
 
 static int run_arith(struct node *n)
 {
 	long v;
-	if (opt_xtrace)
-		dprintf(2, "%s(( %s ))\n", var_get("PS4") ? var_get("PS4") : "+ ", n->name);
+	trace_arith(n->name);
 	exp_failed = 0;
 	if (arith_text(n->name, &v) < 0)
 		return 1;
@@ -1438,6 +1607,8 @@ static int run_arith(struct node *n)
 static int dispatch(struct node *n, int flags)
 {
 	int sub = flags & ~F_NOFORK, st;
+	if (n->type == N_SIMPLE || n->type == N_CASE || n->type == N_COND)
+		trap_run(TRAP_DEBUG);
 	switch (n->type) {
 	case N_SIMPLE:
 		return run_simple(n, flags);
@@ -1533,6 +1704,8 @@ char *run_procsub(const char *src, int reading)
 		in_child();
 		opt_errexit = 0;
 		src_depth = 0;
+		in_cond = 0;
+		trace_level++;
 		nprocsubs = 0;
 		run_source(src, NULL);
 		shell_exit(status);
@@ -1555,7 +1728,7 @@ int exec_node(struct node *n, int flags)
 	struct rstack rs = { 0 };
 	int st, base = nprocsubs;
 
-	if (!n || abort_line)
+	if (!n || abort_line || (syntax_only && !interactive))
 		return status;
 	if (interactive && sigint)
 		return status = 130;
@@ -1574,11 +1747,17 @@ int exec_node(struct node *n, int flags)
 	}
 	procsub_end(base);
 	status = st;
+	if (n->type == N_SIMPLE || n->type == N_SUBSHELL || n->type == N_ARITH || n->type == N_COND)
+		pipe_status(&st, 1);
 	trap_check();
-	if (opt_errexit && st && !(flags & F_COND) && !brk && !cont && !returning &&
+	if (st && !(flags & F_COND) && !brk && !cont && !returning &&
 	    (n->type == N_SIMPLE || n->type == N_PIPE || n->type == N_SUBSHELL ||
-	     n->type == N_ARITH || n->type == N_COND))
-		shell_exit(st);
+	     n->type == N_ARITH || n->type == N_COND)) {
+		err_line = n->line;
+		trap_run(TRAP_ERR);
+		if (opt_errexit)
+			shell_exit(st);
+	}
 	return st;
 }
 
@@ -1594,7 +1773,7 @@ int run_source(const char *text, const char *name)
 	struct parser *p = parser_new(text, name, 0, name || !err_line ? 1 : err_line);
 	struct arena a = { 0 };
 	struct node *n;
-	const char *saved_name = err_name;
+	const char *saved_name = err_name, *from;
 	int r, saved_fc = funcs_changed;
 
 	if (name)
@@ -1602,14 +1781,17 @@ int run_source(const char *text, const char *name)
 	src_depth++;
 	for (;;) {
 		funcs_changed = 0;
+		from = parser_at(p);
 		r = parse_next(p, &a, &n);
+		if (opt_verbose && !interactive)
+			write_all(2, from, parser_at(p) - from);
 		if (r == P_EOF)
 			break;
 		if (r != P_OK) {
 			status = 2;
 			break;
 		}
-		exec_node(n, 0);
+		exec_node(n, in_cond ? F_COND : 0);
 		if (funcs_changed)
 			keep_arena(&a);
 		else
@@ -1685,8 +1867,11 @@ void run_cmdsub(const char *src, struct sbuf *out)
 		} else {
 			in_child();
 		}
-		opt_errexit = 0;
+		if (!shopts[SO_INHERIT] && !opt_posix)
+			opt_errexit = 0;
 		src_depth = 0;
+		in_cond = 0;
+		trace_level++;
 		run_source(src, NULL);
 		shell_exit(status);
 	}

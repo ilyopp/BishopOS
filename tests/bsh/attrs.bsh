@@ -1,0 +1,28 @@
+declare -l s=ABC; s=DeF; declare -u t=abc; declare -c q=hello; echo $s $t $q; declare -p s t
+f(){ local -n r=$1; r=5; echo "${!r}"; r+=1; }; f v; echo $v
+g(){ local -n a=$1; a+=(9); a[0]=z; echo ${#a[@]} ${a[@]} "${!a[@]}"; }; arr=(1 2); g arr; echo ${arr[@]}
+declare -n e='arr[1]'; echo $e; e=new; echo ${arr[@]}; declare -p e; [[ -R e ]] && echo ref; unset -n e; echo "[$e]"
+declare -n k=mm; k=3; echo $mm; unset k; echo "[$mm]"
+declare -n bad=1b; echo $?
+f(){ local x=1; local x; echo $x; }; f
+x=1; f(){ local x; echo "[${x-unset}]"; }; f
+f(){ local x=in; h; echo $x; }; h(){ x=changed; unset x; echo "[$x]"; }; x=out; f; echo $x
+a=(1 2); f(){ local a=("${a[@]}" 3); echo "${a[@]}"; }; f; echo ${a[@]}
+readonly ro=1; f(){ local ro=2; echo $ro; }; f
+x='a b'; y="it's"; z=$'a\nb'; w='a\tb'
+echo "${x@Q}" "${x@U}" "${x@u}" "${x@L}" "${x@A}" "${y@Q}" "${z@Q}" "${w@E}"
+declare -a a=(x "y z"); declare -A m=([a b]=1)
+echo "${a[@]@Q}" "${a[@]@A}" "${a[@]@K}" "${a@a} ${m@a}" "${!m[@]}"
+set -- aa "q r"; echo "${@@Q}" "${@#a}" "${@/a/x}" "${@^}"
+aab=1; aac=2; echo ${!aa*}; for i in "${!aa@}"; do echo $i; done
+[[ -v a[1] ]] && echo set; [[ -v a[7] ]] || echo unset; [[ -v 'm[a b]' ]] && echo key
+declare -p z; readonly -p | grep ' z='; SECONDS=100; echo $SECONDS; echo last; echo $_
+true | false | (exit 3); echo "${PIPESTATUS[@]}"; echo "${PIPESTATUS[@]}"
+f(){ echo "${FUNCNAME[@]}"; g; }; g(){ echo "${FUNCNAME[@]}" ${#FUNCNAME[@]}; }; f; echo "[${FUNCNAME[0]}]"
+(UID=3); echo $?; [ $((EPOCHSECONDS)) -gt 1000 ] && echo epoch
+set -u; [[ -v nope && $nope == 1 ]] || echo short
+printf '[%10(%Y-%m)T]\n' 86400; printf '%q\n' $'a\001\r'
+read -N 5 v <<< 'x y  z'; echo "[$v]"; read 'a[2]' <<< q; echo ${a[2]}; read -t 0.1 v < <(sleep 1); echo $?
+f(){ local x=1; declare -g x=2; echo "in:$x"; }; f; echo "out:$x"
+declare -n r=x; for r in a b; do :; done; declare -p r
+export TZ=UTC+3; printf '%(%s %H)T\n' 0

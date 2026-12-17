@@ -12,8 +12,16 @@ enum {
 };
 
 enum {
-	R_IN, R_OUT, R_APPEND, R_DUPIN, R_DUPOUT, R_RDWR, R_HEREDOC, R_HERESTR, R_BOTH, R_BOTHAPP
+	R_IN, R_OUT, R_APPEND, R_DUPIN, R_DUPOUT, R_RDWR, R_HEREDOC, R_HERESTR, R_BOTH, R_BOTHAPP, R_CLOBBER
 };
+
+enum {
+	SO_AUTOCD, SO_DOTGLOB, SO_EXECFAIL, SO_ALIASES, SO_EXTGLOB, SO_FAILGLOB, SO_GLOBSTAR, SO_INHERIT,
+	SO_LASTPIPE, SO_NOCASEGLOB, SO_NOCASEMATCH, SO_NULLGLOB, SO_PATSUB, SO_SHIFT, SO_SOURCEPATH,
+	SO_XPGECHO, SO_COUNT
+};
+
+enum { TRAP_DEBUG = 65, TRAP_ERR, TRAP_RETURN, TRAP_MAX };
 
 enum { P_OK, P_EOF, P_INCOMPLETE, P_ERROR };
 
@@ -32,6 +40,7 @@ struct redir {
 struct caseitem {
 	char **pats;
 	int npats;
+	int next;
 	struct node *body;
 };
 
@@ -83,6 +92,9 @@ extern pid_t last_bg;
 extern pid_t shell_pid;
 extern volatile int sigint;
 extern int opt_errexit, opt_xtrace, opt_nounset, opt_noglob, opt_pipefail;
+extern int opt_allexport, opt_brace, opt_errtrace, opt_functrace, opt_noclobber, opt_posix, opt_verbose;
+extern int shopts[SO_COUNT];
+extern int in_cond, trace_level, frames_dirty;
 extern int brk, cont, returning, loop_depth, func_depth, source_depth;
 extern int funcs_changed;
 extern int cmdsub_status;
@@ -93,6 +105,7 @@ extern const char *err_name;
 extern int err_line;
 extern int abort_line;
 extern int dash_c;
+extern int script_file;
 extern char **pos_v;
 extern int pos_n;
 
@@ -113,6 +126,10 @@ int name_len(const char *s);
 int is_name(const char *s);
 int write_all(int fd, const char *s, size_t n);
 char *shell_quote(const char *s);
+char *single_quote(const char *s);
+char *ansi_quote(const char *s);
+char *full_quote(const char *s);
+int has_ctrl(const char *s);
 void sherr(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 
 const char *var_get(const char *name);
@@ -125,7 +142,7 @@ char **var_environ(void);
 void var_list(int mode);
 void var_init(char **env);
 void local_push(void);
-void local_declare(const char *name);
+void local_declare(const char *name, int mode);
 void local_pop(void);
 int local_declared(const char *name);
 int arr_kind(const char *name);
@@ -137,7 +154,22 @@ int arr_unset(const char *name, long idx, const char *key);
 long arr_max(const char *name);
 int arr_count(const char *name);
 int arr_list(const char *name, char ***vals, char ***keys);
-void var_set_integer(const char *name, int on);
+void var_set_attr(const char *name, int attr, int on);
+const char *var_ref(const char *name);
+int var_set_ref(const char *name, const char *target, int ro);
+void var_swap_global(const char *name);
+void var_drop_ref(const char *name, int whole);
+void var_names(const char *prefix, struct strv *out);
+void var_attrs(const char *name, char *f);
+char *var_statement(const char *name, const char *val);
+char *arr_pairs(const char *name);
+void var_last_arg(const char *s);
+void pipe_status(const int *sts, int n);
+int pipe_copy(int **out);
+int frame_names(void);
+const char *frame_name(int i);
+void frame_push(const char *name);
+void frame_pop(void);
 int var_declared(const char *name);
 int var_flags(const char *name, int *exported, int *readonly, int *integer);
 void var_print_decl(const char *name);
@@ -150,6 +182,7 @@ const char *ifs(void);
 struct parser *parser_new(const char *text, const char *name, int quiet, int line);
 int parse_next(struct parser *p, struct arena *a, struct node **out);
 void parser_free(struct parser *p);
+const char *parser_at(struct parser *p);
 int is_reserved(const char *s);
 
 int expand_fields(const char *raw, struct strv *out);
@@ -157,6 +190,8 @@ char *expand_str(const char *raw);
 char *expand_pattern(const char *raw);
 char *expand_heredoc(const char *body);
 int glob_match(const char *pat, const char *s);
+int cond_match(const char *pat, const char *s);
+const char *ref_peek(const char *ref);
 int ref_split(const char *ref, char **name, char **sub);
 int subscript(const char *name, const char *sub, long *idx, char **key);
 char *ref_get(const char *ref);
@@ -188,6 +223,16 @@ int job_fg(int argc, char **argv, int bg);
 void job_init(void);
 int jobs_stopped(void);
 char *node_line(struct node *n);
+char *head_line(struct node *n);
+void trace_line(const char *text);
+void prompt_text(const char *ps, struct sbuf *out);
+void opts_init(void);
+int option_get(const char *name);
+int option_set(const char *who, const char *name, int on);
+int option_letter(char c, int on);
+void option_list(int reusable);
+char *option_flags(void);
+int b_shopt(int argc, char **argv);
 extern int jc;
 extern long cmd_seq;
 int exit_blocked(void);
@@ -203,8 +248,12 @@ int cond_eval(char **items, int n);
 int test_eval(int argc, char **argv);
 void trap_check(void);
 void trap_exit(void);
+void trap_run(int sig);
+void trap_enter(char **sv);
+void trap_leave(char **sv);
 void trap_reset_child(void);
 void signals_init(void);
+void builtins_init(void);
 int read_file(const char *path, char **out);
 
 int edit_line(const char *prompt, char *line, size_t cap);

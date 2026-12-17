@@ -1,10 +1,12 @@
 #include <errno.h>
 #include <fcntl.h>
+#include <poll.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <termios.h>
+#include <time.h>
 #include <unistd.h>
 #include <sys/stat.h>
 #include "bsh.h"
@@ -24,11 +26,14 @@ static const char *const signames[] = {
 
 static struct alias *aliases;
 static int naliases;
-static char *traps[NSIG_MAX];
+static char *traps[TRAP_MAX];
+static char *inherited[TRAP_MAX];
+static char running[TRAP_MAX];
 static volatile int pending[NSIG_MAX];
 static volatile int any_pending;
 static int in_trap;
 static int shell_handlers;
+static time_t start_time;
 
 static int usage(const char *name, const char *msg)
 {
@@ -68,6 +73,8 @@ int read_file(const char *path, char **out)
 	return 0;
 }
 
+static const char *const pseudo[] = { "DEBUG", "ERR", "RETURN" };
+
 static int signum(const char *s)
 {
 	int i;
@@ -75,10 +82,13 @@ static int signum(const char *s)
 		i = atoi(s);
 		return i < NSIG_MAX ? i : -1;
 	}
-	if (!strncmp(s, "SIG", 3))
+	for (i = 0; i < 3; i++)
+		if (!strcasecmp(pseudo[i], s))
+			return TRAP_DEBUG + i;
+	if (!strncasecmp(s, "SIG", 3))
 		s += 3;
 	for (i = 0; i < (int)(sizeof signames / sizeof *signames); i++)
-		if (!strcmp(signames[i], s))
+		if (!strcasecmp(signames[i], s))
 			return i;
 	return -1;
 }
@@ -86,6 +96,8 @@ static int signum(const char *s)
 static const char *signame(int n)
 {
 	static char buf[16];
+	if (n >= TRAP_DEBUG && n < TRAP_MAX)
+		return pseudo[n - TRAP_DEBUG];
 	if (n >= 0 && n < (int)(sizeof signames / sizeof *signames))
 		return signames[n];
 	snprintf(buf, sizeof buf, "%d", n);
@@ -127,6 +139,11 @@ static void default_handler(int sig)
 		set_handler(sig, SIG_DFL, 0);
 }
 
+void builtins_init(void)
+{
+	start_time = time(NULL);
+}
+
 void signals_init(void)
 {
 	shell_handlers = 1;
@@ -144,21 +161,73 @@ void trap_reset_child(void)
 		set_handler(SIGTERM, SIG_DFL, 0);
 		shell_handlers = 0;
 	}
-	for (i = 0; i < NSIG_MAX; i++) {
-		if (traps[i] && (*traps[i] || !i)) {
-			if (i)
-				set_handler(i, SIG_DFL, 0);
-			free(traps[i]);
-			traps[i] = NULL;
-		}
-		pending[i] = 0;
+	for (i = 0; i < TRAP_MAX; i++) {
+		if (i < NSIG_MAX)
+			pending[i] = 0;
+		if (!traps[i] || (!*traps[i] && i) || (i == TRAP_ERR && opt_errtrace) ||
+		    ((i == TRAP_DEBUG || i == TRAP_RETURN) && opt_functrace))
+			continue;
+		if (i && i < NSIG_MAX)
+			set_handler(i, SIG_DFL, 0);
+		free(inherited[i]);
+		inherited[i] = traps[i];
+		traps[i] = NULL;
 	}
 	any_pending = 0;
 }
 
+void trap_run(int sig)
+{
+	char *text;
+	int st = status, line = err_line, cond = in_cond, sub = cmdsub_status, failed = exp_failed, *pv, pn;
+	if (!traps[sig] || !*traps[sig] || running[sig])
+		return;
+	text = xstrdup(traps[sig]);
+	pn = pipe_copy(&pv);
+	running[sig] = 1;
+	in_cond = 0;
+	trace_level++;
+	run_source(text, NULL);
+	trace_level--;
+	in_cond = cond;
+	running[sig] = 0;
+	pipe_status(pv, pn);
+	free(pv);
+	free(text);
+	status = st;
+	err_line = line;
+	cmdsub_status = sub;
+	exp_failed = failed;
+}
+
+void trap_enter(char **sv)
+{
+	int i;
+	for (i = 0; i < 3; i++) {
+		sv[i] = NULL;
+		if (TRAP_DEBUG + i == TRAP_ERR ? opt_errtrace : opt_functrace)
+			continue;
+		sv[i] = traps[TRAP_DEBUG + i];
+		traps[TRAP_DEBUG + i] = NULL;
+	}
+}
+
+void trap_leave(char **sv)
+{
+	int i;
+	for (i = 0; i < 3; i++) {
+		if (!sv[i])
+			continue;
+		if (traps[TRAP_DEBUG + i])
+			free(sv[i]);
+		else
+			traps[TRAP_DEBUG + i] = sv[i];
+	}
+}
+
 void trap_check(void)
 {
-	int i, st;
+	int i;
 	if (!any_pending || in_trap)
 		return;
 	any_pending = 0;
@@ -170,11 +239,9 @@ void trap_check(void)
 			continue;
 		if (i == SIGINT)
 			sigint = 0;
-		st = status;
 		in_trap = 1;
-		run_source(traps[i], NULL);
+		trap_run(i);
 		in_trap = 0;
-		status = st;
 	}
 }
 
@@ -190,8 +257,12 @@ void trap_exit(void)
 
 static void trap_print(int i)
 {
-	char *q = shell_quote(traps[i]);
-	printf("trap -- %s %s\n", *traps[i] ? q : "''", signame(i));
+	const char *t = traps[i] ? traps[i] : inherited[i];
+	char *q;
+	if (!t)
+		return;
+	q = full_quote(t);
+	printf("trap -- %s %s%s\n", q, i && i < (int)(sizeof signames / sizeof *signames) ? "SIG" : "", signame(i));
 	free(q);
 }
 
@@ -207,11 +278,25 @@ static int b_trap(int argc, char **argv)
 			printf("%2d) SIG%s\n", j, signames[j]);
 		return 0;
 	}
+	if (argc > 2 && !strcmp(argv[1], "-p")) {
+		for (i = 2; i < argc; i++) {
+			if ((sig = signum(argv[i])) < 0) {
+				sherr("trap: %s: invalid signal specification\n", argv[i]);
+				st = 1;
+			} else {
+				trap_print(sig);
+			}
+		}
+		return st;
+	}
 	if (i >= argc || !strcmp(argv[1], "-p")) {
-		for (j = 0; j < NSIG_MAX; j++)
-			if (traps[j])
-				trap_print(j);
+		for (j = 0; j < TRAP_MAX; j++)
+			trap_print(j);
 		return 0;
+	}
+	for (j = 0; j < TRAP_MAX; j++) {
+		free(inherited[j]);
+		inherited[j] = NULL;
 	}
 	action = argv[i];
 	if (i + 1 == argc || (signum(action) >= 0 && *action >= '0' && *action <= '9'))
@@ -228,12 +313,12 @@ static int b_trap(int argc, char **argv)
 		free(traps[sig]);
 		traps[sig] = NULL;
 		if (!strcmp(action, "-")) {
-			if (sig)
+			if (sig && sig < NSIG_MAX)
 				default_handler(sig);
 			continue;
 		}
 		traps[sig] = xstrdup(action);
-		if (sig)
+		if (sig && sig < NSIG_MAX)
 			set_handler(sig, *action ? on_trap : SIG_IGN, sig != SIGINT);
 	}
 	return st;
@@ -242,7 +327,7 @@ static int b_trap(int argc, char **argv)
 const char *alias_get(const char *name)
 {
 	int i;
-	if (!interactive)
+	if (!shopts[SO_ALIASES] && !opt_posix)
 		return NULL;
 	for (i = 0; i < naliases; i++)
 		if (!strcmp(aliases[i].name, name))
@@ -252,7 +337,7 @@ const char *alias_get(const char *name)
 
 static void alias_print(int i)
 {
-	char *q = shell_quote(aliases[i].value);
+	char *q = single_quote(aliases[i].value);
 	printf("alias %s=%s\n", aliases[i].name, q);
 	free(q);
 }
@@ -284,7 +369,9 @@ static int b_alias(int argc, char **argv)
 			;
 		if (j == naliases) {
 			aliases = xrealloc(aliases, (naliases + 1) * sizeof *aliases);
-			aliases[naliases].name = xstrdup(argv[i]);
+			for (; j > 0 && strcmp(aliases[j - 1].name, argv[i]) > 0; j--)
+				aliases[j] = aliases[j - 1];
+			aliases[j].name = xstrdup(argv[i]);
 			naliases++;
 		} else {
 			free(aliases[j].value);
@@ -316,7 +403,7 @@ static int b_unalias(int argc, char **argv)
 		}
 		free(aliases[j].name);
 		free(aliases[j].value);
-		aliases[j] = aliases[--naliases];
+		memmove(&aliases[j], &aliases[j + 1], (--naliases - j) * sizeof *aliases);
 	}
 	return st;
 }
@@ -392,33 +479,10 @@ static char *backslash_quote(const char *s)
 {
 	struct sbuf b = { 0 };
 	const char *p;
-	int ctl = 0;
 	if (!*s)
 		return xstrdup("''");
-	for (p = s; *p; p++)
-		if ((unsigned char)*p < 32 || *p == 127)
-			ctl = 1;
-	if (ctl) {
-		sb_puts(&b, "$'");
-		for (p = s; *p; p++) {
-			if (*p == '\n')
-				sb_puts(&b, "\\n");
-			else if (*p == '\t')
-				sb_puts(&b, "\\t");
-			else if (*p == '\'' || *p == '\\') {
-				sb_putc(&b, '\\');
-				sb_putc(&b, *p);
-			} else if ((unsigned char)*p < 32 || *p == 127) {
-				char o[8];
-				snprintf(o, sizeof o, "\\%03o", (unsigned char)*p);
-				sb_puts(&b, o);
-			} else {
-				sb_putc(&b, *p);
-			}
-		}
-		sb_putc(&b, '\'');
-		return sb_take(&b);
-	}
+	if (has_ctrl(s))
+		return ansi_quote(s);
 	for (p = s; *p; p++) {
 		if (strchr(" !\"#$&'()*,;<>?[\\]^`{|}", *p) || (p == s && *p == '~'))
 			sb_putc(&b, '\\');
@@ -442,7 +506,7 @@ static int flush_out(struct sbuf *b)
 static int b_echo(int argc, char **argv)
 {
 	struct sbuf o = { 0 };
-	int i = 1, nl = 1, esc = 0, j, ok;
+	int i = 1, nl = 1, esc = shopts[SO_XPGECHO], j, ok;
 
 	for (; i < argc && argv[i][0] == '-' && argv[i][1]; i++) {
 		for (j = 1, ok = 1; argv[i][j]; j++)
@@ -639,6 +703,24 @@ static int b_printf(int argc, char **argv)
 			}
 			while (*f == 'l' || *f == 'h' || *f == 'z' || *f == 'j')
 				f++;
+			if (*f == '(' && (q = strstr(f, ")T"))) {
+				char *tf = xstrndup(f + 1, q - f - 1), out[512];
+				long when = ai < argc ? to_num(argv[ai++], &err) : -1;
+				time_t tt = when == -1 ? time(NULL) : when == -2 ? start_time : when;
+				if (var_get("TZ"))
+					setenv("TZ", var_get("TZ"), 1);
+				else
+					unsetenv("TZ");
+				tzset();
+				len = strftime(out, sizeof out, *tf ? tf : "%X", localtime(&tt));
+				if (prec >= 0 && (size_t)prec < len)
+					len = prec;
+				pad_out(&o, out, len, width, strchr(flags, '-') != NULL, ' ');
+				free(tf);
+				used = 1;
+				f = q + 1;
+				continue;
+			}
 			if (!*f) {
 				sherr("printf: missing format character\n");
 				err = 1;
@@ -854,32 +936,13 @@ static int b_shift(int argc, char **argv)
 		sherr("shift: %s: numeric argument required\n", argv[1]);
 		return 1;
 	}
-	if (n > pos_n)
+	if (n > pos_n) {
+		if (shopts[SO_SHIFT])
+			sherr("shift: %ld: shift count out of range\n", n);
 		return 1;
+	}
 	pos_shift(n);
 	return 0;
-}
-
-static int set_option(const char *name, int on)
-{
-	static const char *const names[] = { "errexit", "nounset", "xtrace", "noglob", "pipefail", NULL };
-	int *const vals[] = { &opt_errexit, &opt_nounset, &opt_xtrace, &opt_noglob, &opt_pipefail };
-	int i;
-	for (i = 0; names[i]; i++)
-		if (!strcmp(names[i], name)) {
-			*vals[i] = on;
-			return 0;
-		}
-	if (!strcmp(name, "vi") || !strcmp(name, "emacs") || !strcmp(name, "monitor") ||
-	    !strcmp(name, "braceexpand") || !strcmp(name, "hashall") || !strcmp(name, "histexpand"))
-		return 0;
-	if (!name[0]) {
-		for (i = 0; names[i]; i++)
-			printf("%-15s\t%s\n", names[i], *vals[i] ? "on" : "off");
-		return 0;
-	}
-	sherr("set: %s: invalid option name\n", name);
-	return 1;
 }
 
 static int b_set(int argc, char **argv)
@@ -909,25 +972,15 @@ static int b_set(int argc, char **argv)
 			break;
 		on = *p == '-';
 		for (p++; *p; p++) {
-			switch (*p) {
-			case 'e': opt_errexit = on; break;
-			case 'u': opt_nounset = on; break;
-			case 'x': opt_xtrace = on; break;
-			case 'f': opt_noglob = on; break;
-			case 'v':
-			case 'h':
-			case 'B':
-			case 'm':
-			case 'H':
-				break;
-			case 'o':
-				if (i + 1 >= argc)
-					return set_option("", 0);
-				if (set_option(argv[++i], on))
-					return 1;
-				break;
-			default:
-				sherr("set: -%c: invalid option\n", *p);
+			if (*p == 'o') {
+				if (i + 1 >= argc) {
+					option_list(!on);
+					return 0;
+				}
+				if (option_set("set", argv[++i], on))
+					return 2;
+			} else if (option_letter(*p, on) < 0) {
+				sherr("set: %c%c: invalid option\n", on ? '-' : '+', *p);
 				return 2;
 			}
 		}
@@ -945,6 +998,8 @@ static int b_unset(int argc, char **argv)
 			mode = 1;
 		else if (!strcmp(argv[i], "-v"))
 			mode = 2;
+		else if (!strcmp(argv[i], "-n"))
+			mode = 3;
 		else if (!strcmp(argv[i], "--")) {
 			i++;
 			break;
@@ -953,6 +1008,10 @@ static int b_unset(int argc, char **argv)
 	for (; i < argc; i++) {
 		if (mode == 1) {
 			func_unset(argv[i]);
+			continue;
+		}
+		if (mode == 3 && var_ref(argv[i])) {
+			var_drop_ref(argv[i], 1);
 			continue;
 		}
 		if (strchr(argv[i], '[')) {
@@ -981,8 +1040,40 @@ static int b_unset(int argc, char **argv)
 	return st;
 }
 
-static int declare_one(const char *who, char *arg, int export, int ro, int local, int kind, int integer)
+struct attrs {
+	int export, ro, local, kind, integer, casing, ref;
+};
+
+static int make_ref(const char *who, const char *name, const char *target, int local, int ro)
 {
+	char *base, *sub;
+	if (!target) {
+		target = var_ref(name) ? NULL : var_get(name);
+		if (!target)
+			return var_set_ref(name, NULL, ro);
+	}
+	if (*target) {
+		if (ref_split(target, &base, &sub) < 0) {
+			sherr("%s: `%s': invalid variable name for name reference\n", who, target);
+			return -1;
+		}
+		free(base);
+		free(sub);
+	}
+	if (!strcmp(name, target)) {
+		if (!local) {
+			sherr("%s: %s: nameref variable self references not allowed\n", who, name);
+			return -1;
+		}
+		sherr("%s: warning: %s: circular name reference\n", who, name);
+	}
+	return var_set_ref(name, target, ro);
+}
+
+static int declare_one(const char *who, char *arg, const struct attrs *at)
+{
+	int export = at->export, ro = at->ro, local = at->local, kind = at->kind, integer = at->integer;
+	int ex, rdonly, in;
 	char *eq, *name, *target;
 	int app = 0, r = 0, compound = 0, n, depth = 0;
 
@@ -1009,10 +1100,27 @@ static int declare_one(const char *who, char *arg, int export, int ro, int local
 	app = eq && eq[-1] == '+';
 	target = xstrndup(arg, n);
 	name = xstrndup(arg, name_len(arg));
+	if (local && !local_declared(name) && var_flags(name, &ex, &rdonly, &in) >= 0 && rdonly) {
+		sherr("%s: %s: readonly variable\n", who, name);
+		free(name);
+		free(target);
+		return 1;
+	}
 	if (local)
-		local_declare(name);
+		local_declare(name, compound && !app ? 1 : 2);
+	if (at->ref) {
+		if (at->ref < 0)
+			var_drop_ref(name, 0);
+		else
+			r = make_ref(who, name, eq ? eq + 1 : NULL, local, ro);
+		free(name);
+		free(target);
+		return r < 0;
+	}
 	if (integer)
-		var_set_integer(name, integer > 0);
+		var_set_attr(name, 'i', integer > 0);
+	if (at->casing)
+		var_set_attr(name, at->casing < 0 ? -at->casing : at->casing, at->casing > 0);
 	if (kind && arr_kind(name) > 0 && arr_kind(name) != kind && (!eq || !compound || app)) {
 		sherr("%s: %s: cannot convert %s to %s array\n", who, name, kind == 1 ? "associative" : "indexed",
 			kind == 1 ? "indexed" : "associative");
@@ -1032,8 +1140,8 @@ static int declare_one(const char *who, char *arg, int export, int ro, int local
 		} else {
 			r = ref_set(target, eq + 1, app);
 		}
-	} else if (!r && local && !kind && !strchr(target, '[')) {
-		var_unset(name);
+	} else if (!r && !kind && !local && !ro && !export && !var_declared(name)) {
+		var_set_attr(name, 'l', 0);
 	}
 	if (r == 0 && export)
 		var_export(name, export == 1);
@@ -1047,6 +1155,7 @@ static int declare_one(const char *who, char *arg, int export, int ro, int local
 static int b_declare(int argc, char **argv)
 {
 	int i, export = 0, ro = 0, global = 0, funcs = 0, print = 0, st = 0, kind = 0, integer = 0;
+	int casing = 0, ref = 0;
 	int local = !strcmp(argv[0], "local");
 	const char *p;
 
@@ -1070,9 +1179,12 @@ static int b_declare(int argc, char **argv)
 			case 'a': kind = 1; break;
 			case 'A': kind = 2; break;
 			case 'i': integer = argv[i][0] == '-' ? 1 : -1; break;
+			case 'n': ref = argv[i][0] == '-' ? 1 : -1; break;
 			case 'l':
 			case 'u':
+			case 'c': casing = argv[i][0] == '-' ? *p : -*p; break;
 			case 't':
+			case 'I':
 				break;
 			default:
 				sherr("%s: -%c: invalid option\n", argv[0], *p);
@@ -1122,8 +1234,19 @@ static int b_declare(int argc, char **argv)
 	}
 	if (!strcmp(argv[0], "declare") || !strcmp(argv[0], "typeset"))
 		local = func_depth && !global;
-	for (; i < argc; i++)
-		st |= declare_one(argv[0], argv[i], export, ro, local, kind, integer);
+	{
+		struct attrs at = { export, ro, local, kind, integer, casing, ref };
+		for (; i < argc; i++) {
+			const char *arg = argv[i] + (argv[i][0] == '\001');
+			char *name = global && func_depth ? xstrndup(arg, name_len(arg)) : NULL;
+			if (name)
+				var_swap_global(name);
+			st |= declare_one(argv[0], argv[i], &at);
+			if (name)
+				var_swap_global(name);
+			free(name);
+		}
+	}
 	return st;
 }
 
@@ -1145,8 +1268,11 @@ static int b_export(int argc, char **argv)
 		var_list(1);
 		return 0;
 	}
-	for (; i < argc; i++)
-		st |= declare_one("export", argv[i], un ? 2 : 1, 0, 0, 0, 0);
+	{
+		struct attrs at = { un ? 2 : 1, 0, 0, 0, 0, 0, 0 };
+		for (; i < argc; i++)
+			st |= declare_one("export", argv[i], &at);
+	}
 	return st;
 }
 
@@ -1159,8 +1285,11 @@ static int b_readonly(int argc, char **argv)
 		var_list(2);
 		return 0;
 	}
-	for (; i < argc; i++)
-		st |= declare_one("readonly", argv[i], 0, 1, 0, 0, 0);
+	{
+		struct attrs at = { 0, 1, 0, 0, 0, 0, 0 };
+		for (; i < argc; i++)
+			st |= declare_one("readonly", argv[i], &at);
+	}
 	return st;
 }
 
@@ -1171,7 +1300,10 @@ static int b_read(int argc, char **argv)
 	const char *prompt = NULL, *f = ifs();
 	char c, **names, *def[] = { "REPLY", NULL };
 	const char *arr = NULL;
-	int i, j, raw = 0, silent = 0, fd = 0, eof = 0, nnames, st = 0, quiet_tty = 0;
+	int i, j, raw = 0, silent = 0, fd = 0, eof = 0, nnames, st = 0, tty = 0, exact = 0, left;
+	double limit = -1;
+	struct timespec t0, t1;
+	struct pollfd pf;
 	long nchars = -1, k;
 	char delim = '\n';
 	ssize_t r;
@@ -1185,7 +1317,7 @@ static int b_read(int argc, char **argv)
 		for (j = 1; argv[i][j]; j++) {
 			char o = argv[i][j];
 			const char *val = NULL;
-			if (strchr("pnduta", o)) {
+			if (strchr("pnNdutai", o)) {
 				val = argv[i][j + 1] ? argv[i] + j + 1 : i + 1 < argc ? argv[++i] : NULL;
 				if (!val)
 					return usage("read", "option requires an argument");
@@ -1194,13 +1326,26 @@ static int b_read(int argc, char **argv)
 			case 'r': raw = 1; break;
 			case 's': silent = 1; break;
 			case 'p': prompt = val; break;
+			case 'N':
 			case 'n':
+				exact = o == 'N';
 				if (parse_int(val, &nchars) < 0 || nchars < 0)
 					return usage("read", "invalid number") - 1;
 				break;
 			case 'd': delim = *val; break;
 			case 'u': fd = atoi(val); break;
-			case 't': break;
+			case 't': {
+				char *te;
+				limit = strtod(val, &te);
+				if (*te || te == val || limit < 0) {
+					sherr("read: %s: invalid timeout specification\n", val);
+					return 1;
+				}
+				break;
+			}
+			case 'e':
+			case 'E':
+			case 'i': break;
 			case 'a': arr = val; break;
 			default:
 				sherr("read: -%c: invalid option\n", o);
@@ -1213,18 +1358,46 @@ static int b_read(int argc, char **argv)
 	names = i < argc ? argv + i : def;
 	if (arr && !is_name(arr))
 		return bad_ident("read", arr);
-	for (nnames = 0; names[nnames]; nnames++)
-		if (!is_name(names[nnames]))
+	for (nnames = 0; names[nnames]; nnames++) {
+		char *base, *sub;
+		if (ref_split(names[nnames], &base, &sub) < 0)
 			return bad_ident("read", names[nnames]);
+		free(base);
+		free(sub);
+	}
+	if (limit > 1e6)
+		limit = 1e6;
+	pf.fd = fd;
+	pf.events = POLLIN;
+	if (limit >= 0 && limit < 1e-6)
+		return poll(&pf, 1, 0) > 0 ? 0 : 1;
+	clock_gettime(CLOCK_MONOTONIC, &t0);
 	if (prompt && isatty(fd))
 		dprintf(2, "%s", prompt);
-	if (silent && tcgetattr(fd, &saved) == 0) {
+	if ((silent || nchars >= 0 || delim != '\n') && tcgetattr(fd, &saved) == 0) {
 		t = saved;
-		t.c_lflag &= ~ECHO;
-		tcsetattr(fd, TCSANOW, &t);
-		quiet_tty = 1;
+		if (silent)
+			t.c_lflag &= ~ECHO;
+		if (nchars >= 0 || delim != '\n') {
+			t.c_lflag &= ~ICANON;
+			t.c_cc[VMIN] = 1;
+			t.c_cc[VTIME] = 0;
+		}
+		tcsetattr(fd, TCSADRAIN, &t);
+		tty = 1;
 	}
 	for (k = 0; nchars < 0 || k < nchars;) {
+		if (limit > 0) {
+			clock_gettime(CLOCK_MONOTONIC, &t1);
+			left = (int)((limit - (t1.tv_sec - t0.tv_sec)) * 1000 - (t1.tv_nsec - t0.tv_nsec) / 1000000 + 0.999);
+			j = left > 0 ? poll(&pf, 1, left) : 0;
+			if (j < 0 && errno == EINTR && !(sigint && interactive))
+				continue;
+			if (j == 0) {
+				eof = 142;
+				break;
+			}
+		}
 		r = read(fd, &c, 1);
 		if (r < 0 && errno == EINTR) {
 			if (sigint && interactive) {
@@ -1237,10 +1410,7 @@ static int b_read(int argc, char **argv)
 			eof = 1;
 			break;
 		}
-		if (c == delim && delim) {
-			break;
-		}
-		if (!delim && !c)
+		if (c == delim && !exact)
 			break;
 		if (!raw && c == '\\') {
 			r = read(fd, &c, 1);
@@ -1259,10 +1429,8 @@ static int b_read(int argc, char **argv)
 		sb_putc(&esc, 0);
 		k++;
 	}
-	if (quiet_tty) {
-		tcsetattr(fd, TCSANOW, &saved);
-		write(2, "\n", 1);
-	}
+	if (tty)
+		tcsetattr(fd, TCSADRAIN, &saved);
 	if (!line.s) {
 		sb_puts(&line, "");
 		sb_puts(&esc, "");
@@ -1301,8 +1469,10 @@ static int b_read(int argc, char **argv)
 				}
 			}
 		}
-	} else if (names == def) {
-		var_set("REPLY", line.s, 0);
+	} else if (names == def || exact) {
+		st = ref_set(names[0], line.s, 0) < 0;
+		for (i = 1; i < nnames; i++)
+			st |= ref_set(names[i], "", 0) < 0;
 	} else {
 		pos = 0;
 		while (pos < line.len && IS_WS(pos))
@@ -1332,7 +1502,7 @@ static int b_read(int argc, char **argv)
 			}
 			{
 				char *v = xstrndup(line.s + start, end - start);
-				if (var_set(names[i], v, 0) < 0)
+				if (ref_set(names[i], v, 0) < 0)
 					st = 1;
 				free(v);
 			}
@@ -1344,7 +1514,7 @@ static int b_read(int argc, char **argv)
 	free(esc.s);
 	if (st)
 		return st;
-	return eof ? 1 : 0;
+	return eof;
 }
 
 static char *find_source(const char *name)
@@ -1354,7 +1524,7 @@ static char *find_source(const char *name)
 	struct stat st;
 	size_t len;
 
-	if (strchr(name, '/'))
+	if (strchr(name, '/') || !shopts[SO_SOURCEPATH])
 		return xstrdup(name);
 	p = var_get("PATH");
 	while (p && *p) {
@@ -1393,9 +1563,14 @@ static int b_source(int argc, char **argv)
 		pos_set(argc - 2, argv + 2);
 	}
 	source_depth++;
+	frame_push("source");
+	trace_level++;
 	st = run_source(text, path);
-	source_depth--;
+	trace_level--;
 	returning = 0;
+	trap_run(TRAP_RETURN);
+	frame_pop();
+	source_depth--;
 	if (argc > 2)
 		pos_restore(&ps);
 	free(text);
@@ -1416,7 +1591,9 @@ static int b_eval(int argc, char **argv)
 	if (!b.s)
 		return 0;
 	s = sb_take(&b);
+	trace_level++;
 	st = run_source(s, NULL);
+	trace_level--;
 	free(s);
 	return st;
 }
@@ -1766,7 +1943,7 @@ static const struct {
 	{ "help", b_help }, { "history", b_history }, { "jobs", b_jobs }, { "fg", b_fg }, { "bg", b_bg }, { "kill", b_kill },
 	{ "let", b_let }, { "local", b_declare }, { "printf", b_printf }, { "pwd", b_pwd },
 	{ "read", b_read }, { "readonly", b_readonly }, { "return", b_return }, { "set", b_set },
-	{ "shift", b_shift }, { "source", b_source }, { "test", b_test }, { "trap", b_trap },
+	{ "shift", b_shift }, { "shopt", b_shopt }, { "source", b_source }, { "test", b_test }, { "trap", b_trap },
 	{ "true", b_colon }, { "type", b_type }, { "typeset", b_declare }, { "umask", b_umask },
 	{ "unalias", b_unalias }, { "unset", b_unset }, { "wait", b_wait },
 };

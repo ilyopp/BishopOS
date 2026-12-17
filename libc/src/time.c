@@ -170,7 +170,7 @@ static void fmt(struct sink *k, const char *f, const struct tm *tm)
 		case 'R': fmt(k, "%H:%M", tm); break;
 		case 's': {
 			struct tm copy = *tm;
-			t = timegm(&copy);
+			t = timegm(&copy) - tm->tm_gmtoff;
 			num(k, t, 1, 0);
 			break;
 		}

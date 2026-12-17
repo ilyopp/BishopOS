@@ -1,0 +1,43 @@
+shopt -p nullglob; shopt -q nullglob; echo $?
+shopt nullglob extglob; shopt -s nonsense; echo $?
+shopt -s nullglob extglob globstar
+mkdir -p a/b/c .h; touch a.c b.h c.o d.txt a/1 a/b/2 a/b/c/3 .h/4; ln -s a l
+echo !(*.c|*.h); echo *.@(c|o); echo @(zz|yy) none; echo "@(a|b)"
+echo **; echo **/; echo a/**; echo **/*[0-9]; echo **/**/3; echo a/**/
+shopt -s dotglob; echo *
+shopt -u nullglob dotglob globstar
+for s in abc aabb foo.c "" a 123 12a; do
+	case $s in
+	+(a|b)) echo "$s p";;&
+	*.@(c|h)) echo "$s s";;&
+	!(a*)) echo "$s n";;&
+	?(a)) echo "$s q";;&
+	+([0-9])) echo "$s d";;&
+	*(a)*(b)) echo "$s ab";;
+	esac
+done
+case a in a) echo 1;& b) echo 2;; c) echo 3;; esac
+x=aaabbbccc
+echo ${x##+(a)} ${x%%*(c)} ${x//+(b)/-} ${x/@(a|b)/X} ${x//?(b)c/Y}
+p='@(a|b)'; [[ a == $p ]] && echo active; [[ a == "$p" ]] || echo literal
+shopt -u extglob
+[[ foo.c == *.@(c|h) ]] && echo always
+shopt -s nocasematch nocaseglob
+[[ AbC == abc ]] && echo fold; case FOO in foo) echo fold;; esac; [[ AB =~ ^a ]] && echo fold; echo A.C
+echo A.*
+shopt -u nocasematch nocaseglob
+shopt -s lastpipe; echo a b | read x y; echo $x $y; shopt -u lastpipe
+x=abcb; r='&&'; echo ${x/b/[&]} ${x//b/\&} ${x//b/$r} ${x//b/"$r"}
+shopt -s expand_aliases; alias say='echo alias'
+say x
+shopt -s failglob; echo none*; echo skipped
+shopt -u failglob; echo none*
+set -C; echo a > f; echo b > f; echo c >| f; cat f; set +C
+ls /none |& wc -l
+set -a; V=3; env | grep '^V='; set +a
+set +B; echo {a,b}; set -B; echo $-; set -o | head -n 4; set +o | tail -n 2
+set -o nothing; echo $?
+p="*(a"; [[ aaa == $p ]]; echo $?; [[ '*(a' == $p ]]; echo $?
+shopt -s extglob
+x=$(for ((i=0;i<3000;i++)); do printf a; done); echo ${x//*(a)/b}; x+=c; echo ${x//+(a|b)/b}; [[ $x == *([ab])?(d) ]]; echo $?
+x=; echo "[${x//*/_}]"; for x in c ca cbc aab; do echo ${x//?(a)/_} ${x/?(a)/_} ${x//*(a)/_}; done

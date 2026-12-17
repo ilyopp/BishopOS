@@ -169,24 +169,67 @@ int write_all(int fd, const char *s, size_t n)
 	return 0;
 }
 
-char *shell_quote(const char *s)
+int has_ctrl(const char *s)
 {
+	for (; *s; s++)
+		if ((unsigned char)*s < 32 || *s == 127)
+			return 1;
+	return 0;
+}
+
+char *ansi_quote(const char *s)
+{
+	static const char from[] = "\a\b\t\n\v\f\r\033", to[] = "abtnvfrE";
 	struct sbuf b = { 0 };
-	const char *p;
-	int safe = *s != 0;
-	for (p = s; *p && safe; p++)
-		safe = strchr("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_./:@%+=,-", *p) != NULL;
-	if (safe)
-		return xstrdup(s);
-	sb_putc(&b, '\'');
-	for (p = s; *p; p++) {
-		if (*p == '\'')
-			sb_puts(&b, "'\\''");
-		else
-			sb_putc(&b, *p);
+	const char *k;
+	char o[8];
+	sb_puts(&b, "$'");
+	for (; *s; s++) {
+		if ((k = strchr(from, *s))) {
+			sb_putc(&b, '\\');
+			sb_putc(&b, to[k - from]);
+		} else if ((unsigned char)*s < 32 || *s == 127) {
+			snprintf(o, sizeof o, "\\%03o", (unsigned char)*s);
+			sb_puts(&b, o);
+		} else {
+			if (*s == '\'' || *s == '\\')
+				sb_putc(&b, '\\');
+			sb_putc(&b, *s);
+		}
 	}
 	sb_putc(&b, '\'');
 	return sb_take(&b);
+}
+
+char *single_quote(const char *s)
+{
+	struct sbuf b = { 0 };
+	sb_putc(&b, '\'');
+	for (; *s; s++) {
+		if (*s == '\'')
+			sb_puts(&b, "'\\''");
+		else
+			sb_putc(&b, *s);
+	}
+	sb_putc(&b, '\'');
+	return sb_take(&b);
+}
+
+char *full_quote(const char *s)
+{
+	return has_ctrl(s) ? ansi_quote(s) : single_quote(s);
+}
+
+char *shell_quote(const char *s)
+{
+	const char *p;
+	if (*s && !strpbrk(s, " '\"\\|&;()<>!{}*[]?^$`") && *s != '#' && !has_ctrl(s)) {
+		for (p = s; (p = strchr(p, '~')) && p != s && p[-1] != '=' && p[-1] != ':'; p++)
+			;
+		if (!p)
+			return xstrdup(s);
+	}
+	return full_quote(s);
 }
 
 const char *err_name;

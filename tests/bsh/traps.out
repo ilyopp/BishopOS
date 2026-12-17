@@ -1,0 +1,60 @@
+err 1 2
+in
+err 3 4
+err 5 7
+err 1 8
+err 1 9
+err 1 10
+err 1 11
+err 1 3
+in
+err 3 13
+0 1
+dbg
+dbg
+dbg
+1
+dbg
+dbg
+2
+dbg
+inf
+dbg
+in
+ret
+trap -- 'echo int' SIGINT
+trap -- 'echo int' SIGTERM
+trap -- 'echo int' SIGINT
+trap -- 'echo int' SIGINT
+trap -- 'echo int' SIGTERM
+trap -- 'q' SIGTERM
+usr
+exit 3
+kept
+1
++1 a=1
++1 b='x y'
++1 c=1
++1 echo hi 'a b' ''
+hi a b 
++1 for i in 1 2
++1 :
++1 for i in 1 2
++1 :
++1 case $a in
++1 :
++1 [[ 1 == 1 ]]
++1 [[ -n x y ]]
++1 ((  a+1  ))
++1 arr=(1 "2 3")
+++1 echo q
++1 x=q
++q eval 'echo e'
+++q echo e
+e
++q echo '~' a#b '#' $'\t'
+~ a#b # 	
++q set +x
+echo verbose
+verbose
+set +v

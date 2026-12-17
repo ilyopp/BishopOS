@@ -83,6 +83,8 @@ static long parse_num(struct ax *x, const char *s, const char **end)
 
 static long var_value_of(struct ax *x, const char *name, const char *v);
 
+static struct strv held;
+
 static long var_value(struct ax *x, const char *name)
 {
 	const char *v;
@@ -95,11 +97,13 @@ static long var_value(struct ax *x, const char *name)
 		if (exp_failed)
 			longjmp(x->jb, 1);
 		v = owned;
+		strv_push(&held, owned);
 	} else {
 		v = var_get(name);
 	}
 	r = var_value_of(x, name, v);
-	free(owned);
+	if (strchr(name, '['))
+		free(held.v[--held.n]);
 	return r;
 }
 
@@ -393,12 +397,16 @@ comma:
 int arith_eval(const char *expr, long *out)
 {
 	struct ax x;
+	int base = held.n;
 	x.p = expr;
 	x.expr = expr;
 	x.skip = 0;
 	x.depth = 0;
-	if (setjmp(x.jb))
+	if (setjmp(x.jb)) {
+		while (held.n > base)
+			free(held.v[--held.n]);
 		return -1;
+	}
 	ws(&x);
 	if (!*x.p) {
 		*out = 0;

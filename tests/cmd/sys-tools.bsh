@@ -5,6 +5,6 @@ uuidgen | grep -c '^........-....-4...-[89ab]...-............$'
 fallocate -l 4K fa; stat -c %s fa
 echo x > lk; flock lk -c 'echo locked'
 flock -n lk sh -c 'flock -n -E 9 lk true; echo inner=$?'
-nice -n 3 nice
+echo $(($(nice -n 3 nice) - $(nice)))
 setsid -w sh -c 'exit 4'; echo rc=$?
 mountpoint -q .; echo mp=$?

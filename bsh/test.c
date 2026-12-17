@@ -12,12 +12,13 @@ struct te {
 	int i;
 	int raw;
 	int err;
+	int skip;
 	const char *who;
 };
 
 static const char *const unops[] = {
 	"-e", "-f", "-d", "-r", "-w", "-x", "-s", "-L", "-h", "-b", "-c", "-p",
-	"-S", "-z", "-n", "-t", "-v", "-a", "-u", "-g", "-k", "-O", "-G", NULL,
+	"-S", "-z", "-n", "-t", "-v", "-a", "-u", "-g", "-k", "-O", "-G", "-N", "-R", "-o", NULL,
 };
 
 static const char *const binops[] = {
@@ -63,6 +64,8 @@ static int is_binop(struct te *t, int i)
 
 static char *word(struct te *t, int i, int pat)
 {
+	if (t->skip)
+		return xstrdup("");
 	if (!t->raw)
 		return xstrdup(t->v[i]);
 	return pat ? expand_pattern(t->v[i]) : expand_str(t->v[i]);
@@ -106,15 +109,54 @@ static long number(struct te *t, const char *s)
 	return neg ? -v : v;
 }
 
+static int is_set(const char *a)
+{
+	char *name, *sub;
+	int n;
+	if (*a >= '0' && *a <= '9')
+		return atoi(a) <= pos_n;
+	if (!strchr(a, '['))
+		return var_is_set(a);
+	if (ref_split(a, &name, &sub) < 0)
+		return 0;
+	n = sub && arr_kind(name) != 2 && (!strcmp(sub, "@") || !strcmp(sub, "*")) ? arr_count(name) > 0 : ref_peek(a) != NULL;
+	free(name);
+	free(sub);
+	return n;
+}
+
+static void trace(struct te *t, const char *a, const char *op, const char *b)
+{
+	struct sbuf s = { 0 };
+	if (!t->raw || !opt_xtrace)
+		return;
+	sb_puts(&s, "[[ ");
+	if (a) {
+		sb_puts(&s, *a ? a : "''");
+		sb_putc(&s, ' ');
+	}
+	sb_puts(&s, op);
+	sb_putc(&s, ' ');
+	sb_puts(&s, *b ? b : "''");
+	sb_puts(&s, " ]]");
+	trace_line(s.s);
+	free(s.s);
+}
+
 static int unary(struct te *t, const char *op, const char *a)
 {
 	struct stat st;
 	int ok;
+	if (t->skip)
+		return 0;
+	trace(t, NULL, op, a);
 	switch (op[1]) {
 	case 'z': return !*a;
 	case 'n': return *a != 0;
 	case 't': return isatty(atoi(a));
-	case 'v': return var_is_set(a);
+	case 'v': return is_set(a);
+	case 'R': return is_name(a) && var_ref(a) && *var_ref(a);
+	case 'o': return option_get(a) == 1;
 	case 'r': return access(a, R_OK) == 0;
 	case 'w': return access(a, W_OK) == 0;
 	case 'x': return access(a, X_OK) == 0;
@@ -136,7 +178,8 @@ static int unary(struct te *t, const char *op, const char *a)
 	case 'g': return ok && (st.st_mode & 02000);
 	case 'k': return ok && (st.st_mode & 01000);
 	case 'O': return ok && st.st_uid == getuid();
-	case 'G': return ok;
+	case 'G': return ok && st.st_gid == getgid();
+	case 'N': return ok && (st.st_mtime > st.st_atime || (st.st_mtime == st.st_atime && st.st_mtime_nsec > st.st_atime_nsec));
 	}
 	(void)t;
 	return 0;
@@ -157,16 +200,19 @@ static int binary(struct te *t, const char *a, const char *op, const char *b)
 	struct regex *re;
 	int r;
 
+	if (t->skip)
+		return 0;
+	trace(t, a, op, b);
 	if (!strcmp(op, "=") || !strcmp(op, "=="))
-		return t->raw ? glob_match(b, a) : !strcmp(a, b);
+		return t->raw ? cond_match(b, a) : !strcmp(a, b);
 	if (!strcmp(op, "!="))
-		return t->raw ? !glob_match(b, a) : strcmp(a, b) != 0;
+		return t->raw ? !cond_match(b, a) : strcmp(a, b) != 0;
 	if (!strcmp(op, "<"))
 		return strcmp(a, b) < 0;
 	if (!strcmp(op, ">"))
 		return strcmp(a, b) > 0;
 	if (!strcmp(op, "=~")) {
-		re = rx_compile(b, RX_EXTENDED);
+		re = rx_compile(b, RX_EXTENDED | (shopts[SO_NOCASEMATCH] ? RX_ICASE : 0));
 		if (!re) {
 			t->err = 2;
 			return 0;
@@ -246,6 +292,8 @@ static int primary(struct te *t)
 		return 0;
 	}
 	a = word(t, t->i, 0);
+	if (!t->skip)
+		trace(t, NULL, "-n", a);
 	r = *a != 0;
 	free(a);
 	t->i++;
@@ -266,7 +314,9 @@ static int expr_and(struct te *t)
 	int r = expr_not(t), s;
 	while (tok(t, t->i, t->raw ? "&&" : "-a")) {
 		t->i++;
+		t->skip += t->raw && !r;
 		s = expr_not(t);
+		t->skip -= t->raw && !r;
 		r = r && s;
 	}
 	return r;
@@ -277,7 +327,9 @@ static int expr_or(struct te *t)
 	int r = expr_and(t), s;
 	while (tok(t, t->i, t->raw ? "||" : "-o")) {
 		t->i++;
+		t->skip += t->raw && r;
 		s = expr_and(t);
+		t->skip -= t->raw && r;
 		r = r || s;
 	}
 	return r;
@@ -302,13 +354,13 @@ static int run(struct te *t)
 
 int cond_eval(char **items, int n)
 {
-	struct te t = { items, n, 0, 1, 0, "" };
+	struct te t = { items, n, 0, 1, 0, 0, "" };
 	return run(&t);
 }
 
 int test_eval(int argc, char **argv)
 {
-	struct te t = { argv + 1, argc - 1, 0, 0, 0, argv[0] };
+	struct te t = { argv + 1, argc - 1, 0, 0, 0, 0, argv[0] };
 	if (!strcmp(argv[0], "[")) {
 		if (argc < 2 || strcmp(argv[argc - 1], "]")) {
 			sherr("[: missing `]'\n");

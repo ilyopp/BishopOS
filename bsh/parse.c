@@ -44,6 +44,7 @@ struct parser {
 	struct redir *here[32];
 	int nhere;
 	int depth;
+	int extglob;
 	int match;
 	int mline;
 	const char *cword;
@@ -89,6 +90,11 @@ void parser_free(struct parser *p)
 		free(s);
 	}
 	free(p);
+}
+
+const char *parser_at(struct parser *p)
+{
+	return p->base.s + p->base.pos;
 }
 
 static void incomplete(struct parser *p)
@@ -478,6 +484,11 @@ static char *scan_word(struct parser *p)
 			scan_cmdsub(p, &b);
 			continue;
 		}
+		if (c > 0 && strchr("?*+@!", c) && peekc_at(p, 1) == '(' && (p->extglob || shopts[SO_EXTGLOB])) {
+			put_adv(p, &b);
+			scan_nested(p, &b, '(', ')');
+			continue;
+		}
 		if (is_meta(c))
 			break;
 		if (c == '\\') {
@@ -607,9 +618,11 @@ static void lex_redir(struct parser *p, struct tok *t, int fd)
 			advance(p);
 			t->rtype = R_DUPOUT;
 		} else {
-			if (peekc(p) == '|')
-				advance(p);
 			t->rtype = R_OUT;
+			if (peekc(p) == '|') {
+				advance(p);
+				t->rtype = R_CLOBBER;
+			}
 		}
 	}
 }
@@ -650,9 +663,18 @@ static void lex(struct parser *p)
 	if (c == ';') {
 		advance(p);
 		t->type = T_SEMI;
+		t->fd = 0;
 		if (peekc(p) == ';') {
 			advance(p);
 			t->type = T_DSEMI;
+			if (peekc(p) == '&') {
+				advance(p);
+				t->fd = 2;
+			}
+		} else if (peekc(p) == '&') {
+			advance(p);
+			t->type = T_DSEMI;
+			t->fd = 1;
 		}
 		return;
 	}
@@ -678,9 +700,13 @@ static void lex(struct parser *p)
 	if (c == '|') {
 		advance(p);
 		t->type = T_PIPE;
+		t->fd = 0;
 		if (peekc(p) == '|') {
 			advance(p);
 			t->type = T_OR;
+		} else if (peekc(p) == '&') {
+			advance(p);
+			t->fd = 1;
 		}
 		return;
 	}
@@ -1186,6 +1212,7 @@ static struct node *parse_case(struct parser *p)
 			it->body = parse_list(p);
 		vpush(&items, it);
 		if (peek(p, 0)->type == T_DSEMI) {
+			it->next = p->tok.fd;
 			consume(p);
 			continue;
 		}
@@ -1249,11 +1276,13 @@ static struct node *parse_cond(struct parser *p)
 	struct node *n = mk(p, N_COND);
 	struct pvec items = { 0 };
 	struct tok *t;
-	char *s;
+	char *s = NULL;
 
 	consume(p);
 	for (;;) {
+		p->extglob = items.n && (!strcmp(s, "=") || !strcmp(s, "==") || !strcmp(s, "!="));
 		t = peek(p, 0);
+		p->extglob = 0;
 		if (t->type == T_WORD && !strcmp(t->text, "]]")) {
 			consume(p);
 			break;
@@ -1393,19 +1422,36 @@ static struct node *parse_command_inner(struct parser *p, struct tok *t, const c
 	return n;
 }
 
+static void merge_stderr(struct parser *p, struct node *n)
+{
+	struct redir **v, *r = arena_alloc(p->arena, sizeof *r);
+	r->fd = 2;
+	r->type = R_DUPOUT;
+	r->word = arena_strndup(p->arena, "1", 1);
+	v = arena_alloc(p->arena, (n->nredirs + 1) * sizeof *v);
+	if (n->nredirs)
+		memcpy(v, n->redirs, n->nredirs * sizeof *v);
+	v[n->nredirs++] = r;
+	n->redirs = v;
+}
+
 static struct node *parse_pipeline(struct parser *p)
 {
 	struct node *n;
-	int bang = 0;
+	int bang = 0, line;
 	while (at_word(p, "!")) {
 		consume(p);
 		bang = !bang;
 	}
 	n = parse_command(p);
 	while (peek(p, 0)->type == T_PIPE) {
+		if (p->tok.fd)
+			merge_stderr(p, n->type == N_PIPE ? n->b : n);
 		consume(p);
 		skip_newlines(p);
+		line = n->line;
 		n = mk2(p, N_PIPE, n, parse_command(p));
+		n->line = line;
 	}
 	if (bang)
 		n = mk2(p, N_NOT, n, NULL);
@@ -1436,6 +1482,7 @@ int parse_next(struct parser *p, struct arena *a, struct node **out)
 
 	p->arena = a;
 	p->depth = 0;
+	p->extglob = 0;
 	*out = NULL;
 	if ((r = setjmp(p->jb))) {
 		p->have = 0;

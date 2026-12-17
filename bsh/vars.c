@@ -3,6 +3,8 @@
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
+#include <sys/time.h>
+#include <sys/utsname.h>
 #include "bsh.h"
 
 struct elem {
@@ -18,6 +20,8 @@ struct var {
 	char readonly;
 	char kind;
 	char integer;
+	char ref;
+	char casing;
 	struct elem *el;
 	int nel, elcap;
 };
@@ -38,7 +42,11 @@ static int nsaved, scap, frame;
 static char **envp_cache;
 static unsigned int seed;
 static long started;
-static char special[32];
+static char special[64];
+static int nrefs;
+static char *last_arg;
+static int *pipe_st, pipe_n, pipe_cap, pipe_dirty;
+int frames_dirty;
 
 static long now(void)
 {
@@ -47,13 +55,36 @@ static long now(void)
 	return ts.tv_sec;
 }
 
-static int find(const char *name)
+static int raw_find(const char *name)
 {
 	int i;
 	for (i = 0; i < nvars; i++)
 		if (!strcmp(vars[i].name, name))
 			return i;
 	return -1;
+}
+
+static const char *deref(const char *name)
+{
+	int i, k;
+	for (k = 0; nrefs; k++) {
+		i = raw_find(name);
+		if (i < 0 || !vars[i].ref || !vars[i].value || !*vars[i].value)
+			break;
+		if (k == 8)
+			return "";
+		name = vars[i].value;
+	}
+	return name;
+}
+
+static void sync_arrays(const char *name);
+
+static int find(const char *name)
+{
+	if ((pipe_dirty && *name == 'P') || (frames_dirty && *name == 'F'))
+		sync_arrays(name);
+	return raw_find(deref(name));
 }
 
 static void clear_elems(struct var *v)
@@ -111,18 +142,69 @@ static const char *scalar_of(struct var *v)
 	return e ? e->val : NULL;
 }
 
-const char *var_get(const char *name)
+static const char *dynamic(const char *name)
 {
-	int i;
-	if (!strcmp(name, "RANDOM")) {
+	struct timeval tv;
+	switch (*name) {
+	case '_':
+		return name[1] ? NULL : last_arg;
+	case 'R':
+		if (strcmp(name, "RANDOM"))
+			return NULL;
 		seed = seed * 1103515245 + 12345;
 		snprintf(special, sizeof special, "%u", (seed >> 16) & 0x7fff);
 		return special;
-	}
-	if (!strcmp(name, "SECONDS")) {
+	case 'S':
+		if (strcmp(name, "SECONDS"))
+			return NULL;
 		snprintf(special, sizeof special, "%ld", now() - started);
 		return special;
+	case 'E':
+		if (strcmp(name, "EPOCHSECONDS") && strcmp(name, "EPOCHREALTIME"))
+			return NULL;
+		gettimeofday(&tv, NULL);
+		if (name[5] == 'S')
+			snprintf(special, sizeof special, "%ld", (long)tv.tv_sec);
+		else
+			snprintf(special, sizeof special, "%ld.%06ld", (long)tv.tv_sec, (long)tv.tv_usec);
+		return special;
 	}
+	return NULL;
+}
+
+void var_last_arg(const char *s)
+{
+	free(last_arg);
+	last_arg = xstrdup(s);
+}
+
+void pipe_status(const int *sts, int n)
+{
+	if (n > pipe_cap)
+		pipe_st = xrealloc(pipe_st, (pipe_cap = n) * sizeof *pipe_st);
+	if (n)
+		memcpy(pipe_st, sts, n * sizeof *sts);
+	pipe_n = n;
+	pipe_dirty = 1;
+}
+
+int pipe_copy(int **out)
+{
+	*out = xmalloc((pipe_n + 1) * sizeof **out);
+	if (pipe_n)
+		memcpy(*out, pipe_st, pipe_n * sizeof **out);
+	return pipe_n;
+}
+
+const char *var_get(const char *name)
+{
+	const char *d;
+	int i;
+	name = deref(name);
+	if (strchr("_RSE", *name) && (d = dynamic(name)))
+		return d;
+	if (nrefs && strchr(name, '['))
+		return ref_peek(name);
 	i = find(name);
 	return i < 0 ? NULL : scalar_of(&vars[i]);
 }
@@ -145,12 +227,57 @@ static int new_var(const char *name)
 	return i;
 }
 
+static void sync_arrays(const char *name)
+{
+	struct var *v;
+	struct elem *e;
+	char buf[16];
+	int i, k, n;
+	if (pipe_dirty && !strcmp(name, "PIPESTATUS")) {
+		pipe_dirty = 0;
+		n = pipe_n;
+	} else if (frames_dirty && !strcmp(name, "FUNCNAME")) {
+		frames_dirty = 0;
+		n = frame_names();
+	} else {
+		return;
+	}
+	i = raw_find(name);
+	if (i < 0) {
+		if (!n)
+			return;
+		i = new_var(name);
+	}
+	v = &vars[i];
+	clear_elems(v);
+	free(v->value);
+	v->value = NULL;
+	v->kind = 1;
+	for (k = 0; k < n; k++) {
+		e = elem_find(v, k, NULL, 1);
+		if (*name == 'P') {
+			snprintf(buf, sizeof buf, "%d", pipe_st[k]);
+			e->val = xstrdup(buf);
+		} else {
+			e->val = xstrdup(frame_name(k));
+		}
+	}
+}
+
 static char *int_value(struct var *v, const char *value)
 {
-	char buf[32];
+	char buf[32], *s, *p;
 	long n = 0;
-	if (!v->integer)
-		return xstrdup(value);
+	if (!v->integer) {
+		s = xstrdup(value);
+		for (p = s; v->casing && *p; p++) {
+			if (v->casing == 'l' || (v->casing == 'c' && p > s))
+				*p += *p >= 'A' && *p <= 'Z' ? 32 : 0;
+			else
+				*p -= *p >= 'a' && *p <= 'z' ? 32 : 0;
+		}
+		return s;
+	}
 	if (arith_eval(value, &n) < 0)
 		n = 0;
 	snprintf(buf, sizeof buf, "%ld", n);
@@ -159,7 +286,11 @@ static char *int_value(struct var *v, const char *value)
 
 static int set_raw(const char *name, const char *value, int export)
 {
-	int i = find(name);
+	int i;
+	if (opt_allexport)
+		export = 1;
+	name = deref(name);
+	i = find(name);
 	char *v;
 	if (i >= 0 && vars[i].kind) {
 		struct elem *e;
@@ -187,13 +318,23 @@ static int set_raw(const char *name, const char *value, int export)
 
 int var_set(const char *name, const char *value, int export)
 {
-	int i = find(name);
+	int i;
+	name = deref(name);
+	if (nrefs && strchr(name, '['))
+		return ref_set(name, value, 0);
+	if (!*name) {
+		sherr("circular name reference\n");
+		return -1;
+	}
+	i = find(name);
 	if (i >= 0 && vars[i].readonly) {
 		sherr("%s: readonly variable\n", name);
 		return -1;
 	}
 	if (!strcmp(name, "RANDOM"))
 		seed = atoi(value);
+	else if (!strcmp(name, "SECONDS"))
+		started = now() - atol(value);
 	return set_raw(name, value, export);
 }
 
@@ -208,24 +349,50 @@ static void unset_raw(int i)
 
 int var_unset(const char *name)
 {
-	int i = find(name);
+	struct saved old;
+	int i, k;
+	name = deref(name);
+	if (nrefs && strchr(name, '['))
+		return ref_unset(name);
+	i = find(name);
 	if (i < 0)
 		return 0;
 	if (vars[i].readonly) {
 		sherr("%s: cannot unset: readonly variable\n", name);
 		return -1;
 	}
+	for (k = nsaved - 1; k >= 0; k--)
+		if (!strcmp(saved[k].v.name, vars[i].name))
+			break;
+	if (k < 0 || saved[k].frame == frame) {
+		unset_raw(i);
+		return 0;
+	}
+	old = saved[k];
+	memmove(&saved[k], &saved[k + 1], (--nsaved - k) * sizeof *saved);
 	unset_raw(i);
+	if (old.had) {
+		i = new_var("");
+		free(vars[i].name);
+		vars[i] = old.v;
+	} else {
+		free(old.v.name);
+	}
 	return 0;
 }
 
 int var_export(const char *name, int on)
 {
-	int i = find(name);
+	int i;
+	name = deref(name);
+	if (nrefs && strchr(name, '[')) {
+		sherr("`%s': not a valid identifier\n", name);
+		return -1;
+	}
+	i = find(name);
 	if (i < 0) {
-		if (!on)
-			return 0;
-		set_raw(name, "", 1);
+		if (on)
+			vars[new_var(name)].exported = 1;
 		return 0;
 	}
 	vars[i].exported = on;
@@ -234,11 +401,15 @@ int var_export(const char *name, int on)
 
 int var_readonly(const char *name)
 {
-	int i = find(name);
-	if (i < 0) {
-		set_raw(name, "", 0);
-		i = find(name);
+	int i;
+	name = deref(name);
+	if (nrefs && strchr(name, '[')) {
+		sherr("`%s': not a valid identifier\n", name);
+		return -1;
 	}
+	i = find(name);
+	if (i < 0)
+		i = new_var(name);
 	vars[i].readonly = 1;
 	return 0;
 }
@@ -268,37 +439,47 @@ char **var_environ(void)
 	return envp_cache;
 }
 
-static void dq_print(const char *s)
+static void dq_put(struct sbuf *o, const char *s)
 {
-	putchar('"');
+	char *q;
+	if (has_ctrl(s)) {
+		q = ansi_quote(s);
+		sb_puts(o, q);
+		free(q);
+		return;
+	}
+	sb_putc(o, '"');
 	for (; *s; s++) {
 		if (strchr("\"\\$`", *s))
-			putchar('\\');
-		putchar(*s);
+			sb_putc(o, '\\');
+		sb_putc(o, *s);
 	}
-	putchar('"');
+	sb_putc(o, '"');
 }
 
-static void print_array(struct var *v)
+static void put_array(struct sbuf *o, struct var *v)
 {
+	char num[32];
 	int i;
-	printf("%s=(", v->name);
+	sb_puts(o, v->name);
+	sb_puts(o, "=(");
 	for (i = 0; i < v->nel; i++) {
+		sb_putc(o, '[');
 		if (v->kind == 2) {
-			printf("[");
 			if (strpbrk(v->el[i].key, " \t\n\"'\\$`;&|<>()*?[]"))
-				dq_print(v->el[i].key);
+				dq_put(o, v->el[i].key);
 			else
-				printf("%s", v->el[i].key);
-			printf("]=");
+				sb_puts(o, v->el[i].key);
 		} else {
-			printf("[%ld]=", v->el[i].idx);
+			snprintf(num, sizeof num, "%ld", v->el[i].idx);
+			sb_puts(o, num);
 		}
-		dq_print(v->el[i].val);
+		sb_puts(o, "]=");
+		dq_put(o, v->el[i].val);
 		if (v->kind == 2 || i + 1 < v->nel)
-			putchar(' ');
+			sb_putc(o, ' ');
 	}
-	printf(")\n");
+	sb_putc(o, ')');
 }
 
 void var_print_decl(const char *name);
@@ -306,7 +487,11 @@ void var_print_decl(const char *name);
 void var_list(int mode)
 {
 	int *order = xmalloc((nvars + 1) * sizeof *order), i, j, t;
+	struct sbuf o = { 0 };
 	char *q;
+	sync_arrays("PIPESTATUS");
+	sync_arrays("FUNCNAME");
+	order = xrealloc(order, (nvars + 1) * sizeof *order);
 	for (i = 0; i < nvars; i++)
 		order[i] = i;
 	for (i = 1; i < nvars; i++) {
@@ -317,32 +502,45 @@ void var_list(int mode)
 	}
 	for (i = 0; i < nvars; i++) {
 		struct var *v = &vars[order[i]];
-		if (mode == 3) {
+		if ((mode == 1 && !v->exported) || (mode == 2 && !v->readonly))
+			continue;
+		if (mode) {
 			var_print_decl(v->name);
 			continue;
 		}
-		if ((mode == 1 && !v->exported) || (mode == 2 && !v->readonly))
-			continue;
 		if (v->kind) {
-			if (mode)
-				printf("declare -%c%s%s ", v->kind == 2 ? 'A' : 'a', v->exported ? "x" : "", v->readonly ? "r" : "");
-			print_array(v);
-			continue;
+			put_array(&o, v);
+			sb_putc(&o, '\n');
+		} else if (v->value) {
+			q = shell_quote(v->value);
+			sb_puts(&o, v->name);
+			sb_putc(&o, '=');
+			sb_puts(&o, q);
+			sb_putc(&o, '\n');
+			free(q);
 		}
-		if (!v->value) {
-			if (mode)
-				printf("%s%s\n", mode == 1 ? "declare -x " : "declare -r ", v->name);
-			continue;
-		}
-		q = shell_quote(v->value);
-		printf("%s%s=%s\n", mode == 1 ? "declare -x " : mode == 2 ? "declare -r " : "", v->name, q);
-		free(q);
 	}
+	if (o.len)
+		write_all(1, o.s, o.len);
+	free(o.s);
 	free(order);
+}
+
+static void set_id(const char *name, long id)
+{
+	char num[16];
+	int i = raw_find(name);
+	if (i >= 0)
+		unset_raw(i);
+	snprintf(num, sizeof num, "%ld", id);
+	i = new_var(name);
+	vars[i].value = xstrdup(num);
+	vars[i].integer = vars[i].readonly = 1;
 }
 
 void var_init(char **e)
 {
+	struct utsname u;
 	char cwd[4096], num[16];
 	const char *lvl;
 	int n;
@@ -364,10 +562,21 @@ void var_init(char **e)
 	lvl = var_get("SHLVL");
 	snprintf(num, sizeof num, "%d", (lvl ? atoi(lvl) : 0) + 1);
 	set_raw("SHLVL", num, 1);
+	set_raw("IFS", " \t\n", 0);
+	vars[find("IFS")].exported = 0;
 	if (!var_get("PS2"))
 		set_raw("PS2", "> ", 0);
 	if (!var_get("PS4"))
 		set_raw("PS4", "+ ", 0);
+	if (!var_get("HOSTNAME") && uname(&u) == 0)
+		set_raw("HOSTNAME", u.nodename, 0);
+	set_raw("OSTYPE", "linux-gnu", 0);
+	set_raw("HOSTTYPE", "x86_64", 0);
+	set_raw("MACHTYPE", "x86_64-pc-linux-gnu", 0);
+	set_id("UID", getuid());
+	set_id("EUID", geteuid());
+	set_id("PPID", getppid());
+	var_last_arg(arg0);
 	set_raw("BSH_VERSION", "1.0", 0);
 }
 
@@ -406,8 +615,9 @@ int local_declared(const char *name)
 	return 0;
 }
 
-void local_declare(const char *name)
+void local_declare(const char *name, int mode)
 {
+	struct var old;
 	int i;
 	if (!frame || local_declared(name))
 		return;
@@ -415,12 +625,24 @@ void local_declare(const char *name)
 		scap = scap ? scap * 2 : 32;
 		saved = xrealloc(saved, scap * sizeof *saved);
 	}
-	i = find(name);
+	i = raw_find(name);
 	memset(&saved[nsaved], 0, sizeof saved[nsaved]);
 	if (i >= 0) {
-		copy_var(&saved[nsaved].v, &vars[i]);
+		old = vars[i];
 		saved[nsaved].had = 1;
+		saved[nsaved].v = old;
+		if (mode == 2) {
+			memset(&vars[i], 0, sizeof vars[i]);
+			vars[i].name = xstrdup(name);
+		} else {
+			copy_var(&vars[i], &old);
+			if (mode == 1)
+				vars[i].readonly = vars[i].integer = vars[i].ref = vars[i].casing = 0;
+		}
+		vars[i].exported = old.exported;
 	} else {
+		if (mode == 2)
+			new_var(name);
 		saved[nsaved].v.name = xstrdup(name);
 	}
 	saved[nsaved].frame = frame;
@@ -433,7 +655,7 @@ void local_pop(void)
 	int i;
 	while (nsaved && saved[nsaved - 1].frame == frame) {
 		s = &saved[--nsaved];
-		if ((i = find(s->v.name)) >= 0)
+		if ((i = raw_find(s->v.name)) >= 0)
 			unset_raw(i);
 		if (s->had) {
 			i = new_var(s->v.name);
@@ -500,8 +722,12 @@ int arr_kind(const char *name)
 
 int arr_make(const char *name, int kind)
 {
-	int i = find(name);
+	int i;
 	struct var *v;
+	name = deref(name);
+	if (!*name)
+		return -1;
+	i = find(name);
 	if (i < 0)
 		i = new_var(name);
 	v = &vars[i];
@@ -527,7 +753,9 @@ int arr_make(const char *name, int kind)
 
 int arr_clear(const char *name, int kind)
 {
-	int i = find(name);
+	int i;
+	name = deref(name);
+	i = find(name);
 	if (i >= 0 && vars[i].readonly) {
 		sherr("%s: readonly variable\n", name);
 		return -1;
@@ -550,9 +778,11 @@ int arr_clear(const char *name, int kind)
 
 int arr_set(const char *name, long idx, const char *key, const char *val, int append)
 {
-	int i = find(name);
+	int i;
 	struct elem *e;
 	char *nv;
+	name = deref(name);
+	i = find(name);
 	if (i >= 0 && vars[i].readonly) {
 		sherr("%s: readonly variable\n", name);
 		return -1;
@@ -696,17 +926,112 @@ int arr_list(const char *name, char ***vals, char ***keys)
 	return n;
 }
 
-void var_set_integer(const char *name, int on)
+void var_set_attr(const char *name, int attr, int on)
 {
-	int i = find(name);
+	int i;
+	name = deref(name);
+	i = find(name);
 	if (i < 0)
 		i = new_var(name);
-	vars[i].integer = on;
+	if (attr == 'i')
+		vars[i].integer = on;
+	else if (on)
+		vars[i].casing = attr;
+	else if (vars[i].casing == attr)
+		vars[i].casing = 0;
+}
+
+const char *var_ref(const char *name)
+{
+	int i = nrefs ? raw_find(name) : -1;
+	return i >= 0 && vars[i].ref ? vars[i].value ? vars[i].value : "" : NULL;
+}
+
+void var_swap_global(const char *name)
+{
+	struct var cur;
+	int i = raw_find(name), k, had = i >= 0;
+	for (k = 0; k < nsaved && strcmp(saved[k].v.name, name); k++)
+		;
+	if (k == nsaved)
+		return;
+	if (had) {
+		cur = vars[i];
+	} else {
+		memset(&cur, 0, sizeof cur);
+		cur.name = xstrdup(name);
+	}
+	if (saved[k].had) {
+		if (!had) {
+			i = new_var("");
+			free(vars[i].name);
+		}
+		vars[i] = saved[k].v;
+	} else {
+		free(saved[k].v.name);
+		if (had) {
+			memmove(&vars[i], &vars[i + 1], (nvars - i - 1) * sizeof *vars);
+			nvars--;
+		}
+	}
+	saved[k].v = cur;
+	saved[k].had = had;
+}
+
+int var_set_ref(const char *name, const char *target, int ro)
+{
+	int i = raw_find(name);
+	char *v;
+	if (i < 0)
+		i = new_var(name);
+	if (vars[i].readonly) {
+		sherr("%s: readonly variable\n", name);
+		return -1;
+	}
+	if (target) {
+		v = xstrdup(target);
+		free(vars[i].value);
+		vars[i].value = v;
+	}
+	vars[i].ref = 1;
+	vars[i].readonly = ro;
+	nrefs = 1;
+	return 0;
+}
+
+void var_drop_ref(const char *name, int whole)
+{
+	int i = raw_find(name);
+	if (i < 0)
+		return;
+	if (whole)
+		unset_raw(i);
+	else
+		vars[i].ref = 0;
+}
+
+void var_names(const char *prefix, struct strv *out)
+{
+	size_t n = strlen(prefix);
+	int i, j, from = out->n;
+	char *t;
+	sync_arrays("PIPESTATUS");
+	sync_arrays("FUNCNAME");
+	for (i = 0; i < nvars; i++) {
+		if (strncmp(vars[i].name, prefix, n) || (!vars[i].value && !vars[i].kind))
+			continue;
+		strv_push(out, xstrdup(vars[i].name));
+		for (j = out->n - 1; j > from && strcmp(out->v[j - 1], out->v[j]) > 0; j--) {
+			t = out->v[j];
+			out->v[j] = out->v[j - 1];
+			out->v[j - 1] = t;
+		}
+	}
 }
 
 int var_declared(const char *name)
 {
-	return find(name) >= 0;
+	return find(name) >= 0 || raw_find(name) >= 0;
 }
 
 int var_flags(const char *name, int *exported, int *readonly, int *integer)
@@ -720,36 +1045,104 @@ int var_flags(const char *name, int *exported, int *readonly, int *integer)
 	return vars[i].kind;
 }
 
-void var_print_decl(const char *name)
+static void attrs(const struct var *v, char *f)
+{
+	if (v->kind)
+		*f++ = v->kind == 2 ? 'A' : 'a';
+	if (v->integer)
+		*f++ = 'i';
+	if (v->ref)
+		*f++ = 'n';
+	if (v->readonly)
+		*f++ = 'r';
+	if (v->exported)
+		*f++ = 'x';
+	if (v->casing)
+		*f++ = v->casing;
+	*f = 0;
+}
+
+void var_attrs(const char *name, char *f)
 {
 	int i = find(name);
-	struct var *v;
-	char flags[8];
-	int n = 0;
-	char *q;
+	*f = 0;
+	if (i >= 0)
+		attrs(&vars[i], f);
+}
+
+char *var_statement(const char *name, const char *val)
+{
+	struct sbuf o = { 0 };
+	char f[12], *q;
+	int i = find(name);
+	if (i < 0)
+		return xstrdup("");
+	attrs(&vars[i], f);
+	if (*f) {
+		sb_puts(&o, "declare -");
+		sb_puts(&o, f);
+		sb_putc(&o, ' ');
+	}
+	if (vars[i].kind && !val) {
+		put_array(&o, &vars[i]);
+		return sb_take(&o);
+	}
+	sb_puts(&o, vars[i].name);
+	if (val) {
+		q = full_quote(val);
+		sb_putc(&o, '=');
+		sb_puts(&o, q);
+		free(q);
+	}
+	return sb_take(&o);
+}
+
+char *arr_pairs(const char *name)
+{
+	struct sbuf o = { 0 };
+	char num[32];
+	int i = find(name), j;
+	for (j = 0; i >= 0 && j < vars[i].nel; j++) {
+		if (j)
+			sb_putc(&o, ' ');
+		if (vars[i].kind == 2) {
+			sb_puts(&o, vars[i].el[j].key);
+		} else {
+			snprintf(num, sizeof num, "%ld", vars[i].el[j].idx);
+			sb_puts(&o, num);
+		}
+		sb_putc(&o, ' ');
+		dq_put(&o, vars[i].el[j].val);
+	}
+	if (i >= 0 && vars[i].kind == 2 && vars[i].nel)
+		sb_putc(&o, ' ');
+	return sb_take(&o);
+}
+
+void var_print_decl(const char *name)
+{
+	struct sbuf o = { 0 };
+	char f[12];
+	int i;
+	if (*name == 'P' || *name == 'F')
+		sync_arrays(name);
+	i = raw_find(name);
 	if (i < 0)
 		return;
-	v = &vars[i];
-	if (v->kind)
-		flags[n++] = v->kind == 2 ? 'A' : 'a';
-	if (v->integer)
-		flags[n++] = 'i';
-	if (v->readonly)
-		flags[n++] = 'r';
-	if (v->exported)
-		flags[n++] = 'x';
-	if (!n)
-		flags[n++] = '-';
-	flags[n] = 0;
-	printf("declare -%s ", flags);
-	if (v->kind) {
-		print_array(v);
-	} else if (v->value) {
-		printf("%s=", v->name);
-		dq_print(v->value);
-		putchar('\n');
+	attrs(&vars[i], f);
+	sb_puts(&o, "declare -");
+	sb_puts(&o, *f ? f : "-");
+	sb_putc(&o, ' ');
+	if (vars[i].kind) {
+		put_array(&o, &vars[i]);
 	} else {
-		printf("%s\n", v->name);
+		sb_puts(&o, vars[i].name);
+		if (vars[i].value) {
+			sb_putc(&o, '=');
+			dq_put(&o, vars[i].value);
+		}
 	}
-	(void)q;
+	sb_putc(&o, '\n');
+	write_all(1, o.s, o.len);
+	free(o.s);
 }

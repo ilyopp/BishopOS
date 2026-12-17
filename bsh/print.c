@@ -28,7 +28,7 @@ static void node(struct pr *p, struct node *n, int ind);
 
 static void redirs(struct pr *p, struct node *n)
 {
-	static const char *const ops[] = { "<", ">", ">>", "<&", ">&", "<>", "<<", "<<<", "&>", "&>>" };
+	static const char *const ops[] = { "<", ">", ">>", "<&", ">&", "<>", "<<", "<<<", "&>", "&>>", ">|" };
 	struct redir *r;
 	int i, def;
 	for (i = 0; i < n->nredirs; i++) {
@@ -294,7 +294,7 @@ static void node(struct pr *p, struct node *n, int ind)
 				sb_putc(&p->out, '\n');
 			}
 			indent(p, ind + 4);
-			sb_puts(&p->out, ";;\n");
+			sb_puts(&p->out, n->items[i].next == 1 ? ";&\n" : n->items[i].next == 2 ? ";;&\n" : ";;\n");
 		}
 		indent(p, ind);
 		sb_puts(&p->out, "esac");
@@ -357,5 +357,25 @@ char *node_line(struct node *n)
 	free(p.here);
 	sb_putc(&p.out, 0);
 	p.out.len--;
+	return sb_take(&p.out);
+}
+
+char *head_line(struct node *n)
+{
+	struct pr p;
+	memset(&p, 0, sizeof p);
+	if (n->type == N_CASE) {
+		sb_puts(&p.out, "case ");
+		raw(&p, n->name);
+		sb_puts(&p.out, " in");
+	} else {
+		sb_puts(&p.out, "for ");
+		sb_puts(&p.out, n->name);
+		sb_puts(&p.out, " in ");
+		if (n->nwords < 0)
+			sb_puts(&p.out, "\"$@\"");
+		else
+			words(&p, n->words, n->nwords, " ");
+	}
 	return sb_take(&p.out);
 }
