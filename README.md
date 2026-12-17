@@ -1,4 +1,6 @@
-# Bishop OS
+<p align="center"><img src="branding/bishop.png" alt="Bishop OS" width="160"></p>
+
+<h1 align="center">Bishop OS</h1>
 
 A small Linux system where everything above the kernel is made here: the C library, the shell (`bsh`),
 the commands, the package manager (`bpk`), the editor (`bedit`) and `init`. It aims to be homemade, fast,
