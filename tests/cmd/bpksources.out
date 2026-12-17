@@ -9,12 +9,12 @@ debian/greet-data 1.0-1
     Greeting words
 debian/hello-legacy 1.0-1
     Old greeter
+arch/compat-greet 1.0-1
+    Also answers to libgreet
 arch/hello 2.12-1
     Friendly greeter
 arch/libgreet 1.5-2
     Greeting library
-arch/compat-greet 1.0-1
-    Also answers to libgreet
 alpine/hello 2.12-r0
     Friendly greeter
 alpine/libgreet 1.5-r1

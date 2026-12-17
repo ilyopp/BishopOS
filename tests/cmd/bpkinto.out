@@ -1,8 +1,8 @@
 debian: 10 packages
 installed libgreet 1.4-1
 installed extra-tool 0.5-1
-debian/libgreet 1.4-1
 debian/extra-tool 0.5-1
+debian/libgreet 1.4-1
 extra-tool 0.5-1
 bpk: thirdparty/extra-tool: neither a package file nor SOURCE/NAME with a configured source
 1

@@ -39,6 +39,7 @@ void die(const char *fmt, ...);
 void warn(const char *fmt, ...);
 void *xmalloc(size_t);
 void *xrealloc(void *, size_t);
+char **dir_names(const char *dir, int *n);
 char *xstrdup(const char *);
 char *fmt(const char *f, ...);
 void bput(struct buf *, const char *, size_t);

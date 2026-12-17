@@ -28,20 +28,18 @@ static char *section(const char *desc, const char *key, const char *sep)
 
 static int add_repo(struct buf *ix, const char *dir, const char *base)
 {
-	DIR *d = opendir(dir);
-	struct dirent *e;
-	int count = 0;
-	if (!d)
+	int count = 0, n, k;
+	char **names = dir_names(dir, &n);
+	if (!names)
 		return -1;
-	while ((e = readdir(d))) {
+	for (k = 0; k < n; k++) {
 		char *path, *desc, *f[11];
 		static const char *const keys[] = { "NAME", "VERSION", "ARCH", "DEPENDS", "PROVIDES", "CONFLICTS",
 						    "FILENAME", "CSIZE", "SHA256SUM", "DESC", "PGPSIG" };
 		struct fpkg p;
 		int i;
-		if (e->d_name[0] == '.')
-			continue;
-		path = fmt("%s/%s/desc", dir, e->d_name);
+		path = fmt("%s/%s/desc", dir, names[k]);
+		free(names[k]);
 		desc = read_file(path);
 		free(path);
 		if (!desc)
@@ -64,7 +62,7 @@ static int add_repo(struct buf *ix, const char *dir, const char *base)
 		for (i = 0; i < 11; i++)
 			free(f[i]);
 	}
-	closedir(d);
+	free(names);
 	return count;
 }
 

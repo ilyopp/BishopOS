@@ -7,7 +7,7 @@ echo "source bad aur file://$S/aur" >> root/etc/bpk.conf
 echo "source aur aur file://$S/aur,http://example.invalid into arch" >> root/etc/bpk.conf
 bpk -r root update 2>&1
 bpk -r root search hello
-bpk -r root info arch/hello-aur | grep -E '^(version|depends|provides|desc|url) ='
+bpk -r root info arch/hello-aur | grep -E '^(version|depends|provides|desc|url) =' | sed "s,$TESTDATA,DATA,"
 bpk -r root info arch/half | grep '^desc'
 bpk -r root info arch/weird
 D=root/var/lib/bpk/roots/arch

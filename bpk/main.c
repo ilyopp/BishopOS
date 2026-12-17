@@ -493,29 +493,31 @@ static int name_cmp(const void *a, const void *b)
 	return strcmp(*(char *const *)a, *(char *const *)b);
 }
 
-static char **db_names(int *n)
+char **dir_names(const char *dir, int *n)
 {
-	char *dir = fmt("%s/" DB_DIR "/installed", root);
 	DIR *d = opendir(dir);
 	struct dirent *e;
-	char **v = NULL;
+	char **v;
 	*n = 0;
-	free(dir);
 	if (!d)
 		return NULL;
+	v = xrealloc(NULL, sizeof *v);
 	while ((e = readdir(d))) {
-		size_t l = strlen(e->d_name);
-		(void)l;
 		if (e->d_name[0] == '.')
 			continue;
 		v = xrealloc(v, (*n + 2) * sizeof *v);
 		v[(*n)++] = xstrdup(e->d_name);
 	}
 	closedir(d);
-	if (v) {
-		qsort(v, *n, sizeof *v, name_cmp);
-		v[*n] = NULL;
-	}
+	qsort(v, *n, sizeof *v, name_cmp);
+	v[*n] = NULL;
+	return v;
+}
+
+static char **db_names(int *n)
+{
+	char *dir = fmt("%s/" DB_DIR "/installed", root), **v = dir_names(dir, n);
+	free(dir);
 	return v;
 }
 

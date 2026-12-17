@@ -80,6 +80,6 @@ complete -W 'x' -D
 a b
 0
 zz
-$(echo no) $ hi \ A
+$(echo no) PROMPT hi \ A
 1
 0

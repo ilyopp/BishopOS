@@ -24,24 +24,19 @@ static char *meta_dir(void)
 struct fpkg *read_installed(size_t *n)
 {
 	char *dir = meta_dir();
-	DIR *d = opendir(dir);
-	struct dirent *e;
 	struct buf all = { 0 };
+	int count, i;
+	char **names = dir_names(dir, &count);
 	*n = 0;
-	if (d) {
-		while ((e = readdir(d))) {
-			char *path, *text;
-			if (e->d_name[0] == '.')
-				continue;
-			path = fmt("%s/%s", dir, e->d_name);
-			text = read_file(path);
-			if (text)
-				bput(&all, text, strlen(text));
-			free(text);
-			free(path);
-		}
-		closedir(d);
+	for (i = 0; i < count; i++) {
+		char *path = fmt("%s/%s", dir, names[i]), *text = read_file(path);
+		if (text)
+			bput(&all, text, strlen(text));
+		free(text);
+		free(path);
+		free(names[i]);
 	}
+	free(names);
 	free(dir);
 	if (!all.s)
 		bput(&all, "", 0);

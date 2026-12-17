@@ -22,13 +22,13 @@ bpk: forged: no valid signature from the keys of arch
 bpk: swapped: the package does not match its signed index or cannot be unpacked
 bpk: cannot install hello-old: hello-old 1.0-r0 conflicts with hello
 bpk: cannot install hello-old: hello-old 1.0-r0 conflicts with hello
-debian/libgreet 1.4-1
 debian/greet-data 1.0-1
-arch/tiny-sh 1.0-1
-arch/libgreet 1.5-2
+debian/libgreet 1.4-1
 arch/hello 2.12-1
-alpine/libgreet 1.5-r1
+arch/libgreet 1.5-2
+arch/tiny-sh 1.0-1
 alpine/hello 2.12-r0
+alpine/libgreet 1.5-r1
 /usr/
 /usr/share/
 /usr/share/greet-data/
@@ -59,11 +59,11 @@ libgreet
 removed libgreet 1.6-1
 nothing to remove
 removed greet-data 1.0-1
-arch/tiny-sh 1.0-1
-arch/libgreet 1.5-2
 arch/hello 2.12-1
-alpine/libgreet 1.5-r1
+arch/libgreet 1.5-2
+arch/tiny-sh 1.0-1
 alpine/hello 2.12-r0
+alpine/libgreet 1.5-r1
 tiny-sh 1.0-1 is already installed
 libgreet
 bpk: hello is installed from arch and alpine, say which one (SOURCE/hello)

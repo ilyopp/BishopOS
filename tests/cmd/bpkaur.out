@@ -12,7 +12,7 @@ bpk: root/etc/bpk.conf:4: an aur source needs https or file URLs, line ignored
 version = 1.0-1
 depends = libgreet>=1.5 any-data base-devel
 provides = hello-tools=1.0
-url = file:///home/ilyop/Projets/BishopLinux/tests/data/sources/aur/cgit/aur.git/snapshot/hello-aur.tar.gz
+url = file://DATA/sources/aur/cgit/aur.git/snapshot/hello-aur.tar.gz
 desc = Café "quoted" 😀
 bpk: root/etc/bpk.conf:3: an aur source goes 'into' an arch source defined above it, line ignored
 bpk: root/etc/bpk.conf:4: an aur source needs https or file URLs, line ignored
