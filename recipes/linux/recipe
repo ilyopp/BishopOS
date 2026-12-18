@@ -1,8 +1,10 @@
 . "$RECIPE/../common.sh"
 name=linux
-desc="The Linux kernel, started directly by the EFI firmware"
+desc="The Linux kernel and the Bishop boot loader"
 build() { :; }
 package() {
 	mkdir -p "$PKG/boot/efi/EFI/bishop"
-	cp "$(tree)/boot/bishop.efi" "$PKG/boot/efi/EFI/bishop/bishop.efi"
+	cp "$(tree)/boot/bishop.efi" "$(tree)/boot/bishop-boot.efi" "$PKG/boot/efi/EFI/bishop/"
+	mkdir -p "$PKG/usr/lib/bishop-boot"
+	cp "$(tree)/boot/mbr.bin" "$(tree)/boot/bios.bin" "$PKG/usr/lib/bishop-boot/"
 }

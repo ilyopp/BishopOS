@@ -354,6 +354,18 @@ static void slurp(const char *path, char *buf, size_t size)
 		buf[--n] = 0;
 }
 
+static int read_line(const char *path, char *buf, size_t size)
+{
+	FILE *f = fopen(path, "r");
+	int ok = f && fgets(buf, size, f);
+	if (f)
+		fclose(f);
+	if (!ok)
+		return -1;
+	buf[strcspn(buf, "\n")] = 0;
+	return *buf ? 0 : -1;
+}
+
 static int put_file(const char *path, int mode, const char *fmt, ...)
 {
 	va_list ap;
@@ -957,8 +969,6 @@ static const char *problem(void)
 		return "the chosen disk is not there any more";
 	if (in_use(c.disk))
 		return "the chosen disk is in use: choose another one";
-	if (access("/sys/firmware/efi", F_OK))
-		return "this computer did not start in EFI mode, Bishop cannot start from a disk";
 	if (!*c.roothash)
 		return "choose the root password, or no root login";
 	for (i = 0; i < c.nusers; i++)
@@ -1100,7 +1110,7 @@ static int install(void)
 {
 	char out[2048], spec[MAXP + 2][32], *argv[MAXP + 8], esp[64] = "", root[64] = "", home[64] = "", swapdev[64] = "";
 	char espid[64] = "", rootid[64] = "", homeid[64] = "", swapid[64] = "", cmd[1024], path[256], *line, *save;
-	int n = 0, i, k, copied, fresh_esp = c.layout != L_FREE;
+	int n = 0, i, k, copied, fresh_esp = c.layout != L_FREE, uefi = access("/sys/firmware/efi", F_OK) == 0;
 	unlink(LOG);
 	frame("Installing", "please wait");
 	step_row = 3;
@@ -1273,17 +1283,25 @@ static int install(void)
 	umount(T "/dev");
 	step("Making the computer start Bishop");
 	mkdir(T "/boot/efi/EFI/BOOT", 0755);
+	if (put_file(T "/boot/efi/EFI/bishop/boot.cfg", 0644,
+		     "timeout 3\ntitle Bishop OS\noptions root=UUID=%s%s%s\ntitle Bishop OS (rescue)\noptions root=UUID=%s loglevel=7%s%s\n",
+		     rootid, *c.kopts ? " " : "", c.kopts, rootid, *c.kopts ? " " : "", c.kopts))
+		return failed("Writing the boot menu failed");
 	copied = fresh_esp || access(T "/boot/efi/EFI/BOOT/BOOTX64.EFI", F_OK);
-	if (copied && sh("cp " T "/boot/efi/EFI/bishop/bishop.efi " T "/boot/efi/EFI/BOOT/BOOTX64.EFI"))
-		return failed("Copying the kernel failed");
-	if (c.entry && access("/sys/firmware/efi/efivars", F_OK) == 0) {
-		char num[16], opts[400];
-		char *a[] = { "efiboot", "add", c.disk, num, "/EFI/bishop/bishop.efi", "Bishop", opts, NULL };
+	if (copied && sh("cp " T "/boot/efi/EFI/bishop/bishop-boot.efi " T "/boot/efi/EFI/BOOT/BOOTX64.EFI"))
+		return failed("Copying the boot loader failed");
+	if (c.entry && uefi) {
+		char num[16];
+		char *a[] = { "efiboot", "add", c.disk, num, "/EFI/bishop/bishop-boot.efi", "Bishop", NULL };
 		snprintf(num, sizeof num, "%d", part_number(esp));
-		snprintf(opts, sizeof opts, "root=UUID=%s%s%s", rootid, *c.kopts ? " " : "", c.kopts);
 		if (run(NULL, 0, a))
 			step(copied ? "No boot entry was written: the computer will start Bishop from EFI/BOOT/BOOTX64.EFI"
-				    : "No boot entry was written: add one later with efiboot, or choose EFI/bishop/bishop.efi in the firmware menu");
+				    : "No boot entry was written: add one later with efiboot, or choose EFI/bishop/bishop-boot.efi in the firmware menu");
+	}
+	if (!uefi || c.layout == L_WHOLE || c.layout == L_HOME) {
+		char *a[] = { "bishop-boot", "bios", c.disk, T "/usr/lib/bishop-boot", NULL };
+		if (run(NULL, 0, a) && !uefi)
+			return failed("This computer starts with a BIOS, and the BIOS boot code could not be written");
 	}
 	sync();
 	umount(T "/home");
@@ -1391,7 +1409,9 @@ int main(int argc, char **argv)
 		fprintf(stderr, "bishop-install: run it on a terminal\n");
 		return 1;
 	}
-	snprintf(c.keymap, sizeof c.keymap, "fr");
+	if (read_line("/etc/keymap", c.keymap, sizeof c.keymap) < 0 &&
+	    (sh("keymap guess > /tmp/.bishop-keymap 2> /dev/null") || read_line("/tmp/.bishop-keymap", c.keymap, sizeof c.keymap) < 0))
+		snprintf(c.keymap, sizeof c.keymap, "us");
 	snprintf(c.host, sizeof c.host, "bishop");
 	snprintf(c.tz, sizeof c.tz, "Europe/Paris");
 	c.swap = S_FILE;

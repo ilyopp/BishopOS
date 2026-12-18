@@ -68,6 +68,23 @@ If something is missing, `dmesg | grep -i -e firmware -e error` names the driver
 fault. The screen uses the display the firmware set up (no graphics driver yet), the keyboard
 follows `/etc/keymap`, and the clock is read as UTC.
 
+## BIOS computers
+
+The stick, the ISO and installed disks start on UEFI and on older BIOS computers. When the installer runs on a
+BIOS computer, or erases a whole disk, it also writes the BIOS boot code (`bishop-boot bios DISK`).
+
+## Keyboard
+
+The layout follows the firmware language (`PlatformLang`), or `keymap=NAME` on the kernel line, and is `us`
+otherwise; `keymap NAME` changes it, `keymap guess` shows what was found. The installer starts from the same guess.
+
+## Reset
+
+`bishop-reset` puts Bishop back as it was after the install: the packages added since (Bishop, Debian, Arch,
+Alpine, AUR) are removed, the system is put back from `/var/cache/bpk`, the settings in `/etc` go back to their
+first values, the users added are removed, then the computer restarts. The files in `/home`, the computer name,
+the keyboard and the saved networks stay; `bishop-reset --all` erases them too.
+
 ## Tools
 
 | Command | Effect |

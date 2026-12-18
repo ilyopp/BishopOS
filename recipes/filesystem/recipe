@@ -56,7 +56,7 @@ GR
 	cat > "$PKG/etc/rc" <<'RC'
 mount -a
 [ -s /etc/hostname ] && read -r h < /etc/hostname && hostname "$h"
-[ -s /etc/keymap ] && read -r k < /etc/keymap && keymap "$k"
+if [ -s /etc/keymap ]; then read -r k < /etc/keymap && keymap "$k"; else keymap auto > /dev/null; fi
 ip link set lo up
 ip addr add 127.0.0.1/8 dev lo
 skip=" lo "

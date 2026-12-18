@@ -31,6 +31,40 @@ static int list(void)
 	return 0;
 }
 
+static const char *guess(void)
+{
+	static const char *const map[][2] = { { "fr-ch", "fr_CH-latin1" }, { "de-ch", "de_CH-latin1" }, { "fr-be", "be-latin1" },
+					      { "nl-be", "be-latin1" }, { "en-gb", "uk" }, { "fr", "fr" }, { "de", "de-latin1" },
+					      { "es", "es" }, { "it", "it" } };
+	static char buf[4096];
+	char lang[16] = "", *p;
+	int fd, n, i;
+	size_t k;
+	if ((fd = open("/proc/cmdline", O_RDONLY)) >= 0) {
+		n = read(fd, buf, sizeof buf - 1);
+		close(fd);
+		buf[n > 0 ? n : 0] = 0;
+		for (p = buf; (p = strstr(p, "keymap=")); p++)
+			if (p == buf || p[-1] == ' ') {
+				p += 7;
+				p[strcspn(p, " \n")] = 0;
+				if (*p && !strchr(p, '/') && *p != '.')
+					return p;
+			}
+	}
+	if ((fd = open("/sys/firmware/efi/efivars/PlatformLang-8be4df61-93ca-11d2-aa0d-00e098032b8c", O_RDONLY)) >= 0) {
+		n = read(fd, buf, sizeof buf - 1);
+		close(fd);
+		for (i = 4, k = 0; i < n && buf[i] && k < sizeof lang - 1; i++)
+			lang[k++] = buf[i] >= 'A' && buf[i] <= 'Z' ? buf[i] + 32 : buf[i];
+		lang[k] = 0;
+	}
+	for (k = 0; *lang && k < sizeof map / sizeof *map; k++)
+		if (!strncmp(lang, map[k][0], strlen(map[k][0])))
+			return map[k][1];
+	return "us";
+}
+
 int main(int argc, char **argv)
 {
 	unsigned char flags[256], keys[256];
@@ -38,8 +72,17 @@ int main(int argc, char **argv)
 	int in, con, t, k, bad = 0;
 	if (argc == 1)
 		return list();
+	if (argc == 2 && !strcmp(argv[1], "guess")) {
+		puts(guess());
+		return 0;
+	}
+	if (argc == 2 && !strcmp(argv[1], "auto")) {
+		argv[1] = (char *)guess();
+		puts(argv[1]);
+	}
 	if (argc != 2 || strchr(argv[1], '/') || argv[1][0] == '.') {
-		fprintf(stderr, "usage: keymap [name]   without a name, list the keyboard layouts\n");
+		fprintf(stderr, "usage: keymap [name|auto|guess]   without a name, list the keyboard layouts;\n"
+				"  auto loads the layout of the firmware language (or keymap= on the kernel line), guess only prints it\n");
 		return 2;
 	}
 	snprintf(path, sizeof path, DIR_MAPS "/%s.bmap", argv[1]);

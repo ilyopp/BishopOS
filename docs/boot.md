@@ -83,6 +83,28 @@ Built-in drivers: SATA (AHCI, PIIX), NVMe, USB (xHCI, EHCI, OHCI, mass storage,
 UAS, HID keyboards), Intel e1000, e1000e and igb, Realtek r8169, virtio, PS/2
 keyboards, and the console on the EFI framebuffer (simpledrm) or VGA text.
 
+## Boot loader
+
+`boot/` holds bishop-boot, the loader shown before the kernel. One menu (`boot/menu.c`) runs on two firmwares:
+
+- UEFI: `boot/efi.c`, built into `bishop-boot.efi` (`EFI/BOOT/BOOTX64.EFI` on sticks, `EFI/bishop/bishop-boot.efi` on
+  installed disks). It also lists the other systems of the firmware boot order, and puts "UEFI firmware settings"
+  at the bottom.
+- BIOS: `boot/mbr.S` in the first sector, and `boot/bios.S` with `boot/bios.c` in the free sectors after the
+  partition table. It finds the EFI system partition (GPT or MBR type `ef`), reads it (FAT16 or FAT32), and starts
+  the same kernel through the Linux 16-bit boot protocol. `bishop-boot bios DISK` writes both parts.
+
+The menu reads `EFI/bishop/boot.cfg` on the EFI system partition:
+
+    timeout 3
+    title Bishop OS
+    options root=UUID=...
+    title Bishop OS (rescue)
+    options root=UUID=... loglevel=7
+
+`kernel PATH` changes the kernel of an entry (default `\EFI\bishop\bishop.efi`). The bottom line says which
+firmware started the computer: UEFI or BIOS.
+
 ## Kernel
 
 `kernel/bishop.config` is merged on top of `tinyconfig`. Everything is built

@@ -15,6 +15,13 @@ CRT0     := build/libc/arch/x86_64/crt0.o
 BSH_SRC  := $(wildcard bsh/*.c)
 BPK_SRC  := $(wildcard bpk/*.c)
 CMDS     := $(basename $(notdir $(wildcard cmd/*.c)))
+BOOT    := build/boot
+BOOTBIN := $(BOOT)/bishop-boot.efi $(BOOT)/mbr.bin $(BOOT)/bios.bin
+BOOTCC  := gcc -Os -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-asynchronous-unwind-tables -fno-ident \
+	-fcf-protection=none -mgeneral-regs-only -Wall -Wextra
+BIOSCC  := $(BOOTCC) -m16 -march=i386 -mstringop-strategy=loop -fno-tree-loop-distribute-patterns
+LIVEESP  = EFI/BOOT/BOOTX64.EFI $(BOOT)/bishop-boot.efi EFI/BISHOP/BISHOP.EFI $(UKDIR)/arch/x86/boot/bzImage EFI/BISHOP/BOOT.CFG boot/live.cfg
+
 BINS     := build/rootfs/init build/rootfs/sbin/init build/rootfs/bin/bsh build/rootfs/bin/bpk $(CMDS:%=build/rootfs/bin/%) build/rootfs/bin/gunzip build/rootfs/bin/zcat build/rootfs/bin/unxz build/rootfs/bin/xzcat build/rootfs/bin/unzstd build/rootfs/bin/zstdcat build/rootfs/bin/sha384sum build/rootfs/bin/sha512sum build/rootfs/bin/sha1sum build/rootfs/bin/md5sum build/rootfs/bin/userdel build/rootfs/bin/usermod build/rootfs/bin/groupadd build/rootfs/bin/groupdel build/rootfs/bin/whoami build/rootfs/bin/swapoff build/rootfs/bin/pkill build/rootfs/bin/pidof build/rootfs/bin/killall build/rootfs/bin/chgrp build/rootfs/bin/mknod build/rootfs/bin/unlink build/rootfs/bin/base32 build/rootfs/bin/unexpand build/rootfs/bin/more build/rootfs/bin/halt
 TCC_SRC  := $(wildcard tcc/*.c tcc/*.h) tcc/config.h
 SYSROOT  := $(CURDIR)/build/sysroot
@@ -221,10 +228,10 @@ STAGE     := build/stage
 UKDIR     := build/linux-usb
 PKGDIR    := out/packages
 PACKAGES  := filesystem libc bsh utils make bpk bedit tcc init bishop-src ca-certificates bpk-keys tzdata firmware
-SRC_TREE  := $(sort $(shell find libc bsh cmd init tests recipes tcc/lib tcc/include -type f) $(TCC_SRC) $(wildcard tcc/*.def) native.mk LICENSE README.md)
+SRC_TREE  := $(sort $(shell find libc bsh cmd init boot tests recipes tcc/lib tcc/include -type f) $(TCC_SRC) $(wildcard tcc/*.def) native.mk LICENSE README.md)
 OURPATH   := PATH=$(CURDIR)/build/rootfs/bin:$(PATH)
 
-$(STAGE)/.stamp: $(BINS) build/usr/bin/tcc $(SYSROOT)/usr/lib/tcc/libtcc1.a $(SRC_TREE) $(UKDIR)/arch/x86/boot/bzImage
+$(STAGE)/.stamp: $(BINS) $(BOOTBIN) build/usr/bin/tcc $(SYSROOT)/usr/lib/tcc/libtcc1.a $(SRC_TREE) $(UKDIR)/arch/x86/boot/bzImage
 	rm -rf $(STAGE)
 	mkdir -p $(STAGE)/sbin $(STAGE)/usr/bin $(STAGE)/usr/src/bishop
 	cp -a build/rootfs/bin $(STAGE)/
@@ -236,6 +243,7 @@ $(STAGE)/.stamp: $(BINS) build/usr/bin/tcc $(SYSROOT)/usr/lib/tcc/libtcc1.a $(SR
 	cp --parents $(SRC_TREE) $(STAGE)/usr/src/bishop/
 	mkdir -p $(STAGE)/boot
 	cp $(UKDIR)/arch/x86/boot/bzImage $(STAGE)/boot/bishop.efi
+	cp $(BOOTBIN) $(STAGE)/boot/
 	tr '\0' '\n' < $(UKDIR)/modules.builtin.modinfo | sed -n 's/^[^=]*\.firmware=//p' | sort -u > $(STAGE)/boot/firmware.list
 	touch $@
 
@@ -354,14 +362,34 @@ $(UKDIR)/arch/x86/boot/bzImage: $(UKDIR)/Makefile $(KDIR)/.config out/initramfs.
 
 usb: $(USB)
 
-$(USB): $(UKDIR)/arch/x86/boot/bzImage $(DISK) tools/mkfat.py
-	python3 tools/mkfat.py out/esp.img 64 2048 EFI/BOOT/BOOTX64.EFI $(UKDIR)/arch/x86/boot/bzImage
+$(BOOT)/bishop-boot.efi: boot/efi.c boot/menu.c boot/boot.h
+	mkdir -p $(BOOT)
+	$(BOOTCC) -mno-red-zone -mabi=ms -fshort-wchar -c boot/efi.c -o $(BOOT)/efi.o
+	$(BOOTCC) -mno-red-zone -mabi=ms -fshort-wchar -c boot/menu.c -o $(BOOT)/menu.o
+	ld -m i386pep --subsystem 10 -e efi_main -nostdlib -s --image-base 0x10000000 -o $@ $(BOOT)/efi.o $(BOOT)/menu.o
+
+$(BOOT)/bios.bin: boot/bios.c boot/bios.S boot/bios.ld boot/menu.c boot/boot.h
+	mkdir -p $(BOOT)
+	$(BIOSCC) -c boot/bios.c -o $(BOOT)/bios16.o
+	$(BIOSCC) -c boot/menu.c -o $(BOOT)/menu16.o
+	gcc -m32 -c boot/bios.S -o $(BOOT)/biosS.o
+	ld -m elf_i386 -T boot/bios.ld -o $@ $(BOOT)/biosS.o $(BOOT)/bios16.o $(BOOT)/menu16.o
+
+$(BOOT)/mbr.bin: boot/mbr.S
+	mkdir -p $(BOOT)
+	gcc -m32 -c boot/mbr.S -o $(BOOT)/mbr.o
+	ld -m elf_i386 -Ttext=0x7c00 -e _start -o $(BOOT)/mbr.elf $(BOOT)/mbr.o
+	objcopy -O binary -j .text $(BOOT)/mbr.elf $@
+
+$(USB): $(UKDIR)/arch/x86/boot/bzImage $(DISK) tools/mkfat.py $(BOOTBIN) boot/live.cfg build/rootfs/bin/bishop-boot
+	python3 tools/mkfat.py out/esp.img 64 2048 $(LIVEESP)
 	rm -f $@.new
 	truncate -s $$(( (2048 + 64 * 2048 + 2048 + 34) * 512 + $$(stat -c %s $(DISK)) )) $@.new
 	printf 'label: gpt\nstart=2048, size=64MiB, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B, name=ESP\nstart=133120, size=%dKiB, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, name=bishop\n' \
 		$$(( $$(stat -c %s $(DISK)) / 1024 )) | sfdisk -q $@.new
 	dd if=out/esp.img of=$@.new bs=512 seek=2048 conv=notrunc status=none
 	dd if=$(DISK) of=$@.new bs=512 seek=133120 conv=notrunc status=none
+	build/rootfs/bin/bishop-boot bios $@.new $(BOOT) > /dev/null
 	rm -f out/esp.img
 	mv $@.new $@
 
@@ -369,18 +397,19 @@ ISO   := out/bishop.iso
 
 iso: $(ISO)
 
-$(ISO): $(UKDIR)/arch/x86/boot/bzImage $(DISKROOT).tar tools/mkfat.py
-	python3 tools/mkfat.py out/efi.img 16 0 EFI/BOOT/BOOTX64.EFI $(UKDIR)/arch/x86/boot/bzImage
+$(ISO): $(UKDIR)/arch/x86/boot/bzImage $(DISKROOT).tar tools/mkfat.py $(BOOTBIN) boot/live.cfg build/rootfs/bin/bishop-boot
+	python3 tools/mkfat.py out/efi.img 16 0 $(LIVEESP)
 	rm -f $@.new
 	xorriso -report_about WARNING -outdev $@.new -volid BISHOP_LIVE -joliet off -rockridge on \
 		-map $(DISKROOT) / -chown_r 0 / -- -chgrp_r 0 / -- \
 		-append_partition 2 0xef out/efi.img -boot_image any efi_path=--interval:appended_partition_2:all:: \
 		-boot_image any platform_id=0xef -boot_image any partition_table=on
+	build/rootfs/bin/bishop-boot bios $@.new $(BOOT) > /dev/null
 	rm -f out/efi.img
 	mv $@.new $@
 
 clean:
-	rm -rf out build/libc build/init build/rootfs
+	rm -rf out build/libc build/init build/rootfs build/boot
 
 distclean:
 	rm -rf out build
