@@ -11,7 +11,7 @@
 
 static char *main_root;
 
-static char *sroot_of(const struct source *s)
+char *sroot_of(const struct source *s)
 {
 	return fmt("%s/var/lib/bpk/roots/%s", main_root, s->name);
 }
@@ -651,6 +651,23 @@ static int install_source(struct source *s, char **names, int n, int upgrade)
 	for (k = 0; k < count; k++)
 		batch[k] = ix[plan[k]].f[F_NAME];
 	{
+		char **it = xmalloc((count + 1) * sizeof *it), *title;
+		size_t m;
+		for (k = 0; k < count; k++) {
+			const char *old = NULL;
+			for (m = 0; m < ninst; m++)
+				if (!strcmp(inst[m].f[F_NAME], batch[k]))
+					old = inst[m].f[F_VERSION];
+			it[k] = old ? fmt("%s %s -> %s", batch[k], old, ix[plan[k]].f[F_VERSION])
+				    : fmt("%s %s", batch[k], ix[plan[k]].f[F_VERSION]);
+		}
+		title = in_base ? fmt("Base system of %s to install first", s->name) : fmt("From %s, to install or upgrade", s->name);
+		if (!confirm(title, it, count))
+			die("nothing was changed");
+		free_words(it, count);
+		free(title);
+	}
+	{
 		const struct fpkg **aur = xmalloc((count + 1) * sizeof *aur);
 		size_t na = 0;
 		for (k = 0; k < count; k++)
@@ -868,6 +885,12 @@ static void remove_in_source(struct source *s, char **names, int k, int check)
 	struct alpm *hooks = NULL;
 	if (check == 1 && !force && (who = still_needed(s->type, inst, ninst, names, k)))
 		die("%s/%s is still needed by %s/%s (use -f to override)", s->name, names[0], s->name, who);
+	if (check == 1) {
+		char *title = fmt("From %s, to remove", s->name);
+		if (!confirm(title, names, k))
+			die("nothing was changed");
+		free(title);
+	}
 	if (!noscripts && !strcmp(s->type, "arch")) {
 		int *ops = xmalloc((k + 1) * sizeof *ops);
 		for (j = 0; j < k; j++)

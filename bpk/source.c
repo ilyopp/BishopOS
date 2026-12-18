@@ -545,19 +545,39 @@ static void update_one(struct source *s)
 	free(dir);
 }
 
-int cmd_update(int argc, char **argv)
+int update_lists(int only_used)
 {
-	int i, bad = 0, nrem = 0;
+	int i, bad = 0, n;
 	setup_db();
 	lock_db();
 	load_sources();
-	if (!argc)
-		nrem = repo_update_all(&bad);
-	if (!nsources && !nrem)
-		die("no online repository or source in /etc/bpk.conf (add 'repo URL' or 'source NAME TYPE URL ARGS...')");
-	if (!argc)
-		for (i = 0; i < nsources; i++)
-			update_one(&sources[i]);
+	n = repo_update_all(&bad);
+	for (i = 0; i < nsources; i++) {
+		if (only_used) {
+			char *r = sroot_of(&sources[i]);
+			struct stat st;
+			int used = stat(r, &st) == 0;
+			free(r);
+			if (!used)
+				continue;
+		}
+		update_one(&sources[i]);
+		n++;
+	}
+	return n ? bad : -1;
+}
+
+int cmd_update(int argc, char **argv)
+{
+	int i, bad = 0;
+	if (!argc) {
+		if ((bad = update_lists(0)) < 0)
+			die("no online repository or source in /etc/bpk.conf (add 'repo URL' or 'source NAME TYPE URL ARGS...')");
+		return bad;
+	}
+	setup_db();
+	lock_db();
+	load_sources();
 	for (i = 0; i < argc; i++) {
 		struct source *s = find_source(argv[i]);
 		if (!s)

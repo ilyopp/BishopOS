@@ -54,7 +54,7 @@ libgreet 1.6-1
 greet-data 1.0-1 is already installed
 hello 2.12-r0 is already installed
 bpk: pin hello nowhere: no source named nowhere
-bpk: nothing-at-all: not found in Bishop or any source
+bpk: nothing-at-all: not found in Bishop or any source (bpk search WORD looks for it, bpk update refreshes the lists)
 libgreet
 removed libgreet 1.6-1
 nothing to remove

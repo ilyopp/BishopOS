@@ -1195,7 +1195,7 @@ static int install(void)
 			return failed("The home partition cannot be mounted");
 	}
 	step("Installing the packages");
-	snprintf(cmd, sizeof cmd, "bpk -r " T " -R " REPO " install %s", base_pkgs);
+	snprintf(cmd, sizeof cmd, "bpk -r " T " -R " REPO " -y install %s", base_pkgs);
 	for (i = 0; i < NEXTRA; i++)
 		if (c.extra[i]) {
 			strncat(cmd, " ", sizeof cmd - strlen(cmd) - 1);

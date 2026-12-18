@@ -72,6 +72,8 @@ char *repo_fetch(const char *url);
 int repo_update_all(int *bad);
 int cmd_sign(int argc, char **argv);
 int cmd_keygen(int argc, char **argv);
+int confirm(const char *title, char **items, int n);
+int update_lists(int only_used);
 int is_foreign_spec(const char *);
 const char *pkg_ver(const struct pkg *);
 

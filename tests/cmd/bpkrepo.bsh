@@ -43,3 +43,9 @@ bpk -r root remove e
 bpk -r root autoremove
 bpk -r root autoremove
 bpk -r root list
+bpk -r root -R repo install cc 2>&1; echo st=$?
+bpk -r root -R repo -Q
+bpk -r root -R repo -Ss package | head -2
+bpk -r root -R repo show c | head -2
+bpk -r root -R repo -Su
+bpk | head -1

@@ -55,6 +55,7 @@ int fetch_max(const char *url, const char *dest, unsigned long long max);
 int fetch_checked(const char *url, const char *dest, unsigned long long size, const char *sha256);
 int ix_add(struct buf *, const struct fpkg *);
 struct fpkg *read_index(const struct source *, size_t *n);
+char *sroot_of(const struct source *s);
 struct fpkg *parse_index(char *text, size_t *n);
 void free_index(struct fpkg *, size_t n);
 unsigned char *read_bin(const char *path, size_t *len);

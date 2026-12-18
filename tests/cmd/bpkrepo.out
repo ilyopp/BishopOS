@@ -30,7 +30,7 @@ st=1
 8 packages indexed
 installed d 10-1
 installed e 1-1
-bpk: nothere: not found in any repository
+bpk: nothere: not found in Bishop or any source (bpk search WORD looks for it, bpk update refreshes the lists)
 st=1
 c 2-1
 d 10-1
@@ -42,3 +42,10 @@ removed c 2-1
 removed e 1-1
 removed d 10-1
 nothing to remove
+bpk: cc: not found. Did you mean: c a b d e
+st=1
+a 1.10-1
+    package a
+bpk: c is not installed
+everything is up to date
+bpk installs, upgrades and removes software.

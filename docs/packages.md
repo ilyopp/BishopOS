@@ -3,6 +3,24 @@
 Bishop installs, upgrades and removes software with `bpk`. A package is a tar archive (`.bpk`) built from a
 recipe; installed packages are recorded in `/var/lib/bpk`.
 
+## In five minutes
+
+    bpk install htop        install; asks before changing anything
+    bpk remove htop         remove
+    bpk upgrade             refresh the package lists, then upgrade everything
+    bpk search editor       find software
+    bpk info htop           details
+    bpk list                what is installed
+
+A name comes from Bishop's own packages when they have it, otherwise from the first of Debian, Arch
+(with the AUR) and Alpine that has it. `bpk install arch/htop`, `debian/htop` or `alpine/htop` picks the
+source. A misspelled name gets suggestions. `-y` answers yes to every question, for scripts.
+
+The commands of pacman work too: `-S` (install), `-Sy` (refresh, then install), `-Syu` (upgrade),
+`-Su` (upgrade without refreshing), `-Ss` (search), `-Si` and `-Qi` (info), `-Rs`, `-Rn`, `-Rns`
+(remove), `-Q` (list), `-Ql` (files), `-Qo` (owner), `--noconfirm`. So do apt's `show`, `purge`,
+`full-upgrade`; plain `-R` stays the option that adds a repository.
+
 ## Commands
 
 | Command | Effect |

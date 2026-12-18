@@ -990,6 +990,16 @@ static int running_bishop(void)
 	return yes;
 }
 
+static int busybox_link(const char *path, const struct stat *st)
+{
+	char t[256];
+	ssize_t n;
+	if (!S_ISLNK(st->st_mode) || (n = readlink(path, t, sizeof t - 1)) < 7)
+		return 0;
+	t[n] = 0;
+	return !strcmp(t + n - 7, "busybox");
+}
+
 static int install_one(const char *file, const char *want_sha, char **batch, int nbatch)
 {
 	char *abs = realpath(file, NULL), *tmpbase, *staging, *copy;
@@ -1066,7 +1076,7 @@ void install_staged(char *staging, struct pkg *p, char **batch, int nbatch)
 					warn("%s: also owned by %s", dst, names[other]);
 					problems++;
 				}
-			} else if (!find_entry(old, e->path) && !is_backup(p, e->path) && !force) {
+			} else if (!find_entry(old, e->path) && !is_backup(p, e->path) && !force && !busybox_link(dst, &st)) {
 				warn("%s: exists in the filesystem", dst);
 				problems++;
 			}
@@ -1305,6 +1315,109 @@ static int plan_has(struct plan *pl, const char *name)
 	return 0;
 }
 
+int confirm(const char *title, char **items, int n)
+{
+	char line[16];
+	int i, col = 0;
+	if (assume_yes || !n || !isatty(0) || !isatty(1))
+		return 1;
+	printf("%s (%d):\n", title, n);
+	for (i = 0; i < n; i++) {
+		int len = strlen(items[i]) + 3;
+		if (col && col + len > 80) {
+			putchar('\n');
+			col = 0;
+		}
+		printf("  %s%s", items[i], i + 1 < n ? "," : "");
+		col += len;
+	}
+	printf("\nContinue? [Y/n] ");
+	fflush(stdout);
+	if (!fgets(line, sizeof line, stdin))
+		return 0;
+	return line[0] == '\n' || line[0] == 'y' || line[0] == 'Y';
+}
+
+static int distance(const char *a, const char *b, int max)
+{
+	int la = strlen(a), lb = strlen(b), i, j, r[3][64], best;
+	if (la >= 63 || lb >= 63 || abs(la - lb) > max)
+		return max + 1;
+	for (j = 0; j <= lb; j++)
+		r[0][j] = j;
+	for (i = 1; i <= la; i++) {
+		int *cur = r[i % 3], *up = r[(i - 1) % 3], *up2 = r[(i + 1) % 3];
+		cur[0] = best = i;
+		for (j = 1; j <= lb; j++) {
+			int v = up[j - 1] + (a[i - 1] != b[j - 1]);
+			if (up[j] + 1 < v)
+				v = up[j] + 1;
+			if (cur[j - 1] + 1 < v)
+				v = cur[j - 1] + 1;
+			if (i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1] && up2[j - 2] + 1 < v)
+				v = up2[j - 2] + 1;
+			cur[j] = v;
+			if (v < best)
+				best = v;
+		}
+		if (best > max)
+			return max + 1;
+	}
+	return r[la % 3][lb];
+}
+
+static void consider(char **best, int *score, const char *spec, const char *name, const char *want)
+{
+	int d = distance(want, name, 2), i, j;
+	if (d > 2) {
+		if (strlen(want) < 4 || !strstr(name, want))
+			return;
+		d = 3;
+	}
+	for (i = 0; i < 5; i++)
+		if (best[i] && !strcmp(best[i], spec))
+			return;
+	for (i = 0; i < 5 && best[i] && score[i] <= d; i++)
+		;
+	if (i == 5)
+		return;
+	free(best[4]);
+	for (j = 4; j > i; j--) {
+		best[j] = best[j - 1];
+		score[j] = score[j - 1];
+	}
+	best[i] = xstrdup(spec);
+	score[i] = d;
+}
+
+static void not_found(const char *name)
+{
+	char *best[5] = { 0 };
+	int score[5], i;
+	size_t k;
+	load_repos();
+	for (k = 0; k < nrepo; k++)
+		consider(best, score, repo[k].name, repo[k].name, name);
+	for (i = 0; i < nsources; i++) {
+		size_t n = 0;
+		struct fpkg *ix = read_index(&sources[i], &n);
+		for (k = 0; ix && k < n; k++) {
+			char *spec = fmt("%s/%s", sources[i].name, ix[k].f[F_NAME]);
+			consider(best, score, spec, ix[k].f[F_NAME], name);
+			free(spec);
+		}
+		free_index(ix, n);
+	}
+	if (!best[0])
+		die("%s: not found in Bishop or any source (bpk search WORD looks for it, bpk update refreshes the lists)",
+		    name);
+	dprintf(2, "bpk: %s: not found. Did you mean:", name);
+	for (i = 0; i < 5 && best[i]; i++)
+		dprintf(2, " %s", best[i]);
+	dprintf(2, "\n");
+	exit(1);
+}
+
 static void resolve(struct plan *pl, const char *name, int explicit)
 {
 	struct repo_pkg *rp;
@@ -1319,6 +1432,8 @@ static void resolve(struct plan *pl, const char *name, int explicit)
 			free_pkg(inst);
 			return;
 		}
+		if (explicit)
+			not_found(name);
 		die("%s: not found in any repository", name);
 	}
 	if (inst && pkg_newer(rp->version, rp->release, inst->version, inst->release) <= 0 && !(explicit && force)) {
@@ -1370,6 +1485,21 @@ static int run_plan(struct plan *pl, char **files, int nfiles)
 	for (k = 0; k < nfiles; k++) {
 		info[k] = peek_info(files[k]);
 		batch[pl->n + k] = xstrdup(info[k]->name);
+	}
+	{
+		char **it = xmalloc((pl->n + nfiles + 1) * sizeof *it);
+		for (i = 0; i < pl->n; i++) {
+			struct pkg *old = db_load(pl->v[i]->name);
+			it[i] = old ? fmt("%s %s-%s -> %s-%s", pl->v[i]->name, old->version, old->release, pl->v[i]->version,
+					  pl->v[i]->release)
+				    : fmt("%s %s-%s", pl->v[i]->name, pl->v[i]->version, pl->v[i]->release);
+			free_pkg(old);
+		}
+		for (k = 0; k < nfiles; k++)
+			it[pl->n + k] = fmt("%s %s-%s", info[k]->name, info[k]->version, info[k]->release);
+		if (!confirm("Bishop packages to install or upgrade", it, pl->n + nfiles))
+			die("nothing was changed");
+		free_words(it, pl->n + nfiles);
 	}
 	for (i = 0; i < pl->n; i++)
 		if (repo_remote(pl->v[i]->file)) {
@@ -1559,7 +1689,7 @@ static int cmd_install(int argc, char **argv)
 			if (pin ? strcmp(pin, "bishop") : !inst && !repo_best(argv[i])) {
 				char *spec = foreign_pick(argv[i]);
 				if (!spec)
-					die("%s: not found in Bishop or any source", argv[i]);
+					not_found(argv[i]);
 				argv[i] = spec;
 			}
 			free_pkg(inst);
@@ -1604,11 +1734,15 @@ static int cmd_install(int argc, char **argv)
 	return 0;
 }
 
+static int refresh = 1;
+
 static int cmd_upgrade(void)
 {
 	struct plan pl = { 0 };
 	int n, i;
 	char **names;
+	if (refresh)
+		update_lists(1);
 	lock_db();
 	load_sources();
 	load_repos();
@@ -1753,6 +1887,10 @@ static int cmd_remove(int argc, char **argv)
 				argv[k] = spec;
 			free_pkg(p);
 		}
+	for (k = 0; k < argc && !is_foreign_spec(argv[k]); k++)
+		;
+	if (k == argc && argc && !confirm("Packages to remove", argv, argc))
+		die("nothing was changed");
 	return remove_packages(argc, argv);
 }
 
@@ -2238,6 +2376,19 @@ static int cmd_build(int argc, char **argv)
 	return 0;
 }
 
+static void short_help(void)
+{
+	printf("bpk installs, upgrades and removes software.\n\n"
+	       "  bpk install NAME...     install (from Bishop, else Debian, Arch, AUR, Alpine; arch/NAME picks one)\n"
+	       "  bpk remove NAME...      remove\n"
+	       "  bpk upgrade             refresh the lists, then upgrade everything\n"
+	       "  bpk search WORD         find software\n"
+	       "  bpk info NAME           details of a package\n"
+	       "  bpk list                what is installed\n\n"
+	       "pacman's -S, -Syu, -Rs, -Ss, -Si, -Q, -Qi, -Ql, -Qo work too. -y answers yes. bpk help shows everything.\n");
+	exit(0);
+}
+
 static void usage(void)
 {
 	dprintf(2, "usage: bpk [-r root] [-R repo] [-f] [-n] [-s] [-y] [-k] [-v] command [args]\n"
@@ -2273,6 +2424,31 @@ int main(int argc, char **argv)
 		return shim_main(self, argv);
 	}
 	for (; i < argc && argv[i][0] == '-'; i++) {
+		static const char *const pac[][2] = {
+			{ "-S", "install" }, { "-Sy", "install" }, { "-Syu", "upgrade" }, { "-Suy", "upgrade" },
+			{ "-Syyu", "upgrade" }, { "-Su", "upgrade" }, { "-Ss", "search" }, { "-Si", "info" },
+			{ "-Rs", "remove" }, { "-Rns", "remove" }, { "-Rn", "remove" },
+			{ "-Q", "list" }, { "-Qi", "info" }, { "-Ql", "files" }, { "-Qo", "owner" }, { "-Qs", "search" },
+		};
+		size_t a;
+		for (a = 0; a < sizeof pac / sizeof *pac && strcmp(argv[i], pac[a][0]); a++)
+			;
+		if (a < sizeof pac / sizeof *pac) {
+			if (!strcmp(argv[i], "-Su"))
+				refresh = 0;
+			if (!strcmp(argv[i], "-Sy") && i + 1 == argc) {
+				argv[i] = "update";
+				break;
+			}
+			if (!strcmp(argv[i], "-Sy"))
+				update_lists(0);
+			argv[i] = (char *)pac[a][1];
+			break;
+		}
+		if (!strcmp(argv[i], "--noconfirm")) {
+			assume_yes = 1;
+			continue;
+		}
 		if (!strcmp(argv[i], "-r") && i + 1 < argc) {
 			char *r = argv[++i];
 			size_t l = strlen(r);
@@ -2298,8 +2474,18 @@ int main(int argc, char **argv)
 			usage();
 	}
 	if (i >= argc)
-		usage();
+		short_help();
 	cmd = argv[i++];
+	if (!strcmp(cmd, "help") || !strcmp(cmd, "--help") || !strcmp(cmd, "-h"))
+		usage();
+	if (!strcmp(cmd, "show"))
+		cmd = "info";
+	else if (!strcmp(cmd, "purge") || !strcmp(cmd, "uninstall"))
+		cmd = "remove";
+	else if (!strcmp(cmd, "full-upgrade") || !strcmp(cmd, "dist-upgrade"))
+		cmd = "upgrade";
+	else if (!strcmp(cmd, "add"))
+		cmd = "install";
 	argc -= i;
 	argv += i;
 	umask(022);
