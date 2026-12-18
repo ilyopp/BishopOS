@@ -1,4 +1,5 @@
 #include "boot.h"
+#include "font.h"
 
 typedef unsigned long long u64;
 typedef unsigned int u32;
@@ -25,7 +26,7 @@ struct key {
 };
 
 struct input {
-	void *reset;
+	status (*reset)(struct input *, u8);
 	status (*read)(struct input *, struct key *);
 	void *wait;
 };
@@ -66,6 +67,24 @@ struct boot {
 	void *f5[4];
 	status (*stall)(u64);
 	status (*watchdog)(u64, u64, u64, u16 *);
+	void *f6[7];
+	status (*locate)(struct guid *, void *, void **);
+};
+
+struct gop_info {
+	u32 version, w, h, format, mask[4], stride;
+};
+
+struct gop_mode {
+	u32 max, mode;
+	struct gop_info *info;
+	u64 size, fb, fbsize;
+};
+
+struct gop {
+	void *query, *set;
+	status (*blt)(struct gop *, u32 *, int, u64, u64, u64, u64, u64, u64, u64);
+	struct gop_mode *mode;
 };
 
 struct runtime {
@@ -123,6 +142,15 @@ static struct guid loaded_guid = { 0x5b1b31a1, 0x9562, 0x11d2, { 0x8e, 0x3f, 0x0
 static struct guid fs_guid = { 0x964e5b22, 0x6459, 0x11d2, { 0x8e, 0x39, 0x00, 0xa0, 0xc9, 0x69, 0x72, 0x3b } };
 static struct guid global = { 0x8be4df61, 0x93ca, 0x11d2, { 0xaa, 0x0d, 0x00, 0xe0, 0x98, 0x03, 0x2b, 0x8c } };
 
+static struct guid gop_guid = { 0x9042a9de, 0x23dc, 0x4a38, { 0x96, 0xfb, 0x7a, 0xde, 0xd0, 0x80, 0x51, 0x6a } };
+static struct gop *gop;
+static int scale, cw, chh, ox, oy, crow, ccol;
+
+static void fill(u64 x, u64 y, u64 w, u64 h, u32 color)
+{
+	gop->blt(gop, &color, 0, 0, 0, x, y, w, h, 0);
+}
+
 static struct system *st;
 static handle self;
 static struct loaded *me;
@@ -139,18 +167,40 @@ static void wide(u16 *d, const char *s, int size)
 
 void con_clear(void)
 {
+	if (gop) {
+		fill(0, 0, gop->mode->info->w, gop->mode->info->h, 0);
+		return;
+	}
 	st->out->attr(st->out, 0x07);
 	st->out->clear(st->out);
 }
 
 void con_at(int row, int col)
 {
-	st->out->at(st->out, col, row);
+	crow = row;
+	ccol = col;
+	if (!gop)
+		st->out->at(st->out, col, row);
 }
 
 void con_text(const char *s, int bright)
 {
 	u16 w[160];
+	if (gop) {
+		u32 color = bright ? 0xffffff : 0xa0a0a0;
+		for (; *s && ccol < con_cols; s++, ccol++) {
+			u64 x = ox + ccol * cw, y = oy + crow * chh;
+			int r, c;
+			fill(x, y, cw, chh, 0);
+			if (*s <= ' ' || *s > '~')
+				continue;
+			for (r = 0; r < 7; r++)
+				for (c = 0; c < 5; c++)
+					if (font[*s - 33][r] & (16 >> c))
+						fill(x + c * scale, y + (r + 1) * scale, scale, scale, color);
+		}
+		return;
+	}
 	wide(w, s, 160);
 	st->out->attr(st->out, bright ? 0x0f : 0x07);
 	st->out->print(st->out, w);
@@ -386,6 +436,28 @@ status efi_main(handle img, struct system *s)
 	if (ERR(st->bs->protocol(img, &loaded_guid, (void **)&me)))
 		return 1;
 	st->bs->watchdog(0, 0, 0, 0);
+	{
+		struct key k;
+		st->in->reset(st->in, 0);
+		while (!ERR(st->in->read(st->in, &k)))
+			;
+	}
+	if (!ERR(st->bs->locate(&gop_guid, 0, (void **)&gop)) && gop && gop->mode && gop->mode->info &&
+	    gop->mode->info->w >= 320 && gop->mode->info->h >= 200) {
+		u32 w = gop->mode->info->w, h = gop->mode->info->h;
+		scale = w / 540 < h / 300 ? w / 540 : h / 300;
+		if (scale < 1)
+			scale = 1;
+		cw = 6 * scale;
+		chh = 10 * scale;
+		con_cols = w / cw;
+		con_rows = h / chh;
+		ox = (w - con_cols * cw) / 2;
+		oy = (h - con_rows * chh) / 2;
+		menu();
+		return 0;
+	}
+	gop = 0;
 	st->out->reset(st->out, 0);
 	if (ERR(st->out->set_mode(st->out, st->out->mode->mode < 0 ? 0 : st->out->mode->mode)))
 		st->out->set_mode(st->out, 0);
