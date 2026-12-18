@@ -57,7 +57,7 @@ static void load(void)
 				e = &entries[count++];
 				e->kind = E_KERNEL;
 				scopy(e->title, arg(l), sizeof e->title);
-				scopy(e->kernel, "\\EFI\\bishop\\bishop.efi", sizeof e->kernel);
+				scopy(e->kernel, "\\EFI\\bishop\\kernel.efi", sizeof e->kernel);
 			} else if (e && word(l, "kernel"))
 				scopy(e->kernel, arg(l), sizeof e->kernel);
 			else if (e && word(l, "options"))
@@ -72,7 +72,7 @@ static void load(void)
 		e = &entries[count++];
 		e->kind = E_KERNEL;
 		scopy(e->title, "Bishop OS", sizeof e->title);
-		scopy(e->kernel, "\\EFI\\bishop\\bishop.efi", sizeof e->kernel);
+		scopy(e->kernel, "\\EFI\\bishop\\kernel.efi", sizeof e->kernel);
 	}
 	count = add_platform_entries(entries, count, MAX_ENTRIES);
 }

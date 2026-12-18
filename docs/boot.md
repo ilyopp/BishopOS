@@ -108,7 +108,7 @@ The menu reads `EFI/bishop/boot.cfg` on the EFI system partition:
     title Bishop OS (rescue)
     options root=UUID=... loglevel=7
 
-`kernel PATH` changes the kernel of an entry (default `\EFI\bishop\bishop.efi`). The bottom line says which
+`kernel PATH` changes the kernel of an entry (default `\EFI\bishop\kernel.efi`). The bottom line says which
 firmware started the computer: UEFI or BIOS.
 
 ## Kernel

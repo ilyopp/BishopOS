@@ -34,7 +34,7 @@ The packages come from the stick (`/var/cache/bpk`) and are copied to the new sy
 
 1. makes the partitions (`disk gpt`, or `disk add` for the free space), and formats them (`mkfs`, `mkswap`);
 2. installs the packages with `bpk`, the kernel included (package `linux`, which puts it in
-   `/boot/efi/EFI/bishop/bishop.efi`, so `bpk upgrade` updates it);
+   `/boot/efi/EFI/bishop/kernel.efi`, next to the boot menu `bishop.efi`, so `bpk upgrade` updates it);
 3. writes `/etc/fstab` by UUID, swap included, `/etc/hostname`, `/etc/keymap`, the `/etc/localtime`
    link, the network files and the Wi-Fi networks known on the stick;
 4. writes the passwords to `/etc/shadow` and creates the users;
