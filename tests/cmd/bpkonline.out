@@ -21,3 +21,7 @@ bpk: root.../hi-3.0-1.bpk: checksum does not match the repository index
 hi 2.0
 bpk: file://W/pub: download failed, the previous package list stays
 bpk: nothere: not a bpk secret key
+signed
+sums: good signature by a Bishop key
+bpk: sums: the signature is wrong or not made by a trusted key
+bpk: sums: the signature is wrong or not made by a trusted key

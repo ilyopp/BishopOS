@@ -55,11 +55,13 @@ its first second.
 | `make disk-reset` | Recreate the image from scratch (erases its files) |
 | `make run` | Boot in QEMU with the disk |
 | `make usb` | Build `out/bishop-usb.img`, a disk that boots on a real PC |
+| `make iso` | Build `out/bishop.iso`, the live system: the ISO filesystem labelled `BISHOP_LIVE`, read only, under a memory overlay |
+| `make release` | Test, build the ISO and the stick, start both in QEMU, sign, and publish the GitHub releases |
 
 ## Real hardware
 
 `make usb` builds a second kernel in `build/linux-usb` with the initramfs and
-the command line `quiet loglevel=3 root=LABEL=bishop-usb,bishop rootwait` built in (`loglevel=3` keeps
+the command line `quiet loglevel=3 root=LABEL=BISHOP_LIVE,bishop-usb,bishop rootwait` built in (`loglevel=3` keeps
 firmware complaints off the screen; `dmesg` still has them). The console takes the screen over only when
 something is written to it, so the maker's logo shown by the firmware stays up; `/init` draws
 `branding/bishop-boot.logo` under it (its place comes from the ACPI BGRT table, the middle of the screen

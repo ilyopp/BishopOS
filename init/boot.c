@@ -12,6 +12,8 @@
 #include <sys/statfs.h>
 
 #define NEWROOT "/newroot"
+#define LIVE "/live"
+#define RW "/rw"
 #define INIT "/sbin/init"
 
 static const struct timespec forever = { 3600, 0 };
@@ -187,6 +189,30 @@ static int flag(const char *cmdline, const char *key)
 }
 
 static int resolve(const char *spec, char *dev, size_t size);
+static int live;
+
+static int mount_live(const char *dev)
+{
+	int e;
+	mkdir(LIVE, 0755);
+	mkdir(RW, 0755);
+	if (mount(dev, LIVE, "iso9660", MS_RDONLY, NULL) < 0)
+		return -1;
+	if (mount("tmpfs", RW, "tmpfs", 0, "mode=755") < 0)
+		goto fail;
+	mkdir(RW "/upper", 0755);
+	mkdir(RW "/work", 0755);
+	if (mount("overlay", NEWROOT, "overlay", 0, "lowerdir=" LIVE ",upperdir=" RW "/upper,workdir=" RW "/work") == 0)
+		return 0;
+	e = errno;
+	umount2(RW, 0);
+	errno = e;
+fail:
+	e = errno;
+	umount2(LIVE, 0);
+	errno = e;
+	return -1;
+}
 
 static int mount_root(const char *spec, char *dev, size_t size, const char *type, int flags, int wait_ms)
 {
@@ -201,7 +227,7 @@ static int mount_root(const char *spec, char *dev, size_t size, const char *type
 			err = ENOENT;
 		else if (stat(dev, &st) < 0)
 			err = errno;
-		else if (mount(dev, NEWROOT, type, flags, NULL) == 0)
+		else if (live ? mount_live(dev) == 0 : mount(dev, NEWROOT, type, flags, NULL) == 0)
 			return 0;
 		else
 			err = errno;
@@ -261,13 +287,23 @@ static void setup_env(char **envp)
 
 static int ext_id(const char *dev, char *label, char *uuid)
 {
-	unsigned char sb[256];
+	unsigned char sb[256], vd[72];
 	int fd = open(dev, O_RDONLY), i;
-	ssize_t n = -1;
+	ssize_t n = -1, m = -1;
 	if (fd >= 0) {
 		if (lseek(fd, 1024, SEEK_SET) == 1024)
 			n = read(fd, sb, sizeof sb);
+		if (lseek(fd, 32768, SEEK_SET) == 32768)
+			m = read(fd, vd, sizeof vd);
 		close(fd);
+	}
+	if (m == (ssize_t)sizeof vd && vd[0] == 1 && !memcmp(vd + 1, "CD001", 5)) {
+		memcpy(label, vd + 40, 32);
+		for (i = 32; i > 0 && label[i - 1] == ' '; i--)
+			;
+		label[i] = 0;
+		*uuid = 0;
+		return 1;
 	}
 	if (n < (ssize_t)sizeof sb || sb[0x38] != 0x53 || sb[0x39] != 0xef)
 		return -1;
@@ -292,8 +328,8 @@ static int resolve_one(const char *spec, char *dev, size_t size)
 {
 	DIR *d;
 	struct dirent *e;
-	char path[300], label[17], uuid[37];
-	int bylabel = !strncmp(spec, "LABEL=", 6), byuuid = !strncmp(spec, "UUID=", 5), found = 0;
+	char path[300], label[33], uuid[37];
+	int bylabel = !strncmp(spec, "LABEL=", 6), byuuid = !strncmp(spec, "UUID=", 5), found = 0, r;
 	if (!bylabel && !byuuid) {
 		snprintf(dev, size, "%s", spec);
 		return 0;
@@ -305,10 +341,11 @@ static int resolve_one(const char *spec, char *dev, size_t size)
 		if (e->d_name[0] == '.')
 			continue;
 		snprintf(path, sizeof path, "/dev/%s", e->d_name);
-		if (ext_id(path, label, uuid) < 0)
+		if ((r = ext_id(path, label, uuid)) < 0)
 			continue;
 		if ((bylabel && !strcmp(label, spec + 6)) || (byuuid && same_uuid(uuid, spec + 5))) {
 			snprintf(dev, size, "%s", path);
+			live = r;
 			found = 1;
 		}
 	}

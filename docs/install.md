@@ -1,6 +1,9 @@
 # Installing Bishop
 
-`make usb` builds `out/bishop-usb.img`. Write it to a USB stick, start the computer from it in
+`make iso` builds `out/bishop.iso`, which starts from a DVD, a virtual machine or a USB stick written
+with `dd`; Bishop then runs from memory, and nothing is kept after a restart. `make usb` builds
+`out/bishop-usb.img`, a stick that keeps its changes. Releases on GitHub carry both, with a signed
+`SHA256SUMS` (`bpk verify SHA256SUMS` checks it on Bishop). Write one to a USB stick, start the computer from it in
 UEFI mode (Secure Boot off): the stick opens a `root` session by itself. Run
 
     bishop-install

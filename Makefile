@@ -22,7 +22,7 @@ TCCDEFS  := -DONE_SOURCE=1 -w -fno-strict-aliasing
 TCC_RT   := libtcc1 alloca va_list builtin atomic stdatomic dsohandle runmain
 LINK      = mkdir -p $(dir $@) && $(CC) $(CFLAGS) $(LDFLAGS) $(CRT0) $< out/libc.a -lgcc -o $@
 
-.PHONY: all kernel run test clean distclean disk disk-update disk-reset sysroot test-tcc packages usb release
+.PHONY: all kernel run test clean distclean disk disk-update disk-reset sysroot test-tcc packages usb release iso
 
 all: out/bzImage out/initramfs.cpio
 
@@ -250,18 +250,48 @@ KEY          ?= $(HOME)/.config/bishop/repo.key
 UNPUBLISHED  ?=
 RELEASE_REPO ?= $(shell sed -n 's|^https://github.com/\([^/]*/[^/]*\)/releases/.*|\1|p' recipes/REPO)
 
+SOURCE_REPO  ?= ilyopp/BishopOS
+OVMF         ?= /usr/share/edk2/x64
+DIST         := out/dist
+comma        := ,
+
+bootcheck = cp $(OVMF)/OVMF_VARS.4m.fd out/vars.fd && QRUN_BOOT=disk QRUN_DEVICES="$(1)" \
+	QRUN_EXTRA="-m 1G -drive if=pflash,format=raw,readonly=on,file=$(OVMF)/OVMF_CODE.4m.fd -drive if=pflash,format=raw,file=out/vars.fd" \
+	timeout 300 python3 tools/qrun.py tools/bootcheck.txt | tr -d '\r' | grep -qx BOOT-OK || { echo "$(2) does not boot"; exit 1; }
+
 release: $(PKGDIR)/INDEX
-	@v=$$(cat recipes/VERSION); if gh release view "v$$v" -R $(RELEASE_REPO) > /dev/null 2>&1; then \
-		echo "v$$v is already published: raise recipes/VERSION"; exit 1; fi
-	rm -rf out/release
-	mkdir -p out/release
+	@v=$$(cat recipes/VERSION); for r in $(RELEASE_REPO) $(SOURCE_REPO); do \
+		if gh release view "v$$v" -R $$r > /dev/null 2>&1; then echo "v$$v is already published in $$r: raise recipes/VERSION"; exit 1; fi; done
+	@git diff --quiet HEAD && git fetch -q && [ "$$(git rev-parse HEAD)" = "$$(git rev-parse @{u})" ] || { echo "commit and push first"; exit 1; }
+	$(MAKE) test
+	rm -f build/release-root.img
+	$(MAKE) usb iso DISK=build/release-root.img
+	$(call bootcheck,-drive file=$(ISO)$(comma)media=cdrom,the ISO)
+	cp $(USB) out/usb-check.img
+	$(call bootcheck,-drive file=out/usb-check.img$(comma)format=raw,the USB image)
+	rm -f out/usb-check.img out/vars.fd
+	rm -rf out/release $(DIST)
+	mkdir -p out/release $(DIST)
 	cp $(PKGDIR)/*.bpk out/release/
 	for p in $(UNPUBLISHED); do rm -f out/release/$$p-[0-9]*.bpk; done
 	build/rootfs/bin/bpk index out/release
 	build/rootfs/bin/bpk sign $(KEY) out/release
+	v=$$(cat recipes/VERSION); cp $(ISO) $(DIST)/bishop-$$v-x86_64.iso && \
+		xz -T0 -6 -c $(USB) > $(DIST)/bishop-$$v-x86_64.img.xz && \
+		git archive --prefix=bishop-$$v/ HEAD | xz -T0 -6 > $(DIST)/bishop-$$v-src.tar.xz && \
+		(cd $(DIST) && sha256sum bishop-* > SHA256SUMS)
+	build/rootfs/bin/bpk sign $(KEY) $(DIST)/SHA256SUMS
+	v=$$(cat recipes/VERSION); git fetch -q --tags; prev=$$(git tag --sort=-v:refname | head -1); \
+		{ echo "Bishop OS $$v."; echo; echo "- \`bishop-$$v-x86_64.iso\`: start it from a DVD, a virtual machine or a USB stick (dd), try Bishop, then install it with \`bishop-install\`."; \
+		  echo "- \`bishop-$$v-x86_64.img.xz\`: the USB stick image (\`xz -d\`, then dd)."; \
+		  echo "- \`SHA256SUMS\` and its signature: \`sha256sum -c SHA256SUMS\`, and on Bishop \`bpk verify SHA256SUMS\`."; \
+		  echo "- Installed systems update with \`bpk upgrade\`."; echo; echo "Changes:"; \
+		  git log --no-merges --format='- %s' $${prev:+$$prev..}HEAD | head -60; } > out/notes.md
 	v=$$(cat recipes/VERSION); gh release create "v$$v" -R $(RELEASE_REPO) --title "Bishop OS $$v" \
-		--notes "Packages of Bishop OS $$v. Installed systems get them with: bpk update && bpk upgrade" \
+		--notes "Packages of Bishop OS $$v. Installed systems get them with: bpk upgrade" \
 		out/release/*.bpk out/release/INDEX out/release/INDEX.sig
+	v=$$(cat recipes/VERSION); gh release create "v$$v" -R $(SOURCE_REPO) --target "$$(git rev-parse HEAD)" \
+		--title "Bishop OS $$v" --notes-file out/notes.md $(DIST)/*
 
 $(DISKROOT).tar: $(PKGDIR)/INDEX
 	rm -rf $(DISKROOT)
@@ -316,7 +346,7 @@ $(UKDIR)/Makefile: build/linux-$(KVER).tar.xz
 
 $(UKDIR)/arch/x86/boot/bzImage: $(UKDIR)/Makefile $(KDIR)/.config out/initramfs.cpio
 	cp $(KDIR)/.config $(UKDIR)/.config
-	cd $(UKDIR) && scripts/config -e CMDLINE_BOOL -d CMDLINE_OVERRIDE -d MAC80211_HWSIM --set-str CMDLINE "console=ttyS0 console=tty0 quiet loglevel=3 root=LABEL=bishop-usb,bishop rootwait" \
+	cd $(UKDIR) && scripts/config -e CMDLINE_BOOL -d CMDLINE_OVERRIDE -d MAC80211_HWSIM --set-str CMDLINE "console=ttyS0 console=tty0 quiet loglevel=3 root=LABEL=BISHOP_LIVE,bishop-usb,bishop rootwait" \
 		-d LOGO -e ACPI_BGRT -e FB -e FB_DEVICE -e FRAMEBUFFER_CONSOLE_DEFERRED_TAKEOVER \
 		--set-str INITRAMFS_SOURCE $(CURDIR)/out/initramfs.cpio
 	$(MAKE) -C $(UKDIR) olddefconfig
@@ -333,6 +363,20 @@ $(USB): $(UKDIR)/arch/x86/boot/bzImage $(DISK) tools/mkfat.py
 	dd if=out/esp.img of=$@.new bs=512 seek=2048 conv=notrunc status=none
 	dd if=$(DISK) of=$@.new bs=512 seek=133120 conv=notrunc status=none
 	rm -f out/esp.img
+	mv $@.new $@
+
+ISO   := out/bishop.iso
+
+iso: $(ISO)
+
+$(ISO): $(UKDIR)/arch/x86/boot/bzImage $(DISKROOT).tar tools/mkfat.py
+	python3 tools/mkfat.py out/efi.img 16 0 EFI/BOOT/BOOTX64.EFI $(UKDIR)/arch/x86/boot/bzImage
+	rm -f $@.new
+	xorriso -report_about WARNING -outdev $@.new -volid BISHOP_LIVE -joliet off -rockridge on \
+		-map $(DISKROOT) / -chown_r 0 / -- -chgrp_r 0 / -- \
+		-append_partition 2 0xef out/efi.img -boot_image any efi_path=--interval:appended_partition_2:all:: \
+		-boot_image any platform_id=0xef -boot_image any partition_table=on
+	rm -f out/efi.img
 	mv $@.new $@
 
 clean:

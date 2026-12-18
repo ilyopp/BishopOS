@@ -275,7 +275,8 @@ To publish, with the GitHub command line `gh` logged in:
 The key is made once with `bpk keygen ~/.config/bishop/repo.key`, which prints the public key to put in
 `recipes/bpk-keys/keys/bishop/`. Keep a copy of the secret key away from the computer: without it, no
 installed system accepts a new list until its key file is changed by hand. `bpk sign KEY DIR` signs any
-repository made with `bpk index DIR`.
+repository made with `bpk index DIR`; `bpk sign KEY FILE` signs a file into `FILE.sig`, which
+`bpk verify FILE` checks against the trusted keys.
 
 ## How an installation stays safe
 

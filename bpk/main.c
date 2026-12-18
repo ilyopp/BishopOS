@@ -2403,7 +2403,8 @@ static void usage(void)
 		   "  search [word...]            list packages available in the repositories\n"
 		   "  index dir                   write the index of a package directory\n"
 		   "  keygen secret-key-file      make a key to sign a repository\n"
-		   "  sign secret-key-file dir    sign the index of a repository\n"
+		   "  sign secret-key-file dir|file  sign the index of a repository, or a file\n"
+		   "  verify file                 check file.sig against the trusted Bishop keys\n"
 		   "  remove name...              remove packages\n"
 		   "  autoremove                  remove foreign packages nothing needs any more\n"
 		   "  run source [command...]     run a command in the view of a foreign source\n"
@@ -2473,7 +2474,7 @@ int main(int argc, char **argv)
 	umask(022);
 	if (strcmp(cmd, "build") && strcmp(cmd, "install") && strcmp(cmd, "remove") && strcmp(cmd, "upgrade") &&
 	    strcmp(cmd, "autoremove") &&
-	    strcmp(cmd, "index") && strcmp(cmd, "sign") && strcmp(cmd, "keygen")) {
+	    strcmp(cmd, "index") && strcmp(cmd, "sign") && strcmp(cmd, "keygen") && strcmp(cmd, "verify")) {
 		char *j = journal_path();
 		struct stat st;
 		if (lstat(j, &st) == 0)
@@ -2498,6 +2499,8 @@ int main(int argc, char **argv)
 		return cmd_sign(argc, argv);
 	if (!strcmp(cmd, "keygen"))
 		return cmd_keygen(argc, argv);
+	if (!strcmp(cmd, "verify"))
+		return cmd_verify(argc, argv);
 	if (!strcmp(cmd, "remove"))
 		return cmd_remove(argc, argv);
 	if (!strcmp(cmd, "autoremove"))

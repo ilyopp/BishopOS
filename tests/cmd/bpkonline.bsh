@@ -25,3 +25,6 @@ cp cur.sig pub/INDEX.sig; mk 3.0; bpk sign key pub > /dev/null; echo junk >> pub
 bpk -r root update; bpk -r root upgrade 2>&1 | sed 's|/[^ ]*/|.../|'; sh root/usr/bin/hi
 rm pub/INDEX.sig; bpk -r root update 2>&1 | sed "s|$PWD|W|"
 bpk sign nothere pub 2>&1
+echo hello > sums; bpk sign key sums | cut -c1-6; bpk -r root verify sums
+echo changed >> sums; bpk -r root verify sums 2>&1 | sed "s|$PWD|W|"
+bpk sign other sums > /dev/null; bpk -r root verify sums 2>&1 | sed "s|$PWD|W|"

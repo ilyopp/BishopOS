@@ -1,0 +1,1 @@
+bpk check && grep -q overlay /proc/mounts && echo BOOT-OK

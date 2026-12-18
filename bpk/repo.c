@@ -10,6 +10,7 @@
 #include <hash.h>
 #include <sha256.h>
 #include <sys/random.h>
+#include <sys/stat.h>
 #include "bpk.h"
 #include "source.h"
 
@@ -57,10 +58,12 @@ static void put_hex(struct buf *b, const unsigned char *p, size_t n)
 		bprintf(b, "%02x", *p++);
 }
 
+static const char *magic = MAGIC;
+
 static char *message(unsigned long long date, const char *index, size_t *len)
 {
 	struct buf b = { 0 };
-	bprintf(&b, MAGIC "date %llu\n", date);
+	bprintf(&b, "%sdate %llu\n", magic, date);
 	bput(&b, index, strlen(index));
 	*len = b.len;
 	return b.s;
@@ -244,14 +247,19 @@ int cmd_sign(int argc, char **argv)
 	char *ixp, *sigp, *ix, *old, *msg;
 	struct buf b = { 0 };
 	size_t len;
+	struct stat st;
 	if (argc != 2)
-		die("usage: bpk sign secret-key-file repository-dir");
+		die("usage: bpk sign secret-key-file repository-dir|file");
 	if (read_seed(argv[0], seed) < 0)
 		die("%s: not a bpk secret key", argv[0]);
-	ixp = fmt("%s/INDEX", argv[1]);
-	sigp = fmt("%s/INDEX.sig", argv[1]);
+	if (stat(argv[1], &st) == 0 && S_ISREG(st.st_mode)) {
+		magic = "bishop-file\n";
+		ixp = xstrdup(argv[1]);
+	} else
+		ixp = fmt("%s/INDEX", argv[1]);
+	sigp = fmt("%s.sig", ixp);
 	if (!(ix = read_file(ixp)))
-		die("%s: %s (run 'bpk index %s')", ixp, strerror(errno), argv[1]);
+		die("%s: %s", ixp, strerror(errno));
 	if ((old = read_file(sigp)) && parse_sig(old, &was, sig) == 0 && was >= date)
 		date = was + 1;
 	ed25519_public(pk, seed);
@@ -270,6 +278,25 @@ int cmd_sign(int argc, char **argv)
 	free(old);
 	free(ix);
 	free(ixp);
+	free(sigp);
+	return 0;
+}
+
+int cmd_verify(int argc, char **argv)
+{
+	char *sigp, *sig, *text;
+	unsigned long long date;
+	if (argc != 1)
+		die("usage: bpk verify file");
+	sigp = fmt("%s.sig", argv[0]);
+	if (!(text = read_file(argv[0])) || !(sig = read_file(sigp)))
+		die("%s: %s", text ? sigp : argv[0], strerror(errno));
+	magic = "bishop-file\n";
+	if (verify(sig, text, &date) < 0)
+		die("%s: the signature is wrong or not made by a trusted key", argv[0]);
+	printf("%s: good signature by a Bishop key\n", argv[0]);
+	free(sig);
+	free(text);
 	free(sigp);
 	return 0;
 }

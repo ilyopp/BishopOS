@@ -12,6 +12,7 @@ stable, light, and free to customize. `tcc` compiles C on the system itself.
     make test       # the test suite
     make run        # starts Bishop in QEMU
     make usb        # out/bishop-usb.img, to write to a USB stick and install on a PC
+    make iso        # out/bishop.iso, the live system for a DVD, a virtual machine or a stick
 
 See [docs/install.md](docs/install.md) to install it, [docs/boot.md](docs/boot.md) for how it starts and
 [docs/packages.md](docs/packages.md) for `bpk`, its repositories and updates.
