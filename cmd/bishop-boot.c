@@ -239,16 +239,52 @@ static int esp_device(char *disk, size_t size, int *part)
 	return *part > 0 ? 0 : -1;
 }
 
+static int copy_synced(const char *from, const char *to)
+{
+	char tmp[512];
+	size_t len;
+	unsigned char *buf = slurp(from, &len);
+	int fd;
+	snprintf(tmp, sizeof tmp, "%s.new", to);
+	if ((fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC, 0644)) < 0 || write(fd, buf, len) != (ssize_t)len || fsync(fd) < 0) {
+		if (fd >= 0)
+			close(fd);
+		unlink(tmp);
+		free(buf);
+		return -1;
+	}
+	close(fd);
+	free(buf);
+	return rename(tmp, to);
+}
+
+static void fix_fallback(void)
+{
+	const char *fb = ESP "/EFI/BOOT/BOOTX64.EFI";
+	unsigned char h[0x210];
+	int fd = open(fb, O_RDONLY);
+	ssize_t n = fd < 0 ? -1 : read(fd, h, sizeof h);
+	if (fd >= 0)
+		close(fd);
+	if (n != (ssize_t)sizeof h || memcmp(h + 0x202, "HdrS", 4))
+		return;
+	if (copy_synced(ESP "/EFI/bishop/bishop-boot.efi", fb) < 0)
+		fprintf(stderr, "bishop-boot: %s: %s\n", fb, strerror(errno));
+	else
+		printf("%s now opens the Bishop boot menu\n", fb);
+}
+
 static int setup(void)
 {
 	char opts[1024], root[300], disk[64], num[16];
 	struct stat st;
 	FILE *f;
 	int part, pid, status;
-	if (access(CFG, F_OK) == 0)
-		return 0;
 	if (access(ESP "/EFI/bishop/bishop-boot.efi", F_OK) < 0 || stat(ESP "/EFI/bishop/bishop.efi", &st) < 0)
 		die(ESP " has no Bishop boot loader or kernel");
+	fix_fallback();
+	if (access(CFG, F_OK) == 0)
+		return 0;
 	current_options(opts, sizeof opts);
 	if (!strstr(opts, "root=")) {
 		cmdline_root(root, sizeof root);
@@ -259,8 +295,9 @@ static int setup(void)
 	if (!(f = fopen(CFG ".new", "w")))
 		die(CFG ": %s", strerror(errno));
 	fprintf(f, "timeout 3\ntitle Bishop OS\noptions %s\ntitle Bishop OS (rescue)\noptions %s loglevel=7\n", opts, opts);
-	if (fclose(f) || rename(CFG ".new", CFG) < 0)
+	if (fflush(f) || fsync(fileno(f)) < 0 || fclose(f) || rename(CFG ".new", CFG) < 0)
 		die(CFG ": %s", strerror(errno));
+	sync();
 	printf("Boot menu written to " CFG "\n");
 	if (access("/sys/firmware/efi", F_OK) || esp_device(disk, sizeof disk, &part) < 0)
 		return 0;
