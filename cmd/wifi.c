@@ -1194,6 +1194,9 @@ static int show_status(void)
 	struct net nets[32];
 	int n = read_conf(nets, 32), i;
 	read_status(st, sizeof st);
+	for (i = 0; st[i]; i++)
+		if ((unsigned char)st[i] < 32 || st[i] == 127)
+			st[i] = '?';
 	if (!strncmp(st, "connected ", 10))
 		printf("Connected to %s on %s, address %s\n", st + 10, ifname, ipv4(ip, sizeof ip) ? ip : "not yet given");
 	else if (*st)
@@ -1217,7 +1220,7 @@ static int unique(int *idx)
 		for (j = 0; j < i; j++)
 			if (found[j].ssid_len == found[i].ssid_len && !memcmp(found[j].ssid, found[i].ssid, found[i].ssid_len))
 				break;
-		if (j == i)
+		if (j == i && found[i].ssid_len)
 			idx[n++] = i;
 	}
 	return n;
@@ -1325,7 +1328,7 @@ static int connect_to(const char *ssid)
 {
 	struct net nets[32], one;
 	char pass[128], st[128];
-	int n, i, b, t;
+	int n, i, j, b, t;
 	if (!*ssid || strlen(ssid) > 32 || strchr(ssid, '\n'))
 		die("%s", "a network name has 1 to 32 characters");
 	memset(&one, 0, sizeof one);
@@ -1350,8 +1353,8 @@ static int connect_to(const char *ssid)
 				return 1;
 			l = strlen(pass);
 			if (l == 64 && strspn(pass, "0123456789abcdefABCDEF") == 64) {
-				for (i = 0; i < 32; i++)
-					one.psk[i] = hexbyte(pass + 2 * i);
+				for (j = 0; j < 32; j++)
+					one.psk[j] = hexbyte(pass + 2 * j);
 				break;
 			}
 			if (l >= 8 && l <= 63) {

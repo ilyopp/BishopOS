@@ -994,10 +994,10 @@ static int busybox_link(const char *path, const struct stat *st)
 {
 	char t[256];
 	ssize_t n;
-	if (!S_ISLNK(st->st_mode) || (n = readlink(path, t, sizeof t - 1)) < 7)
+	if (!S_ISLNK(st->st_mode) || (n = readlink(path, t, sizeof t - 1)) < 7 || n == sizeof t - 1)
 		return 0;
 	t[n] = 0;
-	return !strcmp(t + n - 7, "busybox");
+	return !strcmp(t + n - 7, "busybox") && (n == 7 || t[n - 8] == '/');
 }
 
 static int install_one(const char *file, const char *want_sha, char **batch, int nbatch)
@@ -1335,6 +1335,11 @@ int confirm(const char *title, char **items, int n)
 	fflush(stdout);
 	if (!fgets(line, sizeof line, stdin))
 		return 0;
+	if (!strchr(line, '\n')) {
+		int c;
+		while ((c = getchar()) != EOF && c != '\n')
+			;
+	}
 	return line[0] == '\n' || line[0] == 'y' || line[0] == 'Y';
 }
 
@@ -1734,7 +1739,8 @@ static int cmd_install(int argc, char **argv)
 	return 0;
 }
 
-static int refresh = 1;
+static int refresh = 1, sync_first;
+static const char *alias;
 
 static int cmd_upgrade(void)
 {
@@ -2436,14 +2442,9 @@ int main(int argc, char **argv)
 		if (a < sizeof pac / sizeof *pac) {
 			if (!strcmp(argv[i], "-Su"))
 				refresh = 0;
-			if (!strcmp(argv[i], "-Sy") && i + 1 == argc) {
-				argv[i] = "update";
-				break;
-			}
-			if (!strcmp(argv[i], "-Sy"))
-				update_lists(0);
-			argv[i] = (char *)pac[a][1];
-			break;
+			sync_first = !strcmp(argv[i], "-Sy");
+			alias = pac[a][1];
+			continue;
 		}
 		if (!strcmp(argv[i], "--noconfirm")) {
 			assume_yes = 1;
@@ -2473,9 +2474,13 @@ int main(int argc, char **argv)
 		else
 			usage();
 	}
-	if (i >= argc)
+	if (alias && sync_first && i >= argc)
+		alias = "update";
+	else if (sync_first)
+		update_lists(0);
+	if (!alias && i >= argc)
 		short_help();
-	cmd = argv[i++];
+	cmd = alias ? alias : argv[i++];
 	if (!strcmp(cmd, "help") || !strcmp(cmd, "--help") || !strcmp(cmd, "-h"))
 		usage();
 	if (!strcmp(cmd, "show"))
