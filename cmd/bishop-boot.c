@@ -274,6 +274,26 @@ static void fix_fallback(void)
 		printf("%s now opens the Bishop boot menu\n", fb);
 }
 
+static int old_entry(void)
+{
+	unsigned char order[1024], opt[4096];
+	const char *want = "\\bishop\\bishop.efi";
+	char name[16];
+	size_t n = read_var("BootOrder", order, sizeof order), m, i, k, w = strlen(want);
+	for (i = 4; i + 1 < n; i += 2) {
+		snprintf(name, sizeof name, "Boot%04X", (unsigned)le(order + i, 2));
+		m = read_var(name, opt, sizeof opt);
+		for (k = 4; k + 2 * w <= m; k++) {
+			size_t j;
+			for (j = 0; j < w && (opt[k + 2 * j] | 0x20) == (want[j] | 0x20) && !opt[k + 2 * j + 1]; j++)
+				;
+			if (j == w)
+				return 1;
+		}
+	}
+	return 0;
+}
+
 static int setup(void)
 {
 	char opts[1024], root[300], disk[64], num[16];
@@ -283,22 +303,25 @@ static int setup(void)
 	if (access(ESP "/EFI/bishop/bishop-boot.efi", F_OK) < 0 || stat(ESP "/EFI/bishop/bishop.efi", &st) < 0)
 		die(ESP " has no Bishop boot loader or kernel");
 	fix_fallback();
-	if (access(CFG, F_OK) == 0)
-		return 0;
-	current_options(opts, sizeof opts);
-	if (!strstr(opts, "root=")) {
-		cmdline_root(root, sizeof root);
-		if (!*root || strchr(root, ','))
-			die("the root of this system cannot be found, nothing was changed");
-		snprintf(opts, sizeof opts, "%s", root);
+	if (access(CFG, F_OK) == 0) {
+		if (!old_entry())
+			return 0;
+	} else {
+		current_options(opts, sizeof opts);
+		if (!strstr(opts, "root=")) {
+			cmdline_root(root, sizeof root);
+			if (!*root || strchr(root, ','))
+				die("the root of this system cannot be found, nothing was changed");
+			snprintf(opts, sizeof opts, "%s", root);
+		}
+		if (!(f = fopen(CFG ".new", "w")))
+			die(CFG ": %s", strerror(errno));
+		fprintf(f, "timeout 3\ntitle Bishop OS\noptions %s\ntitle Bishop OS (rescue)\noptions %s loglevel=7\n", opts, opts);
+		if (fflush(f) || fsync(fileno(f)) < 0 || fclose(f) || rename(CFG ".new", CFG) < 0)
+			die(CFG ": %s", strerror(errno));
+		sync();
+		printf("Boot menu written to " CFG "\n");
 	}
-	if (!(f = fopen(CFG ".new", "w")))
-		die(CFG ": %s", strerror(errno));
-	fprintf(f, "timeout 3\ntitle Bishop OS\noptions %s\ntitle Bishop OS (rescue)\noptions %s loglevel=7\n", opts, opts);
-	if (fflush(f) || fsync(fileno(f)) < 0 || fclose(f) || rename(CFG ".new", CFG) < 0)
-		die(CFG ": %s", strerror(errno));
-	sync();
-	printf("Boot menu written to " CFG "\n");
 	if (access("/sys/firmware/efi", F_OK) || esp_device(disk, sizeof disk, &part) < 0)
 		return 0;
 	snprintf(num, sizeof num, "%d", part);

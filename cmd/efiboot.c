@@ -121,7 +121,7 @@ static int add(const char *disk, int part, const char *path, const char *label, 
 	unsigned char hdr[512], ent[128], opt[4096], order[4096], cur[4096];
 	int fd = open(disk, O_RDONLY | O_CLOEXEC), ss = 512, num = -1, i;
 	uint64_t table;
-	size_t len = 0, fl, olen, dp_end;
+	size_t len = 0, fl, olen;
 	char name[16];
 	if (fd < 0)
 		die("%s: %s", disk, strerror(errno));
@@ -162,7 +162,6 @@ static int add(const char *disk, int part, const char *path, const char *label, 
 	put(opt + len + 2, 4, 2);
 	len += 4;
 	put(opt + 4, len - fl, 2);
-	dp_end = len;
 	if (args && *args) {
 		size_t k;
 		for (k = 0; args[k] && len + 4 < sizeof opt; k++, len += 2)
@@ -177,8 +176,14 @@ static int add(const char *disk, int part, const char *path, const char *label, 
 		snprintf(name, sizeof name, "Boot%04X", i);
 		l = read_var(name, cur, sizeof cur);
 		describe(cur + 4, l, desc, sizeof desc);
-		if (l >= dp_end + 4 && !strcmp(desc, label) && !memcmp(cur + 8, opt + 4, dp_end - 4))
-			num = i;
+		if (l > 4 && !strcmp(desc, label)) {
+			size_t k;
+			for (k = 4; k + 42 <= l; k++)
+				if (!memcmp(cur + k, opt + fl, 42)) {
+					num = i;
+					break;
+				}
+		}
 	}
 	for (i = 0; i < 0x10000 && num < 0; i++) {
 		snprintf(name, sizeof name, "Boot%04X", i);
