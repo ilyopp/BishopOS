@@ -362,9 +362,13 @@ $(UKDIR)/arch/x86/boot/bzImage: $(UKDIR)/Makefile $(KDIR)/.config out/initramfs.
 
 usb: $(USB)
 
-$(BOOT)/bishop-boot.efi: boot/efi.c boot/menu.c boot/boot.h
+$(BOOT)/font.h: $(UKDIR)/Makefile
 	mkdir -p $(BOOT)
-	$(BOOTCC) -mno-red-zone -mabi=ms -fshort-wchar -c boot/efi.c -o $(BOOT)/efi.o
+	sed -n '/fontdata_8x16 = {/,/^}/p' $(UKDIR)/lib/fonts/font_8x16.c | sed -n 's/^[[:space:]]*\(0x[0-9a-f][0-9a-f]\),.*/\1/p' | tail -n +$$((32 * 16 + 1)) | head -n $$((95 * 16)) | paste -sd, | sed 's/^/static const unsigned char font[95 * 16] = { /; s/$$/ };/' > $@
+
+$(BOOT)/bishop-boot.efi: boot/efi.c boot/menu.c boot/boot.h $(BOOT)/font.h
+	mkdir -p $(BOOT)
+	$(BOOTCC) -mno-red-zone -mabi=ms -fshort-wchar -I$(BOOT) -c boot/efi.c -o $(BOOT)/efi.o
 	$(BOOTCC) -mno-red-zone -mabi=ms -fshort-wchar -c boot/menu.c -o $(BOOT)/menu.o
 	ld -m i386pep --subsystem 10 -e efi_main -nostdlib -s --image-base 0x10000000 -o $@ $(BOOT)/efi.o $(BOOT)/menu.o
 

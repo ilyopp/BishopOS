@@ -205,10 +205,10 @@ void con_text(const char *s, int bright)
 			fill(x, y, cw, chh, 0);
 			if (*s <= ' ' || *s > '~')
 				continue;
-			for (r = 0; r < 7; r++)
-				for (c = 0; c < 5; c++)
-					if (font[*s - 33][r] & (16 >> c))
-						fill(x + c * scale, y + (r + 1) * scale, scale, scale, color);
+			for (r = 0; r < 16; r++)
+				for (c = 0; c < 8; c++)
+					if (font[(*s - 32) * 16 + r] & (128 >> c))
+						fill(x + c * scale, y + r * scale, scale, scale, color);
 		}
 		return;
 	}
@@ -511,11 +511,9 @@ status efi_main(handle img, struct system *s)
 	if (gop && gop->mode && gop->mode->info &&
 	    gop->mode->info->w >= 320 && gop->mode->info->h >= 200) {
 		u32 w = gop->mode->info->w, h = gop->mode->info->h;
-		scale = w / 540 < h / 300 ? w / 540 : h / 300;
-		if (scale < 1)
-			scale = 1;
-		cw = 6 * scale;
-		chh = 10 * scale;
+		scale = w >= 2560 && h >= 1600 ? 2 : 1;
+		cw = 8 * scale;
+		chh = 16 * scale;
 		con_cols = w / cw;
 		con_rows = h / chh;
 		ox = (w - con_cols * cw) / 2;
