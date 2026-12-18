@@ -57,6 +57,7 @@ GR
 mount -a
 [ -s /etc/hostname ] && read -r h < /etc/hostname && hostname "$h"
 if [ -s /etc/keymap ]; then read -r k < /etc/keymap && keymap "$k"; else keymap auto > /dev/null; fi
+[ -e /boot/efi/EFI/bishop/bishop-boot.efi ] && [ ! -e /boot/efi/EFI/bishop/boot.cfg ] && bishop-boot setup
 ip link set lo up
 ip addr add 127.0.0.1/8 dev lo
 skip=" lo "

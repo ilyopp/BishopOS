@@ -7,4 +7,6 @@ package() {
 	cp "$(tree)/boot/bishop.efi" "$(tree)/boot/bishop-boot.efi" "$PKG/boot/efi/EFI/bishop/"
 	mkdir -p "$PKG/usr/lib/bishop-boot"
 	cp "$(tree)/boot/mbr.bin" "$(tree)/boot/bios.bin" "$PKG/usr/lib/bishop-boot/"
+	mkdir -p "$PKG/usr/lib/bpk/post"
+	echo 'command -v bishop-boot > /dev/null && bishop-boot setup' > "$PKG/usr/lib/bpk/post/linux"
 }

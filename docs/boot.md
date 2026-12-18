@@ -94,6 +94,12 @@ keyboards, and the console on the EFI framebuffer (simpledrm) or VGA text.
   partition table. It finds the EFI system partition (GPT or MBR type `ef`), reads it (FAT16 or FAT32), and starts
   the same kernel through the Linux 16-bit boot protocol. `bishop-boot bios DISK` writes both parts.
 
+`bishop-boot setup` moves a system installed before the menu existed onto it: it writes `boot.cfg` from the
+options of the current boot entry and points the firmware entry "Bishop" at the menu. It does nothing once
+`boot.cfg` exists. The kernel package runs it after an install (`/usr/lib/bpk/post/linux`: bpk runs
+`/usr/lib/bpk/post/NAME` after installing the package NAME), and `/etc/rc` runs it at start when the menu is
+missing, for systems upgraded by an older bpk.
+
 The menu reads `EFI/bishop/boot.cfg` on the EFI system partition:
 
     timeout 3

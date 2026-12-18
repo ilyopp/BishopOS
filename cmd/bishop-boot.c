@@ -5,7 +5,14 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
 #include <unistd.h>
+
+#define ESP "/boot/efi"
+#define CFG ESP "/EFI/bishop/boot.cfg"
+#define VARS "/sys/firmware/efi/efivars/"
+#define GLOBAL "-8be4df61-93ca-11d2-aa0d-00e098032b8c"
 
 static void die(const char *msg, ...)
 {
@@ -141,11 +148,146 @@ static int bios(const char *dev, const char *dir)
 	return 0;
 }
 
+static size_t read_var(const char *name, unsigned char *buf, size_t size)
+{
+	char path[256];
+	int fd;
+	ssize_t n;
+	snprintf(path, sizeof path, VARS "%s" GLOBAL, name);
+	if ((fd = open(path, O_RDONLY)) < 0)
+		return 0;
+	n = read(fd, buf, size);
+	close(fd);
+	return n > 4 ? (size_t)n : 0;
+}
+
+static void current_options(char *out, size_t size)
+{
+	unsigned char cur[16], opt[4096];
+	char name[16];
+	size_t n, i, fl, k = 0;
+	*out = 0;
+	if (read_var("BootCurrent", cur, sizeof cur) < 6)
+		return;
+	snprintf(name, sizeof name, "Boot%04X", (unsigned)le(cur + 4, 2));
+	if ((n = read_var(name, opt, sizeof opt)) < 10)
+		return;
+	fl = le(opt + 8, 2);
+	for (i = 10; i + 1 < n && (opt[i] || opt[i + 1]); i += 2)
+		;
+	for (i += 2 + fl; i + 1 < n && (opt[i] || opt[i + 1]) && k + 1 < size; i += 2)
+		if (opt[i] >= 32 && opt[i] < 127 && !opt[i + 1])
+			out[k++] = opt[i];
+	out[k] = 0;
+}
+
+static void cmdline_root(char *out, size_t size)
+{
+	char buf[4096], *p, *last = NULL;
+	int fd = open("/proc/cmdline", O_RDONLY);
+	ssize_t n = fd < 0 ? -1 : read(fd, buf, sizeof buf - 1);
+	if (fd >= 0)
+		close(fd);
+	buf[n > 0 ? n : 0] = 0;
+	for (p = buf; (p = strstr(p, "root=")); p++)
+		if (p == buf || p[-1] == ' ')
+			last = p;
+	*out = 0;
+	if (last)
+		snprintf(out, size, "%.*s", (int)strcspn(last, " \n"), last);
+}
+
+static int esp_device(char *disk, size_t size, int *part)
+{
+	FILE *f = fopen("/proc/mounts", "r");
+	char dev[256], dir[256], link[512], line[1024], *slash, *a, *b;
+	int found = 0, fd;
+	ssize_t n;
+	while (f && fgets(line, sizeof line, f)) {
+		a = line;
+		if (!(b = strchr(a, ' ')))
+			continue;
+		*b++ = 0;
+		b[strcspn(b, " ")] = 0;
+		if (!strcmp(b, ESP) && !strncmp(a, "/dev/", 5) && strlen(a) < sizeof dev) {
+			strcpy(dev, a);
+			found = 1;
+			break;
+		}
+	}
+	if (f)
+		fclose(f);
+	if (!found)
+		return -1;
+	snprintf(link, sizeof link, "/sys/class/block/%s/partition", dev + 5);
+	if ((fd = open(link, O_RDONLY)) < 0)
+		return -1;
+	n = read(fd, dir, sizeof dir - 1);
+	close(fd);
+	dir[n > 0 ? n : 0] = 0;
+	*part = atoi(dir);
+	snprintf(dir, sizeof dir, "/sys/class/block/%s", dev + 5);
+	if ((n = readlink(dir, link, sizeof link - 1)) <= 0)
+		return -1;
+	link[n] = 0;
+	if (!(slash = strrchr(link, '/')))
+		return -1;
+	*slash = 0;
+	if (!(slash = strrchr(link, '/')))
+		return -1;
+	snprintf(disk, size, "/dev/%s", slash + 1);
+	return *part > 0 ? 0 : -1;
+}
+
+static int setup(void)
+{
+	char opts[1024], root[300], disk[64], num[16];
+	struct stat st;
+	FILE *f;
+	int part, pid, status;
+	if (access(CFG, F_OK) == 0)
+		return 0;
+	if (access(ESP "/EFI/bishop/bishop-boot.efi", F_OK) < 0 || stat(ESP "/EFI/bishop/bishop.efi", &st) < 0)
+		die(ESP " has no Bishop boot loader or kernel");
+	current_options(opts, sizeof opts);
+	if (!strstr(opts, "root=")) {
+		cmdline_root(root, sizeof root);
+		if (!*root || strchr(root, ','))
+			die("the root of this system cannot be found, nothing was changed");
+		snprintf(opts, sizeof opts, "%s", root);
+	}
+	if (!(f = fopen(CFG ".new", "w")))
+		die(CFG ": %s", strerror(errno));
+	fprintf(f, "timeout 3\ntitle Bishop OS\noptions %s\ntitle Bishop OS (rescue)\noptions %s loglevel=7\n", opts, opts);
+	if (fclose(f) || rename(CFG ".new", CFG) < 0)
+		die(CFG ": %s", strerror(errno));
+	printf("Boot menu written to " CFG "\n");
+	if (access("/sys/firmware/efi", F_OK) || esp_device(disk, sizeof disk, &part) < 0)
+		return 0;
+	snprintf(num, sizeof num, "%d", part);
+	if ((pid = fork()) == 0) {
+		char *a[] = { "efiboot", "add", disk, num, "/EFI/bishop/bishop-boot.efi", "Bishop", NULL };
+		execvp(a[0], a);
+		_exit(127);
+	}
+	if (pid < 0 || waitpid(pid, &status, 0) < 0 || !WIFEXITED(status) || WEXITSTATUS(status))
+		die("the firmware boot entry was not changed: choose EFI/bishop/bishop-boot.efi in the firmware menu");
+	printf("The computer now starts with the Bishop boot menu\n");
+	return 0;
+}
+
 int main(int argc, char **argv)
 {
 	if (argc >= 3 && argc <= 4 && !strcmp(argv[1], "bios"))
 		return bios(argv[2], argc == 4 ? argv[3] : "/usr/lib/bishop-boot");
+	if (argc == 2 && !strcmp(argv[1], "setup")) {
+		if (geteuid())
+			die("run it as root");
+		return setup();
+	}
 	fprintf(stderr, "usage: bishop-boot bios DEVICE [DIR]\n"
-			"  make a disk with an EFI system partition start Bishop on a BIOS computer\n");
+			"  make a disk with an EFI system partition start Bishop on a BIOS computer\n"
+			"       bishop-boot setup\n"
+			"  start this installed system through the boot menu (once; nothing happens when it is done)\n");
 	return 2;
 }

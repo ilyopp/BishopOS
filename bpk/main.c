@@ -1000,6 +1000,22 @@ static int busybox_link(const char *path, const struct stat *st)
 	return !strcmp(t + n - 7, "busybox") && (n == 7 || t[n - 8] == '/');
 }
 
+static char *posts[64];
+static int nposts;
+
+static void run_posts(void)
+{
+	int i;
+	for (i = 0; i < nposts; i++) {
+		char *cmd = fmt("sh /usr/lib/bpk/post/%s", posts[i]);
+		if (system(cmd))
+			warn("%s: the step after the install failed", posts[i]);
+		free(cmd);
+		free(posts[i]);
+	}
+	nposts = 0;
+}
+
 static int install_one(const char *file, const char *want_sha, char **batch, int nbatch)
 {
 	char *abs = realpath(file, NULL), *tmpbase, *staging, *copy;
@@ -1104,6 +1120,12 @@ void install_staged(char *staging, struct pkg *p, char **batch, int nbatch)
 	rm_rf(staging);
 	if (!*root && find_entry(p, "sbin/init") && running_bishop() && kill(1, SIGHUP) < 0 && errno != EPERM)
 		warn("could not ask init to restart: %s", strerror(errno));
+	{
+		char *post = fmt("usr/lib/bpk/post/%s", p->name);
+		if (!*root && !noscripts && nposts < 64 && find_entry(p, post))
+			posts[nposts++] = xstrdup(p->name);
+		free(post);
+	}
 	if (old)
 		printf("upgraded %s %s -> %s\n", p->name, pkg_ver(old), pkg_ver(p));
 	else
@@ -1551,6 +1573,7 @@ static int run_plan(struct plan *pl, char **files, int nfiles)
 	free(info);
 	free(done);
 	free(batch);
+	run_posts();
 	return 0;
 }
 
