@@ -97,10 +97,14 @@ then boot `target.img` alone with the same `vars.fd`, which keeps the boot entry
 
 ## Wi-Fi
 
-    wifi                      lists the networks in range
-    wifi connect "My network" asks the password, joins and remembers the network
+    wifi                      lists the networks in range with numbers: type one, then the password
+    wifi status               the network in use and the address
+    wifi connect "My network" the same without the list, for scripts
     wifi forget "My network"
     wifi off
+
+A saved network is joined again without asking the password. An ordinary user can run `wifi` too:
+it goes through `doas`.
 
 `wifi connect` saves the network in `/etc/wifi.conf` (readable by root only; it keeps the key
 derived from the password, not the password) and starts a small background process that stays

@@ -5,6 +5,7 @@
 #include <fcntl.h>
 #include <hash.h>
 #include <net/if.h>
+#include <arpa/inet.h>
 #include <netinet/in.h>
 #include <netpacket.h>
 #include <poll.h>
@@ -1161,6 +1162,114 @@ static int find_ssid(const char *ssid)
 	return best;
 }
 
+static int ipv4(char *out, size_t n)
+{
+	struct ifreq r;
+	int fd = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0), ok;
+	if (fd < 0)
+		return 0;
+	memset(&r, 0, sizeof r);
+	snprintf(r.ifr_name, sizeof r.ifr_name, "%s", ifname);
+	ok = ioctl(fd, SIOCGIFADDR, &r) == 0 &&
+	     inet_ntop(AF_INET, &((struct sockaddr_in *)&r.ifr_addr)->sin_addr, out, n);
+	close(fd);
+	return ok;
+}
+
+static void read_status(char *st, size_t n)
+{
+	int fd = open(STATUS, O_RDONLY);
+	ssize_t r = fd < 0 ? -1 : read(fd, st, n - 1);
+	if (fd >= 0)
+		close(fd);
+	st[r > 0 ? r : 0] = 0;
+	if (!daemon_alive())
+		*st = 0;
+	st[strcspn(st, "\n")] = 0;
+}
+
+static int show_status(void)
+{
+	char st[128], ip[INET_ADDRSTRLEN];
+	struct net nets[32];
+	int n = read_conf(nets, 32), i;
+	read_status(st, sizeof st);
+	if (!strncmp(st, "connected ", 10))
+		printf("Connected to %s on %s, address %s\n", st + 10, ifname, ipv4(ip, sizeof ip) ? ip : "not yet given");
+	else if (*st)
+		printf("Not connected (%s)\n", st);
+	else
+		printf("Not connected\n");
+	if (n)
+		printf("Saved networks:");
+	for (i = 0; i < n; i++)
+		printf(" %s%s", nets[i].ssid, i + 1 < n ? "," : "\n");
+	return 0;
+}
+
+static int connect_to(const char *ssid);
+
+static int unique(int *idx)
+{
+	int i, j, n = 0;
+	qsort(found, nfound, sizeof *found, by_signal);
+	for (i = 0; i < nfound; i++) {
+		for (j = 0; j < i; j++)
+			if (found[j].ssid_len == found[i].ssid_len && !memcmp(found[j].ssid, found[i].ssid, found[i].ssid_len))
+				break;
+		if (j == i)
+			idx[n++] = i;
+	}
+	return n;
+}
+
+static int menu(void)
+{
+	char st[128], line[32], ssid[33];
+	struct net nets[32];
+	int idx[128], n, ns = read_conf(nets, 32), k, i, pick;
+	read_status(st, sizeof st);
+	printf("Looking for networks...\n");
+	if (scan(NULL, 0) < 0)
+		die("scan failed: %s", strerror(errno));
+	if (!(n = unique(idx))) {
+		printf("No network in range.\n");
+		return 0;
+	}
+	for (k = 0; k < n; k++) {
+		struct bss *b = &found[idx[k]];
+		int bars = b->signal >= -55 ? 4 : b->signal >= -67 ? 3 : b->signal >= -78 ? 2 : 1, cur, saved = 0;
+		memcpy(ssid, b->ssid, b->ssid_len);
+		ssid[b->ssid_len] = 0;
+		cur = !strncmp(st, "connected ", 10) && !strcmp(st + 10, ssid);
+		for (i = 0; i < ns; i++)
+			saved |= !strcmp(nets[i].ssid, ssid);
+		printf("%3d  %.*s%.*s  %-6s  ", k + 1, bars, "####", 4 - bars, "....",
+		       b->sec == OPEN ? "open" : b->sec == WPA2 ? "locked" : "-");
+		show_ssid(b->ssid, b->ssid_len);
+		printf("%s", cur ? "  (connected)" : saved ? "  (saved)" : "");
+		if (b->why)
+			printf("  (%s)", b->why);
+		putchar('\n');
+	}
+	printf("Network to join (number, Enter to quit): ");
+	fflush(stdout);
+	if (!fgets(line, sizeof line, stdin) || line[0] == '\n')
+		return 0;
+	pick = atoi(line);
+	if (pick < 1 || pick > n)
+		die("%s", "no network with that number");
+	memcpy(ssid, found[idx[pick - 1]].ssid, found[idx[pick - 1]].ssid_len);
+	ssid[found[idx[pick - 1]].ssid_len] = 0;
+	if (strlen(ssid) != (size_t)found[idx[pick - 1]].ssid_len)
+		die("%s", "this network name cannot be typed: use wifi connect from a script");
+	if (!strncmp(st, "connected ", 10) && !strcmp(st + 10, ssid)) {
+		printf("Already connected to %s\n", ssid);
+		return 0;
+	}
+	return connect_to(ssid);
+}
+
 static int list(void)
 {
 	char st[128] = "";
@@ -1228,7 +1337,12 @@ static int connect_to(const char *ssid)
 		die("no network named %s in range", ssid);
 	if (found[b].sec == NOPE)
 		die("%s", found[b].why);
-	if (found[b].sec == WPA2) {
+	n = read_conf(nets, 31);
+	for (i = 0; i < n && strcmp(nets[i].ssid, ssid); i++)
+		;
+	if (i < n && nets[i].open == (found[b].sec == OPEN))
+		one = nets[i];
+	else if (found[b].sec == WPA2) {
 		one.open = 0;
 		for (;;) {
 			size_t l;
@@ -1248,9 +1362,6 @@ static int connect_to(const char *ssid)
 		}
 		wipe(pass, sizeof pass);
 	}
-	n = read_conf(nets, 31);
-	for (i = 0; i < n && strcmp(nets[i].ssid, ssid); i++)
-		;
 	if (i == n)
 		n++;
 	for (; i > 0; i--)
@@ -1269,7 +1380,13 @@ static int connect_to(const char *ssid)
 			close(fd);
 		st[r > 0 ? r : 0] = 0;
 		if (!strncmp(st, "connected ", 10)) {
-			printf("Connected. The address comes from the network in a moment (ip addr).\n");
+			char ip[INET_ADDRSTRLEN];
+			for (t = 0; t < 30 && !ipv4(ip, sizeof ip); t++)
+				nap(500);
+			if (t < 30)
+				printf("Connected to %s, address %s\n", ssid, ip);
+			else
+				printf("Connected to %s; no address yet, see wifi status in a moment\n", ssid);
 			return 0;
 		}
 		if (!strncmp(st, "rejected ", 9)) {
@@ -1296,15 +1413,23 @@ int main(int argc, char **argv)
 		i = 3;
 	}
 	if (i < argc && !strcmp(argv[i], "--help")) {
-		printf("usage: wifi [-i IFACE] [connect NAME | forget NAME | off | -b]\n"
-		       "  wifi                list the networks in range\n"
+		printf("usage: wifi [-i IFACE] [connect NAME | forget NAME | status | off | -b]\n"
+		       "  wifi                choose a network in range and join it (only lists them in a script)\n"
 		       "  wifi connect NAME   join a network and remember it\n"
+		       "  wifi status         the network in use and the address\n"
 		       "  wifi forget NAME    forget a network\n"
 		       "  wifi off            disconnect\n");
 		return 0;
 	}
-	if (geteuid())
-		die("%s", "needs root: try doas wifi");
+	if (geteuid()) {
+		char **a = calloc(argc + 2, sizeof *a);
+		if (!a)
+			die("%s", "out of memory");
+		a[0] = "doas";
+		memcpy(a + 1, argv, argc * sizeof *a);
+		execvp("doas", a);
+		die("%s", "needs root: run it as root");
+	}
 	if (i < argc && !strcmp(argv[i], "forget") && i + 2 == argc)
 		return forget(argv[i + 1], 0);
 	if (i < argc && !strcmp(argv[i], "off") && i + 1 == argc) {
@@ -1326,9 +1451,11 @@ int main(int argc, char **argv)
 	}
 	open_nl(iface);
 	if (i == argc)
-		return list();
+		return isatty(0) && isatty(1) ? menu() : list();
+	if (!strcmp(argv[i], "status") && i + 1 == argc)
+		return show_status();
 	if (!strcmp(argv[i], "connect") && i + 2 == argc)
 		return connect_to(argv[i + 1]);
-	fprintf(stderr, "usage: wifi [-i IFACE] [connect NAME | forget NAME | off | -b]\n");
+	fprintf(stderr, "usage: wifi [-i IFACE] [connect NAME | forget NAME | status | off | -b]\n");
 	return 2;
 }
