@@ -35,11 +35,11 @@ struct mode {
 };
 
 struct output {
-	void *reset;
+	status (*reset)(struct output *, u8);
 	status (*print)(struct output *, const u16 *);
 	void *test;
 	status (*query)(struct output *, u64, u64 *, u64 *);
-	void *set_mode;
+	status (*set_mode)(struct output *, u64);
 	status (*attr)(struct output *, u64);
 	status (*clear)(struct output *);
 	status (*at)(struct output *, u64, u64);
@@ -386,6 +386,9 @@ status efi_main(handle img, struct system *s)
 	if (ERR(st->bs->protocol(img, &loaded_guid, (void **)&me)))
 		return 1;
 	st->bs->watchdog(0, 0, 0, 0);
+	st->out->reset(st->out, 0);
+	if (ERR(st->out->set_mode(st->out, st->out->mode->mode < 0 ? 0 : st->out->mode->mode)))
+		st->out->set_mode(st->out, 0);
 	st->out->cursor(st->out, 0);
 	if (!ERR(st->out->query(st->out, st->out->mode->mode, &c, &r))) {
 		con_cols = c;
