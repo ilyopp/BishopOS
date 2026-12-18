@@ -1739,16 +1739,13 @@ static int cmd_install(int argc, char **argv)
 	return 0;
 }
 
-static int refresh = 1, sync_first;
-static const char *alias;
 
 static int cmd_upgrade(void)
 {
 	struct plan pl = { 0 };
 	int n, i;
 	char **names;
-	if (refresh)
-		update_lists(1);
+	update_lists(1);
 	lock_db();
 	load_sources();
 	load_repos();
@@ -2386,12 +2383,12 @@ static void short_help(void)
 {
 	printf("bpk installs, upgrades and removes software.\n\n"
 	       "  bpk install NAME...     install (from Bishop, else Debian, Arch, AUR, Alpine; arch/NAME picks one)\n"
-	       "  bpk remove NAME...      remove\n"
+	       "  bpk delete NAME...      uninstall (remove works too)\n"
 	       "  bpk upgrade             refresh the lists, then upgrade everything\n"
 	       "  bpk search WORD         find software\n"
 	       "  bpk info NAME           details of a package\n"
 	       "  bpk list                what is installed\n\n"
-	       "pacman's -S, -Syu, -Rs, -Ss, -Si, -Q, -Qi, -Ql, -Qo work too. -y answers yes. bpk help shows everything.\n");
+	       "-y answers yes to every question. bpk help shows everything.\n");
 	exit(0);
 }
 
@@ -2430,22 +2427,6 @@ int main(int argc, char **argv)
 		return shim_main(self, argv);
 	}
 	for (; i < argc && argv[i][0] == '-'; i++) {
-		static const char *const pac[][2] = {
-			{ "-S", "install" }, { "-Sy", "install" }, { "-Syu", "upgrade" }, { "-Suy", "upgrade" },
-			{ "-Syyu", "upgrade" }, { "-Su", "upgrade" }, { "-Ss", "search" }, { "-Si", "info" },
-			{ "-Rs", "remove" }, { "-Rns", "remove" }, { "-Rn", "remove" },
-			{ "-Q", "list" }, { "-Qi", "info" }, { "-Ql", "files" }, { "-Qo", "owner" }, { "-Qs", "search" },
-		};
-		size_t a;
-		for (a = 0; a < sizeof pac / sizeof *pac && strcmp(argv[i], pac[a][0]); a++)
-			;
-		if (a < sizeof pac / sizeof *pac) {
-			if (!strcmp(argv[i], "-Su"))
-				refresh = 0;
-			sync_first = !strcmp(argv[i], "-Sy");
-			alias = pac[a][1];
-			continue;
-		}
 		if (!strcmp(argv[i], "--noconfirm")) {
 			assume_yes = 1;
 			continue;
@@ -2474,18 +2455,14 @@ int main(int argc, char **argv)
 		else
 			usage();
 	}
-	if (alias && sync_first && i >= argc)
-		alias = "update";
-	else if (sync_first)
-		update_lists(0);
-	if (!alias && i >= argc)
+	if (i >= argc)
 		short_help();
-	cmd = alias ? alias : argv[i++];
+	cmd = argv[i++];
 	if (!strcmp(cmd, "help") || !strcmp(cmd, "--help") || !strcmp(cmd, "-h"))
 		usage();
 	if (!strcmp(cmd, "show"))
 		cmd = "info";
-	else if (!strcmp(cmd, "purge") || !strcmp(cmd, "uninstall"))
+	else if (!strcmp(cmd, "purge") || !strcmp(cmd, "uninstall") || !strcmp(cmd, "delete"))
 		cmd = "remove";
 	else if (!strcmp(cmd, "full-upgrade") || !strcmp(cmd, "dist-upgrade"))
 		cmd = "upgrade";

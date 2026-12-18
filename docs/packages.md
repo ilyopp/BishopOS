@@ -6,7 +6,7 @@ recipe; installed packages are recorded in `/var/lib/bpk`.
 ## In five minutes
 
     bpk install htop        install; asks before changing anything
-    bpk remove htop         remove
+    bpk delete htop         uninstall (bpk remove is the same)
     bpk upgrade             refresh the package lists, then upgrade everything
     bpk search editor       find software
     bpk info htop           details
@@ -16,10 +16,7 @@ A name comes from Bishop's own packages when they have it, otherwise from the fi
 (with the AUR) and Alpine that has it. `bpk install arch/htop`, `debian/htop` or `alpine/htop` picks the
 source. A misspelled name gets suggestions. `-y` answers yes to every question, for scripts.
 
-The commands of pacman work too: `-S` (install), `-Sy` (refresh, then install), `-Syu` (upgrade),
-`-Su` (upgrade without refreshing), `-Ss` (search), `-Si` and `-Qi` (info), `-Rs`, `-Rn`, `-Rns`
-(remove), `-Q` (list), `-Ql` (files), `-Qo` (owner), `--noconfirm`. So do apt's `show`, `purge`,
-`full-upgrade`; plain `-R` stays the option that adds a repository.
+`show`, `purge`, `uninstall` and `full-upgrade` are other names for `info`, `delete` and `upgrade`.
 
 ## Commands
 
