@@ -258,19 +258,34 @@ static int copy_synced(const char *from, const char *to)
 	return rename(tmp, to);
 }
 
+static int has(const unsigned char *buf, size_t len, const char *text)
+{
+	size_t n = strlen(text), i;
+	for (i = 0; i + n <= len; i++)
+		if (!memcmp(buf + i, text, n))
+			return 1;
+	return 0;
+}
+
 static void fix_fallback(void)
 {
-	const char *fb = ESP "/EFI/BOOT/BOOTX64.EFI";
-	unsigned char h[0x210];
-	int fd = open(fb, O_RDONLY);
-	ssize_t n = fd < 0 ? -1 : read(fd, h, sizeof h);
-	if (fd >= 0)
-		close(fd);
-	if (n != (ssize_t)sizeof h || memcmp(h + 0x202, "HdrS", 4))
+	const char *fb = ESP "/EFI/BOOT/BOOTX64.EFI", *ours = ESP "/EFI/bishop/bishop-boot.efi";
+	unsigned char *cur, *menu;
+	size_t clen, mlen;
+	int kernel, old_menu;
+	if (access(fb, F_OK) < 0)
 		return;
-	if (copy_synced(ESP "/EFI/bishop/bishop-boot.efi", fb) < 0)
+	cur = slurp(fb, &clen);
+	menu = slurp(ours, &mlen);
+	kernel = clen > 0x210 && !memcmp(cur + 0x202, "HdrS", 4);
+	old_menu = has(cur, clen, "Up/Down choose, Enter start") && (clen != mlen || memcmp(cur, menu, clen));
+	free(cur);
+	free(menu);
+	if (!kernel && !old_menu)
+		return;
+	if (copy_synced(ours, fb) < 0)
 		fprintf(stderr, "bishop-boot: %s: %s\n", fb, strerror(errno));
-	else
+	else if (kernel)
 		printf("%s now opens the Bishop boot menu\n", fb);
 }
 

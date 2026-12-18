@@ -64,7 +64,7 @@ struct boot {
 	status (*load)(u8, handle, void *, void *, u64, handle *);
 	status (*run)(handle, u64 *, u16 **);
 	void *f5[4];
-	void *stall;
+	status (*stall)(u64);
 	status (*watchdog)(u64, u64, u64, u16 *);
 };
 
@@ -158,29 +158,23 @@ void con_text(const char *s, int bright)
 
 int key_wait(int ms)
 {
-	void *ev[2] = { st->in->wait, 0 };
-	u64 n = 1, i;
 	struct key k;
-	if (ms >= 0) {
-		if (ERR(st->bs->event(0x80000000, 0, 0, 0, &ev[1])))
+	int waited = 0;
+	for (;;) {
+		if (!ERR(st->in->read(st->in, &k))) {
+			if (k.scan == 1)
+				return KEY_UP;
+			if (k.scan == 2)
+				return KEY_DOWN;
+			if (k.ch == 13)
+				return KEY_ENTER;
+			return KEY_OTHER;
+		}
+		if (ms >= 0 && waited >= ms)
 			return KEY_NONE;
-		st->bs->timer(ev[1], 1, (u64)ms * 10000);
-		n = 2;
+		st->bs->stall(10000);
+		waited += 10;
 	}
-	st->bs->wait(n, ev, &i);
-	if (ms >= 0)
-		st->bs->close(ev[1]);
-	if (i == 1)
-		return KEY_NONE;
-	if (ERR(st->in->read(st->in, &k)))
-		return KEY_NONE;
-	if (k.scan == 1)
-		return KEY_UP;
-	if (k.scan == 2)
-		return KEY_DOWN;
-	if (k.ch == 13)
-		return KEY_ENTER;
-	return KEY_OTHER;
 }
 
 void *memset(void *d, int c, unsigned long n)
