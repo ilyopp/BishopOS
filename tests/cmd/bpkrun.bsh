@@ -9,9 +9,10 @@ mkdir -p $D/usr/bin
 cp $(command -v cat) $D/usr/bin/greet
 cp $(command -v bsh) $D/usr/bin/sh
 bpk -r root install debian/libgreet
+mkdir -p $D/usr/lib; echo ID=debian > $D/usr/lib/os-release; ln -s ../usr/lib/os-release $D/etc/os-release
 ls root/var/lib/bpk/bin
 bpk -r root run debian greet /usr/share/greet-data/version
-bpk -r root run debian sh -c 'echo $PATH; test -d /tmp && echo tmp; test -d /run/host/etc && echo host; test -L /bin && echo merged; test -e /usr/share/libgreet && echo libgreet'
+bpk -r root run debian sh -c 'echo $PATH; test -d /tmp && echo tmp; test -d /run/host/etc && echo host; test -L /bin && echo merged; test -e /usr/share/libgreet && echo libgreet; for f in /etc/os-release /usr/lib/os-release; do [ "$(greet $f)" = "$(greet /run/host/etc/os-release)" ] && echo bishop-id; done'
 bpk -r root run debian sh -c 'echo kept > /etc/note'
 bpk -r root run debian sh -c 'echo "svc:x:990:990::/:/bin/false" >> /etc/passwd'
 bpk -r root run debian sh -c 'n=0 r=0; while IFS=: read a b; do [ "$a" = svc ] && n=$((n+1)); [ "$a" = root ] && r=$((r+1)); done < /etc/passwd; echo svc=$n root=$r'

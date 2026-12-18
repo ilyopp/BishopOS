@@ -106,7 +106,7 @@ data files are used and Bishop's are never touched. `/dev`, `/proc`, `/sys`, `/t
 `resolv.conf`, `hosts`, `hostname` and `localtime` mounted read-only on top. Bishop's accounts are
 added to the source's own `passwd` and `group` (by name, skipping ids already taken), so packages
 can still create their system users;
-`/run` is fresh, and all of Bishop is reachable under `/run/host`. The view shares files with the
+`/run` is fresh, `/boot` and `/srv` are the real ones, `/etc/os-release` is Bishop's, and all of Bishop is reachable under `/run/host`. The view shares files with the
 system on purpose; it is not a sandbox.
 
 Programs downloaded outside bpk run directly too: once a deb source has `libc6`, bpk links

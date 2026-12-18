@@ -11,8 +11,8 @@
 #include "source.h"
 
 static const char *const bindirs[] = { "usr/bin", "bin", "usr/sbin", "sbin", "usr/local/bin" };
-static const char *const hostdirs[] = { "dev", "proc", "sys", "tmp", "home", "root", "mnt", "media" };
-static const char *const hostetc[] = { "passwd", "group", "resolv.conf", "hosts", "hostname", "localtime" };
+static const char *const hostdirs[] = { "dev", "proc", "sys", "tmp", "home", "root", "mnt", "media", "boot", "srv" };
+static const char *const hostetc[] = { "passwd", "group", "resolv.conf", "hosts", "hostname", "localtime", "os-release" };
 
 static const char *third_field(const char *s)
 {
@@ -214,7 +214,7 @@ void enter_view(const struct source *s)
 			if (access(hr, R_OK) == 0 && lstat(to, &st) < 0 &&
 			    (tfd = open(to, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0644)) >= 0)
 				close(tfd);
-			if (access(hr, R_OK) == 0 && lstat(to, &st) == 0 && S_ISREG(st.st_mode) &&
+			if (access(hr, R_OK) == 0 && stat(to, &st) == 0 && S_ISREG(st.st_mode) &&
 			    mount(hr, to, NULL, MS_BIND, NULL) == 0)
 				mount(NULL, to, NULL, MS_BIND | MS_REMOUNT | MS_RDONLY, NULL);
 			free(hr);

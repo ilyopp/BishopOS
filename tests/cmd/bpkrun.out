@@ -8,6 +8,8 @@ tmp
 host
 merged
 libgreet
+bishop-id
+bishop-id
 svc=1 root=1
 kept
 libgreet 1.4-1
