@@ -28,3 +28,5 @@ bpk sign nothere pub 2>&1
 echo hello > sums; bpk sign key sums | cut -c1-6; bpk -r root verify sums
 echo changed >> sums; bpk -r root verify sums 2>&1 | sed "s|$PWD|W|"
 bpk sign other sums > /dev/null; bpk -r root verify sums 2>&1 | sed "s|$PWD|W|"
+mkdir -p fresh/etc/bpk/keys/bishop; cp root/etc/bpk/keys/bishop/test.pub fresh/etc/bpk/keys/bishop/; cp root/etc/bpk.conf fresh/etc/
+mk 4.0; bpk sign key pub > /dev/null; bpk -r fresh install hi 2>&1 | sed "s|$PWD|W|"; sh fresh/usr/bin/hi

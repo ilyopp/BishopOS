@@ -545,6 +545,18 @@ static void update_one(struct source *s)
 	free(dir);
 }
 
+int lists_missing(void)
+{
+	int i, n = repo_missing();
+	load_sources();
+	for (i = 0; i < nsources; i++) {
+		char *p = source_dir(&sources[i], "index");
+		n += access(p, F_OK) < 0;
+		free(p);
+	}
+	return n;
+}
+
 int update_lists(int only_used)
 {
 	int i, bad = 0, n;

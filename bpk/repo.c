@@ -163,6 +163,44 @@ out:
 	return ret;
 }
 
+static int each_remote(int (*fn)(const char *))
+{
+	char *conf = fmt("%s/etc/bpk.conf", root), *text = read_file(conf), *line, *next;
+	int n = 0;
+	for (line = text; line && *line; line = next) {
+		next = strchr(line, '\n');
+		if (next)
+			*next++ = 0;
+		while (*line == ' ' || *line == '\t')
+			line++;
+		if (strncmp(line, "repo", 4) || (line[4] != ' ' && line[4] != '\t'))
+			continue;
+		line += 5;
+		while (*line == ' ' || *line == '\t')
+			line++;
+		line[strcspn(line, " \t")] = 0;
+		if (repo_remote(line))
+			n += fn(line);
+	}
+	free(text);
+	free(conf);
+	return n;
+}
+
+static int no_list(const char *url)
+{
+	char *dir = repo_cache(url), *ix = fmt("%s/INDEX", dir);
+	int r = access(ix, F_OK) < 0;
+	free(ix);
+	free(dir);
+	return r;
+}
+
+int repo_missing(void)
+{
+	return each_remote(no_list);
+}
+
 int repo_update_all(int *bad)
 {
 	char *conf = fmt("%s/etc/bpk.conf", root), *text = read_file(conf), *line, *next;

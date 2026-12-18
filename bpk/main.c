@@ -1681,6 +1681,13 @@ static int cmd_install(int argc, char **argv)
 	int i, nfiles = 0, names = 0, nforeign = 0;
 	if (!argc)
 		die("install: no package given");
+	for (i = 0; i < argc; i++)
+		if (!is_file_arg(argv[i]))
+			break;
+	if (i < argc && lists_missing()) {
+		printf("Downloading the package lists first...\n");
+		update_lists(0);
+	}
 	lock_db();
 	load_sources();
 	for (i = 0; i < argc; i++) {

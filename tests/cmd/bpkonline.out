@@ -25,3 +25,8 @@ signed
 sums: good signature by a Bishop key
 bpk: sums: the signature is wrong or not made by a trusted key
 bpk: sums: the signature is wrong or not made by a trusted key
+4 packages indexed
+Downloading the package lists first...
+downloading hi-4.0-1.bpk
+installed hi 4.0-1
+hi 4.0

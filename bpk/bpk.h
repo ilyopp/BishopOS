@@ -75,6 +75,8 @@ int cmd_keygen(int argc, char **argv);
 int cmd_verify(int argc, char **argv);
 int confirm(const char *title, char **items, int n);
 int update_lists(int only_used);
+int repo_missing(void);
+int lists_missing(void);
 int is_foreign_spec(const char *);
 const char *pkg_ver(const struct pkg *);
 
