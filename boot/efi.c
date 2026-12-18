@@ -128,7 +128,7 @@ struct file {
 	status (*close)(struct file *);
 	void *del;
 	status (*read)(struct file *, u64 *, void *);
-	void *write;
+	status (*write)(struct file *, u64 *, const void *);
 	status (*getpos)(struct file *, u64 *);
 	status (*setpos)(struct file *, u64);
 };
@@ -148,6 +148,17 @@ static int scale, cw, chh, ox, oy, crow, ccol;
 
 static void fill(u64 x, u64 y, u64 w, u64 h, u32 color)
 {
+	struct gop_info *in = gop->mode->info;
+	if (in->format < 2 && gop->mode->fb) {
+		volatile u32 *fb = (volatile u32 *)gop->mode->fb;
+		u64 i, j;
+		if (in->format == 0)
+			color = (color & 0xff00) | (color >> 16 & 0xff) | (color & 0xff) << 16;
+		for (j = y; j < y + h && j < in->h; j++)
+			for (i = x; i < x + w && i < in->w; i++)
+				fb[j * in->stride + i] = color;
+		return;
+	}
 	gop->blt(gop, &color, 0, 0, 0, x, y, w, h, 0);
 }
 
@@ -428,6 +439,44 @@ const char *start(struct entry *e)
 	return "The computer did not restart";
 }
 
+static void note(const char *text)
+{
+	struct fs *fs;
+	struct file *root, *f;
+	u16 w[40];
+	u64 n = slen(text);
+	wide(w, "\\EFI\\bishop\\boot.log", 40);
+	if (ERR(st->bs->protocol(me->device, &fs_guid, (void **)&fs)) || ERR(fs->open(fs, &root)))
+		return;
+	if (!ERR(root->open(root, &f, w, 0x8000000000000003ULL, 0))) {
+		f->write(f, &n, text);
+		f->close(f);
+	}
+	root->close(root);
+}
+
+static void num(char *d, u64 v)
+{
+	char t[24];
+	int n = 0;
+	do
+		t[n++] = '0' + v % 10;
+	while (v /= 10);
+	while (*d)
+		d++;
+	while (n)
+		*d++ = t[--n];
+	*d = 0;
+}
+
+static void add(char *d, const char *s)
+{
+	while (*d)
+		d++;
+	while ((*d++ = *s++))
+		;
+}
+
 status efi_main(handle img, struct system *s)
 {
 	u64 c, r;
@@ -442,7 +491,24 @@ status efi_main(handle img, struct system *s)
 		while (!ERR(st->in->read(st->in, &k)))
 			;
 	}
-	if (!ERR(st->bs->locate(&gop_guid, 0, (void **)&gop)) && gop && gop->mode && gop->mode->info &&
+	if (ERR(st->bs->protocol(st->out_h, &gop_guid, (void **)&gop)) || !gop)
+		st->bs->locate(&gop_guid, 0, (void **)&gop);
+	{
+		static char log[200];
+		add(log, gop ? "graphics " : "no graphics\n");
+		if (gop && gop->mode && gop->mode->info) {
+			num(log, gop->mode->info->w);
+			add(log, "x");
+			num(log, gop->mode->info->h);
+			add(log, " format ");
+			num(log, gop->mode->info->format);
+			add(log, " stride ");
+			num(log, gop->mode->info->stride);
+			add(log, gop->mode->fb ? " framebuffer\n" : " no framebuffer\n");
+		}
+		note(log);
+	}
+	if (gop && gop->mode && gop->mode->info &&
 	    gop->mode->info->w >= 320 && gop->mode->info->h >= 200) {
 		u32 w = gop->mode->info->w, h = gop->mode->info->h;
 		scale = w / 540 < h / 300 ? w / 540 : h / 300;
