@@ -80,6 +80,7 @@ done
 for f in /etc/rc.d/*; do
 	[ -x "$f" ] && "$f"
 done
+devd
 service daemon
 RC
 	mkdir -p "$PKG/etc/rc.d"
