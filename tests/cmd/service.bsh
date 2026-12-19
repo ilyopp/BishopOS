@@ -1,0 +1,5 @@
+service status 'a;reboot' 2>&1
+service status ctl 2>&1
+service status x.new 2>&1
+service status nothing-here
+service start 2>&1 | head -1

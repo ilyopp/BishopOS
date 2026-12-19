@@ -324,6 +324,46 @@ static int visit(long idx, int depth)
 	return 0;
 }
 
+static int wanted_by_install_if(long idx)
+{
+	const char *tok = av.v[idx].f[F_EXTRA], *end;
+	struct atom a;
+	int real = 0;
+	if (!tok || !*tok)
+		return 0;
+	for (; *tok; tok = end) {
+		while (*tok == ' ')
+			tok++;
+		for (end = tok; *end && *end != ' '; end++)
+			;
+		if (end == tok)
+			break;
+		parse_atom(tok, end - tok, &a);
+		if (strcmp(a.name, "openrc") && !satisfied(&a))
+			return 0;
+		real |= strcmp(a.name, "openrc") != 0;
+	}
+	return real;
+}
+
+static void install_if(void)
+{
+	int more = 1;
+	size_t k;
+	while (more) {
+		more = 0;
+		for (k = 0; k < av.n; k++) {
+			struct atom a;
+			if (planned[k] || installed_named(av.v[k].f[F_NAME]) >= 0 || !wanted_by_install_if(k))
+				continue;
+			memset(&a, 0, sizeof a);
+			snprintf(a.name, sizeof a.name, "%s", av.v[k].f[F_NAME]);
+			if (find(&av, &a, NULL) == (long)k && !visit(k, 0))
+				more = 1;
+		}
+	}
+}
+
 long *solve(const char *t, struct fpkg *avail, size_t navail, struct fpkg *inst, size_t ninst, char **names,
 	    int nnames, int upgrade, char **hold, int nhold, size_t *count)
 {
@@ -370,6 +410,8 @@ long *solve(const char *t, struct fpkg *avail, size_t navail, struct fpkg *inst,
 		if (idx >= 0 && vercmp_type(type, av.v[idx].f[F_VERSION], in.v[k].f[F_VERSION]) > 0 && visit(idx, 0))
 			die("cannot upgrade %s: %s", in.v[k].f[F_NAME], why.s);
 	}
+	if (!strcmp(type, "apk") && !nodeps)
+		install_if();
 	out = xmalloc((norder + 1) * sizeof *out);
 	for (k = 0; k < norder; k++) {
 		long cur = installed_named(av.v[order[k]].f[F_NAME]);

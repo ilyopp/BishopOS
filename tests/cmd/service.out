@@ -1,0 +1,5 @@
+service: a;reboot: not a service name
+service: ctl: not a service name
+service: x.new: not a service name
+nothing-here: stopped
+usage: service start|stop|restart|status|enable|disable NAME
