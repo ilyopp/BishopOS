@@ -1272,8 +1272,8 @@ static int install(void)
 	if (mount("devtmpfs", T "/dev", "devtmpfs", 0, NULL) < 0)
 		return failed("Cannot prepare the new system");
 	for (i = 0; i < c.nusers; i++) {
-		char *a[] = { "chroot", T, "useradd", "-m", "-G", "wheel", c.users[i].name, NULL };
-		char *b[] = { "chroot", T, "useradd", "-m", c.users[i].name, NULL };
+		char *a[] = { "chroot", T, "useradd", "-m", "-G", "wheel,audio,video", c.users[i].name, NULL };
+		char *b[] = { "chroot", T, "useradd", "-m", "-G", "audio,video", c.users[i].name, NULL };
 		if (run(NULL, 0, c.users[i].admin ? a : b))
 			return failed("Creating a user failed");
 		snprintf(cmd, sizeof cmd, "%s:%s:%ld:0:99999:7:::", c.users[i].name, c.users[i].hash, (long)(time(NULL) / 86400));

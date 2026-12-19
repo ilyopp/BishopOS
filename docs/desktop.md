@@ -26,4 +26,6 @@ it sees Bishop's accounts, devices ([devices](devices.md)), `/run` and `/home`.
 | `sound mute`, `unmute`, `toggle` | mutes or unmutes every output |
 | `sound restore` | run at start: unmutes the cards and sets the last volume chosen (80% at first) |
 
-Applications play through PipeWire, which a desktop session starts by itself.
+Applications play through PipeWire, which a desktop session starts by itself. `devd` gives the sound
+devices to the `audio` group; the accounts made by `bishop-install`, and every account when a
+desktop is installed, join it (log in again to get the sound).

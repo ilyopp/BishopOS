@@ -110,16 +110,38 @@ static void keyboard(void)
 
 static void sessions(int hyprland)
 {
+	mkdirs(ROOT "/usr/local/bin");
+	put(ROOT "/usr/local/bin/bishop-sound", "#!/bin/sh\npipewire &\nsleep 1\nwireplumber &\npipewire-pulse &\nwait\n");
+	if (chmod(ROOT "/usr/local/bin/bishop-sound", 0755) < 0)
+		die("bishop-sound: %s", strerror(errno));
 	mkdirs(ROOT "/etc/xdg/autostart");
 	put(ROOT "/etc/xdg/autostart/bishop-pipewire.desktop",
-	    "[Desktop Entry]\nType=Application\nName=PipeWire\nExec=/usr/libexec/pipewire-launcher\nNoDisplay=true\n"
+	    "[Desktop Entry]\nType=Application\nName=PipeWire\nExec=/usr/local/bin/bishop-sound\nNoDisplay=true\n"
 	    "OnlyShowIn=KDE;\n");
 	if (hyprland) {
 		mkdirs(ROOT "/usr/share/wayland-sessions");
 		put(ROOT "/usr/share/wayland-sessions/bishop-hyprland.desktop",
 		    "[Desktop Entry]\nName=Hyprland\nComment=Hyprland with sound\n"
-		    "Exec=dbus-run-session sh -c '/usr/libexec/pipewire-launcher & exec Hyprland'\nType=Application\n");
+		    "Exec=dbus-run-session sh -c '/usr/local/bin/bishop-sound & exec Hyprland'\nType=Application\n");
 	}
+}
+
+static void audio_group(void)
+{
+	char line[1024];
+	FILE *f = fopen("/etc/passwd", "r");
+	while (f && fgets(line, sizeof line, f)) {
+		char *name = strtok(line, ":"), *uid;
+		strtok(NULL, ":");
+		uid = strtok(NULL, ":");
+		if (name && uid && atoi(uid) >= 1000 && atoi(uid) < 65534) {
+			char *argv[] = { "usermod", "-a", "-G", "audio,video", name, NULL };
+			if (run(argv))
+				fprintf(stderr, "bishop-desktop: %s could not join the audio group\n", name);
+		}
+	}
+	if (f)
+		fclose(f);
 }
 
 static void usage(void)
@@ -159,6 +181,7 @@ int main(int argc, char **argv)
 		die("the packages were not installed, nothing else was changed");
 	keyboard();
 	sessions(hyprland);
+	audio_group();
 	{
 		char *e[] = { "service", "enable", "elogind", NULL }, *s[] = { "service", "enable", "sddm", NULL };
 		if (run(e) || run(s))

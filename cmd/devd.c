@@ -1,6 +1,7 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <grp.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -187,10 +188,19 @@ static void classify(struct dev *d)
 	else if (!strcmp(d->subsystem, "graphics") && !strcmp(d->sysname, "fb0")) {
 		tag(d, "seat");
 		tag(d, "master-of-seat");
-	} else if (!strcmp(d->subsystem, "sound") && !strncmp(d->sysname, "card", 4))
+	} else if (!strcmp(d->subsystem, "sound") && !strncmp(d->sysname, "card", 4)) {
 		tag(d, "seat");
+		prop(d, "SOUND_INITIALIZED", "1");
+	}
 	else if (!strcmp(d->subsystem, "sound") || !strcmp(d->subsystem, "video4linux") || !strcmp(d->subsystem, "hidraw"))
 		tag(d, "uaccess");
+	if (!strcmp(d->subsystem, "sound") && !strncmp(d->devname, "snd/", 4) && !strstr(d->devname, "..")) {
+		struct group *g = getgrnam("audio");
+		char path[300];
+		snprintf(path, sizeof path, "/dev/%s", d->devname);
+		if (g && chown(path, 0, g->gr_gid) == 0)
+			chmod(path, 0660);
+	}
 	if (!strcmp(d->subsystem, "drm") && !strncmp(d->sysname, "card", 4) && !strchr(d->sysname, '-'))
 		prop(d, "ID_FOR_SEAT", d->sysname);
 }
@@ -394,7 +404,7 @@ static void coldplug(const char *dir, int depth)
 	if (depth > 12 || !(dp = opendir(dir)))
 		return;
 	snprintf(path, sizeof path, "%s/uevent", dir);
-	if ((n = read_file(path, buf, sizeof buf)) > 0) {
+	if ((n = read_file(path, buf, sizeof buf)) >= 0) {
 		struct dev d;
 		char *line, *save;
 		memset(&d, 0, sizeof d);

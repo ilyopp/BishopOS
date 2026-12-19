@@ -611,6 +611,18 @@ static int same_content(const char *a, const char *b)
 	return same;
 }
 
+static int same_link(const char *a, const char *b)
+{
+	char x[4096], y[4096];
+	ssize_t n = readlink(a, x, sizeof x), m = readlink(b, y, sizeof y);
+	return n > 0 && n == m && !memcmp(x, y, n);
+}
+
+static int in_foreign_tree(void)
+{
+	return strstr(root, "/var/lib/bpk/roots/") != NULL;
+}
+
 static int account_file(const char *path)
 {
 	return !strcmp(path, "etc/passwd") || !strcmp(path, "etc/group") || !strcmp(path, "etc/shadow");
@@ -795,7 +807,10 @@ static void apply(const char *staging, struct pkg *p, struct pkg *old, char **na
 		if (lstat(src, &st) == 0) {
 			struct stat dt;
 			mkdir_parents(dst);
-			if (account_file(e->path) && lstat(dst, &dt) == 0 && S_ISREG(dt.st_mode))
+			if (in_foreign_tree() && !force && lstat(dst, &dt) == 0 && !S_ISDIR(dt.st_mode) &&
+			    owned_by_other(names, n, all, p->name, e->path, 0) >= 0)
+				unlink(src);
+			else if (account_file(e->path) && lstat(dst, &dt) == 0 && S_ISREG(dt.st_mode))
 				merge_accounts(src, dst);
 			else if (is_backup(p, e->path) && lstat(dst, &dt) == 0 && !S_ISDIR(dt.st_mode) &&
 			    (!old || user_modified(old, e->path))) {
@@ -1143,9 +1158,11 @@ void install_staged(char *staging, struct pkg *p, char **batch, int nbatch)
 				}
 			} else if (other >= 0 && strcmp(names[other], p->name)) {
 				char *mine = fmt("%s/%s", staging, e->path);
-				int shared = S_ISREG(st.st_mode) && same_content(mine, dst);
+				int shared = S_ISREG(st.st_mode) ? same_content(mine, dst) : S_ISLNK(st.st_mode) && same_link(mine, dst);
 				free(mine);
-				if (!force && !shared) {
+				if (!force && !shared && in_foreign_tree()) {
+					warn("%s: also owned by %s, keeping its file", dst, names[other]);
+				} else if (!force && !shared) {
 					warn("%s: also owned by %s", dst, names[other]);
 					problems++;
 				}
