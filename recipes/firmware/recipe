@@ -1,6 +1,6 @@
 . "$RECIPE/../common.sh"
 name=firmware
-desc="Firmware the kernel's drivers ask for: Wi-Fi cards and some network cards, with their licenses"
+desc="Firmware the kernel's drivers ask for: Wi-Fi, network and graphics cards (NVIDIA GSP files apart), with their licenses"
 build() { :; }
 take() {
 	for e in "" .zst .xz; do
@@ -25,6 +25,7 @@ package() {
 	[ -f "$list" ] || { echo "firmware: no $list" >&2; return 1; }
 	while read -r f; do
 		case $f in */\*) take_dir "${f%/*}"; continue ;; esac
+		case $f in nvidia/*/gsp/*) continue ;; esac
 		take "$f" && continue
 		case $f in iwlwifi-*.ucode) ;; *) continue ;; esac
 		base=${f%-*}

@@ -117,10 +117,13 @@ static void reprobe(const char *bus, int pci)
 				continue;
 			n = read(fd, cls, sizeof cls - 1);
 			close(fd);
-			if (n < 6 || strncmp(cls, "0x0280", 6))
+			if (n < 6 || (strncmp(cls, "0x0280", 6) && strncmp(cls, "0x03", 4)))
 				continue;
 			snprintf(path, sizeof path, "/sys/bus/pci/devices/%s/net", e->d_name);
-			if (access(path, F_OK) == 0)
+			if (!strncmp(cls, "0x0280", 6) && access(path, F_OK) == 0)
+				continue;
+			snprintf(path, sizeof path, "/sys/bus/pci/devices/%s/driver", e->d_name);
+			if (!strncmp(cls, "0x03", 4) && access(path, F_OK) == 0)
 				continue;
 		}
 		snprintf(path, sizeof path, "/sys/bus/%s/devices/%s/driver", bus, e->d_name);
@@ -414,6 +417,8 @@ int main(int argc, char **argv, char **envp)
 			dprintf(2, "init: cannot mount /dev/pts: %s\n", strerror(errno));
 		mnt("proc", "/proc", MS_NOSUID | MS_NODEV | MS_NOEXEC);
 		mnt("sysfs", "/sys", MS_NOSUID | MS_NODEV | MS_NOEXEC);
+		if (access("/sys/fs/cgroup", F_OK) == 0)
+			mnt("cgroup2", "/sys/fs/cgroup", MS_NOSUID | MS_NODEV | MS_NOEXEC);
 		root_rw();
 		if (access("/lib/firmware", F_OK) == 0 && fork() == 0) {
 			reprobe("pci", 1);

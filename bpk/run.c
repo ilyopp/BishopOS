@@ -72,6 +72,40 @@ static int merge_ids(const char *host, const char *mine)
 	return bad ? -1 : 0;
 }
 
+static void merge_shadow(const char *root, const char *etc)
+{
+	char *mine = read_file("/etc/shadow"), *theirs, *line, *next, *tmp = fmt("%s/.shadow", root), *to = fmt("%s/shadow", etc);
+	struct stat st;
+	int fd;
+	theirs = lstat(to, &st) == 0 && S_ISREG(st.st_mode) ? read_file(to) : NULL;
+	if (mine && (fd = open(tmp, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600)) >= 0) {
+		int bad = write(fd, mine, strlen(mine)) != (ssize_t)strlen(mine);
+		if (*mine && mine[strlen(mine) - 1] != '\n')
+			bad |= write(fd, "\n", 1) != 1;
+		for (line = theirs; line && *line; line = next) {
+			size_t n = strcspn(line, ":\n");
+			const char *q;
+			int found = 0;
+			next = line + strcspn(line, "\n");
+			if (*next)
+				next++;
+			if (line[n] != ':')
+				continue;
+			for (q = mine; *q && !found; q += strcspn(q, "\n"), q += *q == '\n')
+				found = !strncmp(q, line, n + 1);
+			if (!found)
+				bad |= write(fd, line, next - line) != next - line;
+		}
+		if (!close(fd) && !bad && lstat(to, &st) == 0 && S_ISREG(st.st_mode) && mount(tmp, to, NULL, MS_BIND, NULL) == 0)
+			mount(NULL, to, NULL, MS_BIND | MS_REMOUNT | MS_RDONLY, NULL);
+		unlink(tmp);
+	}
+	free(mine);
+	free(theirs);
+	free(tmp);
+	free(to);
+}
+
 static char *view_root(const struct source *s)
 {
 	return fmt("%s/var/lib/bpk/roots/%s", root, s->name);
@@ -221,6 +255,8 @@ void enter_view(const struct source *s)
 			free(hr);
 			free(to);
 		}
+		if (!geteuid())
+			merge_shadow(r, etc);
 		free(etc);
 	}
 	dst = fmt("%s/run/host", r);
