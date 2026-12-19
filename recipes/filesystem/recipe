@@ -61,6 +61,7 @@ if [ -s /etc/keymap ]; then read -r k < /etc/keymap && keymap "$k"; else keymap 
 ip link set lo up
 ip addr add 127.0.0.1/8 dev lo
 devd
+sound restore
 service daemon
 skip=" lo "
 [ -s /etc/network.conf ] && while read -r how dev addr gw; do

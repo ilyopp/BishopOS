@@ -593,6 +593,24 @@ static int is_backup(const struct pkg *p, const char *path)
 	return p && has_word(p->backup, p->nbackup, path);
 }
 
+static int same_content(const char *a, const char *b)
+{
+	char x[8192], y[8192];
+	int fa = open(a, O_RDONLY | O_NOFOLLOW | O_CLOEXEC), fb = open(b, O_RDONLY | O_NOFOLLOW | O_CLOEXEC), same = fa >= 0 && fb >= 0;
+	while (same) {
+		ssize_t n = read(fa, x, sizeof x), m = n > 0 ? read(fb, y, n) : read(fb, y, 1);
+		if (n < 0 || m != (n > 0 ? n : 0) || (n > 0 && memcmp(x, y, n)))
+			same = 0;
+		if (n <= 0)
+			break;
+	}
+	if (fa >= 0)
+		close(fa);
+	if (fb >= 0)
+		close(fb);
+	return same;
+}
+
 static int account_file(const char *path)
 {
 	return !strcmp(path, "etc/passwd") || !strcmp(path, "etc/group") || !strcmp(path, "etc/shadow");
@@ -1124,7 +1142,10 @@ void install_staged(char *staging, struct pkg *p, char **batch, int nbatch)
 					problems++;
 				}
 			} else if (other >= 0 && strcmp(names[other], p->name)) {
-				if (!force) {
+				char *mine = fmt("%s/%s", staging, e->path);
+				int shared = S_ISREG(st.st_mode) && same_content(mine, dst);
+				free(mine);
+				if (!force && !shared) {
 					warn("%s: also owned by %s", dst, names[other]);
 					problems++;
 				}

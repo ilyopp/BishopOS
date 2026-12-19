@@ -1,0 +1,29 @@
+# Desktop and sound
+
+## A desktop in one command
+
+    bishop-desktop kde
+    bishop-desktop hyprland
+
+installs the desktop from Alpine with everything around it: the SDDM login screen, elogind (seats
+and sessions), graphics (Mesa), PipeWire for the sound of every application, fonts, icons and
+wallpapers. It gives the desktop Bishop's keyboard layout (`/etc/keymap`), enables `elogind` and
+`sddm` (see [services](services.md)), and the login screen opens at the next start, or at once with
+`service start sddm`. `bishop-desktop keyboard` gives the desktop Bishop's layout again after a
+change.
+
+The desktop runs from the `alpine` source like any foreign program (see [packages](packages.md)):
+it sees Bishop's accounts, devices ([devices](devices.md)), `/run` and `/home`.
+
+## Sound
+
+`sound` sets the sound cards directly through the kernel:
+
+| Command | What it does |
+|---|---|
+| `sound` | each card, its volume and whether it is muted |
+| `sound 0`…`sound 100` | sets the volume of every card's outputs (and unmutes them) |
+| `sound mute`, `unmute`, `toggle` | mutes or unmutes every output |
+| `sound restore` | run at start: unmutes the cards and sets the last volume chosen (80% at first) |
+
+Applications play through PipeWire, which a desktop session starts by itself.
