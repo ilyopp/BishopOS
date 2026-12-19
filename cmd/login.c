@@ -122,6 +122,7 @@ int main(void)
 	put(&n, "PATH", pw->pw_uid ? "/bin:/usr/bin:/var/lib/bpk/bin" : "/bin:/sbin:/usr/bin:/usr/sbin:/var/lib/bpk/bin");
 	if (term)
 		put(&n, "TERM", term);
+	put(&n, "LANG", "C.UTF-8");
 	env[n] = NULL;
 	motd();
 	base = strrchr(shell, '/');
