@@ -196,7 +196,8 @@ void enter_view(const struct source *s)
 	}
 	dst = fmt("%s/run", r);
 	mkdir(dst, 0755);
-	if (mount("tmpfs", dst, "tmpfs", 0, "mode=755") < 0)
+	mkdir("/run/host", 0755);
+	if (is_dir("/run/host") ? mount("/run", dst, NULL, MS_BIND | MS_REC, NULL) < 0 : mount("tmpfs", dst, "tmpfs", 0, "mode=755") < 0)
 		die("cannot mount %s: %s", dst, strerror(errno));
 	free(dst);
 	{

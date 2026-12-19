@@ -426,6 +426,8 @@ int main(int argc, char **argv, char **envp)
 		mkdir("/run", 0755);
 		mnt("tmpfs", "/run", MS_NOSUID | MS_NODEV);
 		chmod("/run", 0755);
+		mkdir("/run/host", 0755);
+		mkdir("/run/user", 0755);
 		if (host && *host)
 			sethostname(host, strlen(host));
 	}

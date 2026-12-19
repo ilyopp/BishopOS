@@ -62,8 +62,9 @@ static void motd(void)
 int main(void)
 {
 	struct timespec pause = { 3, 0 };
-	char name[64], pass[256], arg0[64], *term = getenv("TERM"), *shell, *base;
+	char name[64], pass[256], arg0[64], rundir[32], *term = getenv("TERM"), *shell, *base;
 	struct passwd *pw = NULL;
+	struct stat st;
 	int tries, n = 0, automatic;
 	account_sane();
 	automatic = autologin(name, sizeof name);
@@ -100,6 +101,11 @@ int main(void)
 	shell = *pw->pw_shell ? pw->pw_shell : "/bin/sh";
 	if (fchown(0, pw->pw_uid, 5) == 0)
 		fchmod(0, 0620);
+	snprintf(rundir, sizeof rundir, "/run/user/%u", (unsigned)pw->pw_uid);
+	mkdir("/run/user", 0755);
+	mkdir(rundir, 0700);
+	if (lstat(rundir, &st) == 0 && S_ISDIR(st.st_mode) && chown(rundir, pw->pw_uid, pw->pw_gid) == 0 && chmod(rundir, 0700) == 0)
+		put(&n, "XDG_RUNTIME_DIR", rundir);
 	if (account_become(pw) < 0) {
 		fprintf(stderr, "login: cannot become %s\n", name);
 		return 1;
