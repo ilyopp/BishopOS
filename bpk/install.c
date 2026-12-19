@@ -641,6 +641,21 @@ static int install_source(struct source *s, char **names, int n, int upgrade)
 		}
 		free(base);
 	}
+	if (!noscripts && !in_base && !strcmp(s->type, "apk")) {
+		int have = 0;
+		for (k = 0; k < ninst && !have; k++)
+			have = !strcmp(inst[k].f[F_NAME], "alpine-baselayout");
+		for (k = 0; !have && k < nix; k++)
+			if (!strcmp(ix[k].f[F_NAME], "alpine-baselayout")) {
+				char *layout[] = { "alpine-baselayout" };
+				in_base = 1;
+				install_source(s, layout, 1, 0);
+				in_base = 0;
+				free_index(inst, ninst);
+				inst = read_installed(&ninst);
+				break;
+			}
+	}
 	{
 		int nh;
 		char **h = source_holds(s, &nh);

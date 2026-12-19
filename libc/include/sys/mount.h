@@ -15,6 +15,8 @@
 #define MS_NODIRATIME 2048
 #define MS_RELATIME (1 << 21)
 #define MS_PRIVATE (1 << 18)
+#define MS_SLAVE (1 << 19)
+#define MS_SHARED (1 << 20)
 
 #define MNT_FORCE  1
 #define MNT_DETACH 2

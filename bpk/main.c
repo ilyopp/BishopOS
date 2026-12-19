@@ -593,6 +593,40 @@ static int is_backup(const struct pkg *p, const char *path)
 	return p && has_word(p->backup, p->nbackup, path);
 }
 
+static int account_file(const char *path)
+{
+	return !strcmp(path, "etc/passwd") || !strcmp(path, "etc/group") || !strcmp(path, "etc/shadow");
+}
+
+static void merge_accounts(const char *src, const char *dst)
+{
+	char *add = read_file(src), *have = read_file(dst), *line, *next;
+	int fd = open(dst, O_WRONLY | O_APPEND | O_NOFOLLOW | O_CLOEXEC);
+	if (fd < 0 || !add)
+		die("%s: %s", dst, strerror(errno));
+	if (have && *have && have[strlen(have) - 1] != '\n' && write(fd, "\n", 1) != 1)
+		die("%s: %s", dst, strerror(errno));
+	for (line = add; *line; line = next) {
+		size_t n = strcspn(line, ":\n");
+		const char *q;
+		int found = 0;
+		next = line + strcspn(line, "\n");
+		if (*next)
+			next++;
+		if (line[n] != ':')
+			continue;
+		for (q = have; q && *q && !found; q += strcspn(q, "\n"), q += *q == '\n')
+			found = !strncmp(q, line, n + 1);
+		if (!found && write(fd, line, next - line) != next - line)
+			die("%s: %s", dst, strerror(errno));
+	}
+	if (fsync(fd) < 0 || close(fd) < 0)
+		die("%s: %s", dst, strerror(errno));
+	unlink(src);
+	free(add);
+	free(have);
+}
+
 static const struct entry *find_entry(const struct pkg *p, const char *path)
 {
 	size_t i;
@@ -743,7 +777,9 @@ static void apply(const char *staging, struct pkg *p, struct pkg *old, char **na
 		if (lstat(src, &st) == 0) {
 			struct stat dt;
 			mkdir_parents(dst);
-			if (is_backup(p, e->path) && lstat(dst, &dt) == 0 && !S_ISDIR(dt.st_mode) &&
+			if (account_file(e->path) && lstat(dst, &dt) == 0 && S_ISREG(dt.st_mode))
+				merge_accounts(src, dst);
+			else if (is_backup(p, e->path) && lstat(dst, &dt) == 0 && !S_ISDIR(dt.st_mode) &&
 			    (!old || user_modified(old, e->path))) {
 				char *alt = fmt("%s.bpknew", dst);
 				struct stat at;
@@ -1092,7 +1128,8 @@ void install_staged(char *staging, struct pkg *p, char **batch, int nbatch)
 					warn("%s: also owned by %s", dst, names[other]);
 					problems++;
 				}
-			} else if (!find_entry(old, e->path) && !is_backup(p, e->path) && !force && !busybox_link(dst, &st)) {
+			} else if (!find_entry(old, e->path) && !is_backup(p, e->path) && !account_file(e->path) && !force &&
+				   !busybox_link(dst, &st)) {
 				warn("%s: exists in the filesystem", dst);
 				problems++;
 			}

@@ -26,8 +26,8 @@ static const char prelude[] =
 	"ebegin() { :; }; eend() { return ${1:-0}; }; vebegin() { :; }; veend() { return ${1:-0}; }\n"
 	"einfo() { echo \"$*\" >&2; }; veinfo() { :; }; ewarn() { echo \"$*\" >&2; }; eerror() { echo \"$*\" >&2; }\n"
 	"yesno() { case \"$1\" in [Yy][Ee][Ss]|[Tt][Rr][Uu][Ee]|[Oo][Nn]|1) return 0;; esac; return 1; }\n"
-	"need() { echo \"need $*\"; }; use() { :; }; want() { :; }; after() { :; }; before() { :; }\n"
-	"provide() { :; }; keyword() { :; }; config() { :; }; depend() { :; }; start_pre() { :; }\n"
+	"need() { echo \"need $*\"; }; use() { :; }; want() { :; }; after() { :; }; before() { echo \"before $*\"; }\n"
+	"provide() { echo \"provide $*\"; }; keyword() { :; }; config() { :; }; depend() { :; }; start_pre() { :; }\n"
 	"checkpath() { t=f m= o=; while [ $# -gt 0 ]; do case \"$1\" in\n"
 	"-d|-D|--directory) t=d;; -f|-F|--file) t=f;; -m|--mode) m=$2; shift;; -o|--owner) o=$2; shift;; -*) ;;\n"
 	"*) if [ $t = d ]; then mkdir -p \"$1\"; else [ -e \"$1\" ] || : > \"$1\"; fi\n"
@@ -39,6 +39,21 @@ static const char launch[] =
 	"if [ -z \"$command\" ]; then start; exit; fi\n"
 	"if [ -n \"$command_user\" ]; then exec su -s /bin/sh -c \"exec $command $command_args\" \"${command_user%%:*}\"; fi\n"
 	"eval \"exec \\\"\\$command\\\" $command_args\"";
+
+static const char *const bishop_does[] = { "binfmt", "bootmisc", "cgroups", "consolefont", "devfs", "dmesg", "firstboot",
+	"fsck", "hostname", "hwclock", "keymaps", "killprocs", "local", "localmount", "loopback", "modloop", "modules", "mount-ro",
+	"mtab", "net", "net-online", "netmount", "networking", "numlock", "osclock", "procfs", "root", "save-keymaps",
+	"savecache", "seedrng", "swap", "swclock", "sysctl", "sysfs", "sysv-initctl", "termencoding", "udev", "udev-postmount",
+	"udev-settle", "udev-trigger", "urandom", "functions.sh", "s6-svscan" };
+
+static int done_by_bishop(const char *name)
+{
+	size_t i;
+	for (i = 0; i < sizeof bishop_does / sizeof *bishop_does; i++)
+		if (!strcmp(name, bishop_does[i]))
+			return 1;
+	return 0;
+}
 
 struct svc {
 	char name[64], src[64];
@@ -84,7 +99,7 @@ static int find_script(const char *name, char *src, char *path, size_t n)
 	snprintf(path, n, DIR_SVC "/%s", name);
 	if (stat(path, &st) == 0 && S_ISREG(st.st_mode))
 		return 0;
-	if (!(d = opendir(ROOTS)))
+	if (done_by_bishop(name) || !(d = opendir(ROOTS)))
 		return -1;
 	while ((e = readdir(d))) {
 		if (e->d_name[0] == '.')
@@ -193,21 +208,57 @@ static int up(const struct svc *s)
 }
 
 static void start(const char *name, int depth);
+static void reaped(pid_t pid, int status);
+
+static void start_before(const char *name, const char *provides, int depth)
+{
+	char line[256], src[64], path[512], deps[4096], *l, *w, *save, *save2;
+	FILE *f = fopen(ENABLED, "r");
+	while (f && fgets(line, sizeof line, f)) {
+		struct svc *e;
+		int hit = 0;
+		line[strcspn(line, " \t\n#")] = 0;
+		if (!valid(line) || !strcmp(line, name) || !(e = get(line)) || e->starting || up(e) ||
+		    find_script(line, src, path, sizeof path) < 0 || ask_script(line, src, path, "depend", deps, sizeof deps) < 0)
+			continue;
+		for (l = strtok_r(deps, "\n", &save); l && !hit; l = strtok_r(NULL, "\n", &save))
+			if (!strncmp(l, "before ", 7))
+				for (w = strtok_r(l + 7, " \t", &save2); w && !hit; w = strtok_r(NULL, " \t", &save2)) {
+					char word[80];
+					snprintf(word, sizeof word, " %s ", w);
+					hit = !strcmp(w, "*") || strstr(provides, word) != NULL;
+				}
+		if (hit)
+			start(line, depth + 1);
+	}
+	if (f)
+		fclose(f);
+}
 
 static void start(const char *name, int depth)
 {
 	char src[64], path[512], log[128], deps[4096], *line, *w, *save, *save2;
 	struct svc *s = get(name);
-	int fd;
+	int fd, i;
 	if (!s || s->starting || up(s) || depth > 8 || find_script(name, src, path, sizeof path) < 0)
 		return;
 	s->starting = 1;
-	if (ask_script(name, src, path, "depend", deps, sizeof deps) == 0)
+	if (ask_script(name, src, path, "depend", deps, sizeof deps) == 0) {
+		char provides[512];
+		snprintf(provides, sizeof provides, " %s ", name);
+		for (line = deps; (line = strstr(line, "provide ")); line += 8)
+			if (line == deps || line[-1] == '\n') {
+				size_t n = strlen(provides), len = strcspn(line + 8, "\n");
+				if (n + len + 2 < sizeof provides)
+					snprintf(provides + n, sizeof provides - n, "%.*s ", (int)len, line + 8);
+			}
 		for (line = strtok_r(deps, "\n", &save); line; line = strtok_r(NULL, "\n", &save))
 			if (!strncmp(line, "need ", 5))
 				for (w = strtok_r(line + 5, " \t", &save2); w; w = strtok_r(NULL, " \t", &save2))
 					if (valid(w))
 						start(w, depth + 1);
+		start_before(name, provides, depth);
+	}
 	s->starting = 0;
 	if (up(s))
 		return;
@@ -221,8 +272,15 @@ static void start(const char *name, int depth)
 	s->pid = run_script(name, src, path, launch, fd, fd);
 	close(fd);
 	put_state(name, s->pid > 0 ? "running %d" : "failed", (int)s->pid);
-	if (depth && s->pid > 0)
-		sleep(1);
+	for (i = 0; depth && s->pid > 0 && i < 30; i++) {
+		struct timespec t = { 0, 100000000 };
+		int status;
+		if (waitpid(s->pid, &status, WNOHANG) == s->pid) {
+			reaped(s->pid, status);
+			break;
+		}
+		nanosleep(&t, NULL);
+	}
 }
 
 static void stop(struct svc *s)
@@ -339,6 +397,8 @@ static void daemon_loop(int fd)
 	sa.sa_handler = on_term;
 	sigaction(SIGTERM, &sa, NULL);
 	signal(SIGPIPE, SIG_IGN);
+	setenv("LANG", "C.UTF-8", 1);
+	setenv("PATH", "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", 1);
 	if ((f = fopen(ENABLED, "r"))) {
 		while (fgets(line, sizeof line, f)) {
 			line[strcspn(line, " \t\n#")] = 0;
@@ -479,7 +539,7 @@ static void list_dir(const char *dir, const char *src)
 	struct dirent *e;
 	char st[128];
 	while (d && (e = readdir(d))) {
-		if (!valid(e->d_name))
+		if (!valid(e->d_name) || (*src && done_by_bishop(e->d_name)))
 			continue;
 		state(e->d_name, st, sizeof st);
 		printf("%-20s %-8s %-8s %s\n", e->d_name, *src ? src : "bishop", enabled(e->d_name) ? "enabled" : "-", st);

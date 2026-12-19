@@ -106,6 +106,44 @@ static void merge_shadow(const char *root, const char *etc)
 	free(to);
 }
 
+static int run_shared(void)
+{
+	struct stat a, b;
+	return stat("/run", &a) == 0 && stat("/run/host", &b) == 0 && S_ISDIR(b.st_mode) && a.st_dev != b.st_dev;
+}
+
+static void private_but_run(void)
+{
+	char line[4096];
+	FILE *f = fopen("/proc/self/mountinfo", "r");
+	int ok = 0;
+	while (f && fgets(line, sizeof line, f)) {
+		char *p = line, *end, dir[4096];
+		size_t i, n = 0;
+		for (i = 0; i < 4 && p; i++)
+			if ((p = strchr(p, ' ')))
+				p++;
+		if (!p || !(end = strchr(p, ' ')))
+			continue;
+		for (; p < end && n < sizeof dir - 1; p++) {
+			if (*p == '\\' && end - p >= 4) {
+				dir[n++] = (char)((p[1] - '0') * 64 + (p[2] - '0') * 8 + (p[3] - '0'));
+				p += 3;
+			} else
+				dir[n++] = *p;
+		}
+		dir[n] = 0;
+		if (!strcmp(dir, "/run") || (!strncmp(dir, "/run/", 5) && strcmp(dir, "/run/host") && strncmp(dir, "/run/host/", 10)))
+			continue;
+		mount(NULL, dir, NULL, MS_PRIVATE, NULL);
+		ok = 1;
+	}
+	if (f)
+		fclose(f);
+	if (!ok && mount(NULL, "/", NULL, MS_REC | MS_PRIVATE, NULL) < 0)
+		die("cannot open a private view: %s", strerror(errno));
+}
+
 static char *view_root(const struct source *s)
 {
 	return fmt("%s/var/lib/bpk/roots/%s", root, s->name);
@@ -145,7 +183,7 @@ static int replaced(const char *name)
 void enter_view(const struct source *s)
 {
 	char *r = view_root(s), cwd[4096], *src, *dst;
-	int fd = -1;
+	int fd = -1, shared = run_shared();
 	unsigned i;
 	DIR *d;
 	struct dirent *e;
@@ -171,7 +209,9 @@ void enter_view(const struct source *s)
 		free(map);
 	} else if (unshare(CLONE_NEWNS) < 0)
 		die("cannot open a private view: %s", strerror(errno));
-	if (mount(NULL, "/", NULL, MS_REC | MS_PRIVATE, NULL) < 0 || (fd = open(r, O_RDONLY | O_DIRECTORY | O_CLOEXEC)) < 0 ||
+	if (shared)
+		private_but_run();
+	if ((!shared && mount(NULL, "/", NULL, MS_REC | MS_PRIVATE, NULL) < 0) || (fd = open(r, O_RDONLY | O_DIRECTORY | O_CLOEXEC)) < 0 ||
 	    mount("tmpfs", r, "tmpfs", 0, "mode=755") < 0)
 		die("cannot prepare the view of %s: %s", s->name, strerror(errno));
 	src = fmt("/proc/self/fd/%d", fd);
@@ -230,8 +270,7 @@ void enter_view(const struct source *s)
 	}
 	dst = fmt("%s/run", r);
 	mkdir(dst, 0755);
-	mkdir("/run/host", 0755);
-	if (is_dir("/run/host") ? mount("/run", dst, NULL, MS_BIND | MS_REC, NULL) < 0 : mount("tmpfs", dst, "tmpfs", 0, "mode=755") < 0)
+	if (shared ? mount("/run", dst, NULL, MS_BIND | MS_REC, NULL) < 0 : mount("tmpfs", dst, "tmpfs", 0, "mode=755") < 0)
 		die("cannot mount %s: %s", dst, strerror(errno));
 	free(dst);
 	{

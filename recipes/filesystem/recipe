@@ -60,6 +60,8 @@ if [ -s /etc/keymap ]; then read -r k < /etc/keymap && keymap "$k"; else keymap 
 [ -e /boot/efi/EFI/bishop/bishop-boot.efi ] && [ ! -e /boot/efi/EFI/bishop/boot.cfg ] && bishop-boot setup
 ip link set lo up
 ip addr add 127.0.0.1/8 dev lo
+devd
+service daemon
 skip=" lo "
 [ -s /etc/network.conf ] && while read -r how dev addr gw; do
 	case $how in
@@ -80,8 +82,6 @@ done
 for f in /etc/rc.d/*; do
 	[ -x "$f" ] && "$f"
 done
-devd
-service daemon
 RC
 	mkdir -p "$PKG/etc/rc.d"
 }

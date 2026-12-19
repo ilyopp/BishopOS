@@ -431,7 +431,10 @@ int main(int argc, char **argv, char **envp)
 		mkdir("/run", 0755);
 		mnt("tmpfs", "/run", MS_NOSUID | MS_NODEV);
 		chmod("/run", 0755);
+		mount(NULL, "/run", NULL, MS_SHARED, NULL);
 		mkdir("/run/host", 0755);
+		if (mount("tmpfs", "/run/host", "tmpfs", MS_NOSUID | MS_NODEV, "mode=755,size=64k") == 0)
+			mount(NULL, "/run/host", NULL, MS_PRIVATE, NULL);
 		mkdir("/run/user", 0755);
 		if (host && *host)
 			sethostname(host, strlen(host));
