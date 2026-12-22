@@ -6,7 +6,6 @@ depends="glibc zlib expat libffi openssl ncurses"
 makedepends="binutils gcc make linux-headers glibc-dev zlib-dev expat-dev libffi-dev openssl-dev ncurses-dev pkgconf"
 source="https://www.python.org/ftp/python/$version/Python-$version.tar.xz"
 sha256sums="700b6544c39dab58dcde2d9358e77a3408995aa1bf9fa6eb51105432fe4e6335"
-dir=Python-3.14.11
 split=
 options="--enable-shared --with-system-expat --with-ensurepip=no --without-static-libpython"
 finish() {

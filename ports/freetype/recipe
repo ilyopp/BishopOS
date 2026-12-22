@@ -1,0 +1,10 @@
+. "$RECIPE/../common.sh"
+name=freetype
+version=2.14.3
+desc="Font rendering"
+depends="glibc zlib libpng"
+makedepends="binutils gcc gnumake linux-headers glibc-dev meson ninja pkgconf zlib-dev libpng-dev"
+devdepends="zlib-dev libpng-dev"
+source="https://download.savannah.gnu.org/releases/freetype/freetype-$version.tar.xz"
+sha256sums="36bc4f1cc413335368ee656c42afca65c5a3987e8768cc28cf11ba775e785a5f"
+options="-Dharfbuzz=disabled -Dbrotli=disabled -Dbzip2=disabled -Dzlib=system"

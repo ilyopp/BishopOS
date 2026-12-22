@@ -6,7 +6,6 @@ depends="glibc"
 makedepends="binutils gcc make linux-headers glibc-dev"
 source="https://github.com/michaelforney/samurai/releases/download/$version/samurai-$version.tar.gz"
 sha256sums="1bc020a9e133432df51911ac71cc34322f828934d9a2282ba2916d88c15976af"
-dir=samurai-1.3
 split=
 build() {
 	enter
@@ -14,7 +13,7 @@ build() {
 }
 
 package() {
-	cd "$SRC/$dir"
+	top
 	make DESTDIR="$PKG" PREFIX=/usr install
 	ln -s samu "$PKG/usr/bin/ninja"
 }

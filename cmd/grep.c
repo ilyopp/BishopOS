@@ -16,6 +16,7 @@ static int last_file_printed, with_name = -1, after, before, errors, any, delim 
 static long max_count = -1;
 
 struct line {
+	long long off;
 	char *s;
 	size_t size;
 	ssize_t len;
@@ -90,12 +91,16 @@ static int matched(const struct line *l)
 	return 0;
 }
 
-static void prefix(const char *name, long no, char sep)
+static int offsets;
+
+static void prefix(const char *name, long no, long long off, char sep)
 {
 	if (with_name)
 		printf("%s%c", name, sep);
 	if (number)
 		printf("%ld%c", no, sep);
+	if (offsets)
+		printf("%lld%c", off, sep);
 }
 
 static void print_line(const char *name, struct line *l, char sep)
@@ -111,14 +116,14 @@ static void print_line(const char *name, struct line *l, char sep)
 				from = s + 1;
 				continue;
 			}
-			prefix(name, l->no, ':');
+			prefix(name, l->no, l->off + (s - l->s), ':');
 			printf("%.*s", (int)(e - s), s);
 			putchar(delim);
 			from = e;
 		}
 		return;
 	}
-	prefix(name, l->no, sep);
+	prefix(name, l->no, l->off, sep);
 	fwrite(l->s, 1, l->len, stdout);
 	putchar(delim);
 }
@@ -128,6 +133,7 @@ static int grep(FILE *f, const char *name)
 	struct line cur = { 0 }, *ring = NULL;
 	long matches = 0, pending_after = 0, nring = 0, i;
 	int binary = 0, sel;
+	long long next = 0;
 	ssize_t n;
 	if (before) {
 		ring = calloc(before, sizeof *ring);
@@ -136,6 +142,8 @@ static int grep(FILE *f, const char *name)
 	}
 	while ((n = getdelim(&cur.s, &cur.size, delim, f)) > 0) {
 		cur.no++;
+		cur.off = next;
+		next += n;
 		if (cur.s[n - 1] == delim)
 			cur.s[--n] = 0;
 		cur.len = n;
@@ -299,7 +307,7 @@ int main(int argc, char **argv)
 			i--;
 		}
 	}
-	while ((c = getopt(argc, argv, "EFGiyvwxclLqsnhHorRzae:f:m:A:B:C:")) != -1) {
+	while ((c = getopt(argc, argv, "EFGiyvwxclLqsnhHorRzabUe:f:m:A:B:C:")) != -1) {
 		switch (c) {
 		case 'E': rxflags |= RX_EXTENDED; fixed = 0; break;
 		case 'F': fixed = 1; break;
@@ -314,6 +322,8 @@ int main(int argc, char **argv)
 		case 'q': quiet = 1; break;
 		case 's': silent = 1; break;
 		case 'n': number = 1; break;
+		case 'b': offsets = 1; break;
+		case 'U': break;
 		case 'h': with_name = 0; break;
 		case 'H': with_name = 1; break;
 		case 'o': only = 1; break;

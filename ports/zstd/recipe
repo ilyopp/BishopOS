@@ -12,6 +12,6 @@ build() {
 }
 
 package() {
-	cd "$SRC/$name-$version"
+	top
 	make -C lib PREFIX=/usr DESTDIR="$PKG" install-shared install-includes install-pc
 }

@@ -1,0 +1,10 @@
+. "$RECIPE/../common.sh"
+name=harfbuzz
+version=15.1.0
+desc="Text shaping"
+depends="freetype glib gcc-libs"
+makedepends="binutils gcc gnumake linux-headers glibc-dev meson ninja pkgconf freetype-dev glib-dev"
+devdepends="freetype-dev glib-dev"
+source="https://github.com/harfbuzz/harfbuzz/releases/download/$version/harfbuzz-$version.tar.xz"
+sha256sums="0fc7c565443a5f4be7da65ac5ee5bd737d9b158dc908708b7689a0a5796b0c8d"
+options="-Dglib=enabled -Dgobject=disabled -Dicu=disabled -Dcairo=disabled -Dfreetype=enabled -Dtests=disabled -Ddocs=disabled -Dutilities=disabled"

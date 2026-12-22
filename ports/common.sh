@@ -6,10 +6,21 @@ export SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-1767225600}
 release=1
 split=dev
 options=
+cmake_options=
 dir=
 
+top() {
+	if [ -n "$dir" ]; then
+		cd "$SRC/$dir"
+	else
+		set -- "$SRC"/*/
+		[ $# = 1 ] || { echo "several directories in the sources: set dir" >&2; return 1; }
+		cd "$1"
+	fi
+}
+
 enter() {
-	cd "$SRC/${dir:-$name-$version}"
+	top
 	for p in "$SRC"/*.patch; do
 		[ -f "$p" ] && patch -p1 < "$p"
 	done
@@ -27,7 +38,11 @@ setup() {
 
 build() {
 	enter
-	if [ -f meson.build ]; then
+	if [ -n "$cmake_options" ]; then
+		cmake -B build -G Ninja -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_BUILD_TYPE=None \
+			-DBUILD_SHARED_LIBS=ON $cmake_options
+		cmake --build build
+	elif [ -f meson.build ]; then
 		setup $options
 		ninja -C build
 	else
@@ -37,9 +52,9 @@ build() {
 }
 
 package() {
-	cd "$SRC/${dir:-$name-$version}"
+	top
 	if [ -f build/build.ninja ]; then
-		DESTDIR=$PKG ninja -C build install
+		DESTDIR="$PKG" ninja -C build install
 	else
 		make DESTDIR="$PKG" install
 	fi
@@ -55,10 +70,12 @@ finish() {
 		esac
 		case $f in
 		*.o) ;;
-		*.a) strip --strip-debug "$f" ;;
 		*.so | *.so.*) strip --strip-unneeded "$f" ;;
 		*) strip "$f" ;;
 		esac
 	done
-	find . -name '*.a' -type f | while read -r f; do strip --strip-debug "$f"; done
+	find . -name '*.a' -type f | while read -r f; do
+		[ "$(head -c 7 "$f")" = '!<arch>' ] && strip --strip-debug "$f"
+		:
+	done
 }

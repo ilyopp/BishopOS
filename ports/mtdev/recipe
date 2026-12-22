@@ -1,0 +1,8 @@
+. "$RECIPE/../common.sh"
+name=mtdev
+version=1.1.7
+desc="Multitouch devices"
+depends="glibc"
+makedepends="binutils gcc gnumake linux-headers glibc-dev"
+source="http://bitmath.org/code/mtdev/mtdev-$version.tar.gz"
+sha256sums="a55bd02a9af4dd266c0042ec608744fff3a017577614c057da09f1f4566ea32c"

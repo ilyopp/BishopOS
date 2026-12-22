@@ -1,0 +1,9 @@
+. "$RECIPE/../common.sh"
+name=eudev
+version=3.2.15
+desc="libudev and hwdb, for programs that expect udev"
+depends="glibc"
+makedepends="binutils gcc gnumake linux-headers glibc-dev gperf pkgconf"
+source="https://github.com/eudev-project/eudev/releases/download/v$version/eudev-$version.tar.gz"
+sha256sums="eb69809fc0d1187f2463ab2149c53aa9f42a78e59f14ebea68eae6cb6b4fc1c3"
+options="--disable-manpages --disable-blkid --disable-kmod --disable-selinux --disable-rule-generator --disable-mtd_probe"

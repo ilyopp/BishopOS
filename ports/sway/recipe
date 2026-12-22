@@ -1,0 +1,9 @@
+. "$RECIPE/../common.sh"
+name=sway
+version=1.12
+desc="Tiling Wayland compositor"
+depends="wlroots pango cairo json-c pcre2 libinput"
+makedepends="binutils gcc gnumake linux-headers glibc-dev meson ninja pkgconf wlroots-dev pango-dev cairo-dev json-c-dev pcre2-dev libinput-dev libevdev-dev wayland wayland-protocols eudev-dev libdrm-dev"
+source="https://github.com/swaywm/sway/archive/$version/sway-$version.tar.gz"
+sha256sums="29ca7caac960d13e02d8213418d91a5422c7c23102a283ceab944c57c5e1efcf"
+options="-Dman-pages=disabled -Dtray=disabled -Dgdk-pixbuf=disabled -Dsd-bus-provider=auto"

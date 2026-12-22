@@ -6,6 +6,5 @@ depends="glibc"
 makedepends="binutils gcc make linux-headers glibc-dev"
 source="https://ftp.gnu.org/gnu/make/make-$version.tar.gz"
 sha256sums="dd16fb1d67bfab79a72f5e8390735c49e3e8e70b4945a15ab1f81ddb78658fb3"
-dir=make-4.4.1
 options="--without-guile --disable-nls"
 split=

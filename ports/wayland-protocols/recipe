@@ -1,0 +1,9 @@
+. "$RECIPE/../common.sh"
+name=wayland-protocols
+version=1.50
+desc="More Wayland protocols"
+makedepends="binutils gcc gnumake linux-headers glibc-dev meson ninja pkgconf wayland-dev wayland"
+source="https://gitlab.freedesktop.org/wayland/wayland-protocols/-/releases/$version/downloads/wayland-protocols-$version.tar.xz"
+sha256sums="4460c20cfcf68b994a5ee206ed15fc19ad312f16c96075186e83b0e3f4aa48a5"
+options="-Dtests=false"
+split=

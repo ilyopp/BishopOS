@@ -1,0 +1,10 @@
+. "$RECIPE/../common.sh"
+name=fcft
+version=3.3.3
+desc="Font loading for terminals"
+depends="fontconfig freetype harfbuzz pixman utf8proc"
+makedepends="binutils gcc gnumake linux-headers glibc-dev meson ninja pkgconf fontconfig-dev freetype-dev harfbuzz-dev pixman-dev utf8proc-dev tllist"
+devdepends="pixman-dev tllist"
+source="fcft-$version-1.tar.gz::https://codeberg.org/dnkl/fcft/archive/$version.tar.gz"
+sha256sums="b0c0f4a599f43723736c8565b8b84337c4195077f07f1bb8bb3252bb13a2306a"
+options="-Ddocs=disabled -Dgrapheme-shaping=enabled -Drun-shaping=enabled"

@@ -1,0 +1,10 @@
+. "$RECIPE/../common.sh"
+name=libinput
+version=1.33.1
+desc="Input handling for compositors"
+depends="libevdev mtdev eudev"
+makedepends="binutils gcc gnumake linux-headers glibc-dev meson ninja pkgconf libevdev-dev mtdev-dev eudev-dev python"
+devdepends="eudev-dev libevdev-dev"
+source="https://distfiles.alpinelinux.org/distfiles/edge/libinput-$version.tar.gz"
+sha256sums="53639c9cfb7b7d8f61fa9e8e15b741eae8d224e3b819d7aa9ebfd6efda1fec98"
+options="-Ddocumentation=false -Dtests=false -Ddebug-gui=false -Dlibwacom=false"

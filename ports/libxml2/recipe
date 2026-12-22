@@ -1,0 +1,10 @@
+. "$RECIPE/../common.sh"
+name=libxml2
+version=2.15.4
+desc="XML library"
+depends="glibc zlib"
+makedepends="binutils gcc gnumake linux-headers glibc-dev meson ninja pkgconf zlib-dev"
+devdepends="zlib-dev"
+source="https://download.gnome.org/sources/libxml2/2.15/libxml2-$version.tar.xz"
+sha256sums="98087fd181d9070724f3fbc65c7377db03038eb92bd882374daff44940138821"
+options="-Dpython=disabled -Dicu=disabled -Dreadline=disabled -Dhistory=disabled"

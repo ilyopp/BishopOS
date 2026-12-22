@@ -1,0 +1,9 @@
+. "$RECIPE/../common.sh"
+name=libxkbcommon
+version=1.13.2
+desc="Keyboard handling"
+depends="glibc xkeyboard-config libxml2 wayland"
+makedepends="binutils gcc gnumake linux-headers glibc-dev meson ninja pkgconf bison libxml2-dev wayland-dev wayland wayland-protocols xkeyboard-config"
+source="https://github.com/xkbcommon/libxkbcommon/archive/refs/tags/xkbcommon-$version.tar.gz"
+sha256sums="acc4d5f7c3cbba5f9f8d08d8bdbeede84ecede46792f47929aa9321873385528"
+options="-Denable-x11=false -Denable-docs=false"

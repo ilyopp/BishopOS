@@ -1,0 +1,10 @@
+. "$RECIPE/../common.sh"
+name=fontconfig
+version=2.18.4
+desc="Finds fonts"
+depends="freetype expat"
+makedepends="binutils gcc gnumake linux-headers glibc-dev meson ninja pkgconf freetype-dev expat-dev gperf python"
+devdepends="freetype-dev expat-dev"
+source="https://gitlab.freedesktop.org/api/v4/projects/890/packages/generic/fontconfig/$version/fontconfig-$version.tar.xz"
+sha256sums="95013637eff5f81d4871dd16cd098c273264c16d0f9f0b27cc43b81b2794bee3"
+options="-Ddoc=disabled -Dtests=disabled -Dtools=enabled -Dcache-build=disabled"

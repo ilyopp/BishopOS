@@ -1,0 +1,9 @@
+. "$RECIPE/../common.sh"
+name=dbus
+version=1.16.6
+desc="Message bus"
+depends="expat"
+makedepends="binutils gcc gnumake linux-headers glibc-dev meson ninja pkgconf expat-dev python"
+source="https://dbus.freedesktop.org/releases/dbus/dbus-$version.tar.xz"
+sha256sums="b22886548ec21a2a8347b47f32f0b97ec911c4cac86c421dc1e9ac52ed4d354a"
+options="-Dmodular_tests=disabled -Dmessage_bus=true -Dsystemd=disabled -Dx11_autolaunch=disabled -Dxml_docs=disabled -Ddoxygen_docs=disabled -Dducktype_docs=disabled -Dselinux=disabled -Dapparmor=disabled -Druntime_dir=/run -Dsystem_pid_file=/run/dbus.pid -Dsystem_socket=/run/dbus/system_bus_socket"

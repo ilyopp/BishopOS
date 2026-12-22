@@ -1,0 +1,9 @@
+. "$RECIPE/../common.sh"
+name=libevdev
+version=1.13.6
+desc="Input devices"
+depends="glibc"
+makedepends="binutils gcc gnumake linux-headers glibc-dev meson ninja pkgconf python"
+source="https://www.freedesktop.org/software/libevdev/libevdev-$version.tar.xz"
+sha256sums="73f215eccbd8233f414737ac06bca2687e67c44b97d2d7576091aa9718551110"
+options="-Dtests=disabled -Ddocumentation=disabled"

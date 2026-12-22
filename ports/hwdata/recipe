@@ -1,0 +1,9 @@
+. "$RECIPE/../common.sh"
+name=hwdata
+version=0.414
+desc="Names of devices"
+makedepends="binutils gcc gnumake linux-headers glibc-dev"
+source="hwdata-$version.tar.gz::https://github.com/vcrhonek/hwdata/archive/refs/tags/v$version.tar.gz"
+sha256sums="553944a95d4ffedab13745a16a9fa552394f05b273b4a8318b11b0d456b23159"
+split=
+conf() { ./configure --prefix=/usr --libdir=/usr/share --datadir=/usr/share; }

@@ -1,0 +1,10 @@
+. "$RECIPE/../common.sh"
+name=swaybg
+version=1.2.2
+desc="Wallpaper for sway"
+depends="wayland cairo"
+makedepends="binutils gcc gnumake linux-headers glibc-dev meson ninja pkgconf wayland wayland-dev wayland-protocols cairo-dev"
+source="https://github.com/swaywm/swaybg/archive/v$version/swaybg-$version.tar.gz"
+sha256sums="94e5c06a765d969e554b0f321f9cdf9c283a3fdaf70ad4e3d28163b21bd4d240"
+options="-Dgdk-pixbuf=disabled -Dman-pages=disabled"
+split=

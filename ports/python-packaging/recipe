@@ -1,0 +1,16 @@
+. "$RECIPE/../common.sh"
+name=python-packaging
+version=26.3
+desc="Python packaging helpers"
+depends="python"
+makedepends="python"
+source="https://files.pythonhosted.org/packages/source/p/packaging/packaging-$version.tar.gz"
+sha256sums="94edc256424af38762eb31306eed28beb9f0efc50a8837492c9d6fd6004aed79"
+split=
+build() { :; }
+package() {
+	mkdir -p "$PKG/usr/lib/python3.14/site-packages"
+	top
+	cp -r src/packaging "$PKG/usr/lib/python3.14/site-packages/"
+}
+finish() { :; }

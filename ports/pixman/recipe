@@ -1,0 +1,9 @@
+. "$RECIPE/../common.sh"
+name=pixman
+version=0.46.4
+desc="Pixel operations"
+depends="glibc"
+makedepends="binutils gcc gnumake linux-headers glibc-dev meson ninja pkgconf"
+source="https://xorg.freedesktop.org/releases/individual/lib/pixman-$version.tar.xz"
+sha256sums="a098c33924754ad43f981b740f6d576c70f9ed1006e12221b1845431ebce1239"
+options="-Dtests=disabled -Ddemos=disabled -Dgtk=disabled -Dlibpng=disabled"

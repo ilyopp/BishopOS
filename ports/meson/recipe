@@ -9,7 +9,7 @@ sha256sums="ab0a6ca09f8ef70c564c8241fb5a23957886a0b53fb58412b5e07eaf07dba743"
 split=
 build() { :; }
 package() {
-	cd "$SRC/$name-$version"
+	top
 	lib=$PKG/usr/lib/python3.14/site-packages
 	mkdir -p "$lib" "$PKG/usr/bin"
 	cp -r mesonbuild "$lib/"

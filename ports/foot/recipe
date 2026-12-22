@@ -1,0 +1,10 @@
+. "$RECIPE/../common.sh"
+name=foot
+version=1.29.0
+desc="Terminal for Wayland"
+depends="fcft wayland libxkbcommon fontconfig pixman utf8proc"
+makedepends="binutils gcc gnumake linux-headers glibc-dev meson ninja pkgconf fcft-dev wayland wayland-dev wayland-protocols libxkbcommon-dev fontconfig-dev pixman-dev utf8proc-dev tllist ncurses python"
+source="foot-$version.tar.gz::https://codeberg.org/dnkl/foot/archive/$version.tar.gz"
+sha256sums="52020beae63a66e747d8712e07d5dbf36c2133b04b7153dc53e1366f085a4e38"
+options="-Ddocs=disabled -Dthemes=true -Dterminfo=enabled -Dtests=false -Dgrapheme-clustering=enabled"
+split=

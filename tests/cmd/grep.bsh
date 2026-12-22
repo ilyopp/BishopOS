@@ -60,3 +60,4 @@ grep -2 cherry f
 grep --bogus x f; echo "long=$?"
 grep -l apple f g f
 printf 'abc\0\1 needle\0x\nplain\n' > gbin; grep needle gbin; grep -c x gbin; grep -a plain gbin; grep -q nothing gbin; echo $?
+printf 'one\ntwo two\n' | grep -bo two; printf 'a\nb\n' | grep -nb b

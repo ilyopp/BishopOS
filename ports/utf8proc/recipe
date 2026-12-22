@@ -1,0 +1,13 @@
+. "$RECIPE/../common.sh"
+name=utf8proc
+version=2.12.0
+desc="Unicode data"
+depends="glibc"
+makedepends="binutils gcc gnumake linux-headers glibc-dev"
+source="https://github.com/JuliaLang/utf8proc/archive/v$version/utf8proc-$version.tar.gz"
+sha256sums="f564011d38b2888d583d510b08e69ffa15aa117155db1b9b49ef1dfe1fa25111"
+conf() { :; }
+package() {
+	top
+	make prefix=/usr libdir=/usr/lib DESTDIR="$PKG" install
+}
