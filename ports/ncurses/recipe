@@ -3,7 +3,7 @@ name=ncurses
 version=6.6.20261212
 desc="Text terminals library"
 depends="glibc"
-makedepends="binutils gcc make linux-headers glibc-dev"
+makedepends="binutils gcc gnumake linux-headers glibc-dev"
 source="https://invisible-mirror.net/archives/ncurses/current/ncurses-6.6-20261212.tgz"
 sha256sums="678c18df28195e2ddcd596ff96efffbc8f554f5649078ad82918c523d367a322"
 options="--with-shared --without-debug --without-ada --without-cxx-binding --enable-widec --enable-pc-files --with-pkg-config-libdir=/usr/lib/pkgconfig --without-tests --without-manpages --with-termlib=no"

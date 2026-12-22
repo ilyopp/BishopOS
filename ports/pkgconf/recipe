@@ -3,12 +3,12 @@ name=pkgconf
 version=3.0.11
 desc="Finds installed libraries for builds"
 depends="glibc"
-makedepends="binutils gcc make linux-headers glibc-dev"
+makedepends="binutils gcc gnumake linux-headers glibc-dev meson ninja"
 source="https://distfiles.ariadne.space/pkgconf/pkgconf-$version.tar.xz"
 sha256sums="d0cd841bc8e55b9da888106c00dc256d05b7d1d8e5a46f4be4eb4c5125bd2dc4"
 split=
 package() {
 	top
-	make DESTDIR="$PKG" install
+	DESTDIR="$PKG" ninja -C build install
 	ln -s pkgconf "$PKG/usr/bin/pkg-config"
 }

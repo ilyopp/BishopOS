@@ -3,7 +3,7 @@ name=zstd
 version=1.6.0
 desc="Zstandard compression library"
 depends="glibc"
-makedepends="binutils gcc make linux-headers glibc-dev"
+makedepends="binutils gcc gnumake linux-headers glibc-dev"
 source="zstd-$version.tar.gz::https://github.com/facebook/zstd/archive/v$version.tar.gz"
 sha256sums="289bb207935e5b4f241239f9832e665fa6b9636c3f87f479e125371e13842b8e"
 build() {

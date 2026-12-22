@@ -3,6 +3,6 @@ name=m4
 version=1.4.21
 desc="Macro processor"
 depends="glibc"
-makedepends="binutils gcc make linux-headers glibc-dev"
+makedepends="binutils gcc gnumake linux-headers glibc-dev"
 source="https://ftp.gnu.org/gnu/m4/m4-$version.tar.gz"
 sha256sums="38ae59f7a30bf9c108193cc5c25fbb06014f21e230c7ede2eff614f7b7c37ed8"

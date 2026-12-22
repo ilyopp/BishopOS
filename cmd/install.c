@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <unistd.h>
 #include <sys/stat.h>
 
@@ -37,10 +38,13 @@ static int mkdirs(char *path, mode_t m)
 	return 0;
 }
 
+static int keep_times;
+
 static int copy(const char *from, const char *to)
 {
 	char buf[65536], tmp[4096];
 	int in, out;
+	struct stat st;
 	ssize_t n;
 	if (snprintf(tmp, sizeof tmp, "%s.installXXXXXX", to) >= (int)sizeof tmp)
 		return -1;
@@ -63,6 +67,10 @@ static int copy(const char *from, const char *to)
 	if (n < 0 || fchmod(out, mode) < 0 || ((uid >= 0 || gid >= 0) && fchown(out, (unsigned)uid, (unsigned)gid) < 0) ||
 	    close(out) < 0)
 		goto fail;
+	if (keep_times && fstat(in, &st) == 0) {
+		struct timespec t[2] = { { st.st_atime, 0 }, { st.st_mtime, 0 } };
+		utimensat(AT_FDCWD, tmp, t, 0);
+	}
 	close(in);
 	if (rename(tmp, to) < 0) {
 		fprintf(stderr, "install: %s: %s\n", to, strerror(errno));
@@ -82,11 +90,11 @@ fail:
 
 int main(int argc, char **argv)
 {
-	int c, dirs = 0, makeparents = 0, status = 0, i;
+	int c, plain = 0, times = 0, into = 0, dirs = 0, makeparents = 0, status = 0, i;
 	const char *target = NULL;
 	char *end;
 	struct stat st;
-	while ((c = getopt(argc, argv, "dDm:o:g:t:vcs")) != -1)
+	while ((c = getopt(argc, argv, "dDm:o:g:t:vcsTCpb")) != -1)
 		switch (c) {
 		case 'd': dirs = 1; break;
 		case 'D': makeparents = 1; break;
@@ -109,12 +117,17 @@ int main(int argc, char **argv)
 				goto usage;
 			break;
 		}
-		case 't': target = optarg; break;
+		case 't': target = optarg; into = 1; break;
 		case 'v': verbose = 1; break;
+		case 'T': plain = 1; break;
+		case 'p': times = 1; break;
+		case 'b':
+		case 'C':
 		case 'c':
 		case 's': break;
 		default: goto usage;
 		}
+	keep_times = times;
 	if (dirs) {
 		if (optind >= argc)
 			goto usage;
@@ -131,7 +144,7 @@ int main(int argc, char **argv)
 	if (makeparents) {
 		char tmp[4096], *slash;
 		snprintf(tmp, sizeof tmp, "%s", target);
-		if (argc - optind > 1 || (stat(target, &st) == 0 && S_ISDIR(st.st_mode)) || target[strlen(target) - 1] == '/') {
+		if (into || argc - optind > 1 || (!plain && stat(target, &st) == 0 && S_ISDIR(st.st_mode)) || target[strlen(target) - 1] == '/') {
 			mode_t m = mode;
 			mode = 0755;
 			if (mkdirs(tmp, 0755) < 0)
@@ -151,7 +164,7 @@ int main(int argc, char **argv)
 			mode = m;
 		}
 	}
-	if (stat(target, &st) == 0 && S_ISDIR(st.st_mode)) {
+	if (!plain && stat(target, &st) == 0 && S_ISDIR(st.st_mode)) {
 		for (i = optind; i < argc; i++) {
 			char dest[4096];
 			const char *base = strrchr(argv[i], '/') ? strrchr(argv[i], '/') + 1 : argv[i];
@@ -167,6 +180,6 @@ int main(int argc, char **argv)
 	}
 	return copy(argv[optind], target) < 0;
 usage:
-	fprintf(stderr, "usage: install [-D] [-m MODE] [-o OWNER] [-g GROUP] [-v] FILE... DEST | -t DIR FILE... | -d DIR...\n");
+	fprintf(stderr, "usage: install [-D] [-m MODE] [-o OWNER] [-g GROUP] [-pTv] FILE... DEST | -t DIR FILE... | -d DIR...\n");
 	return 1;
 }

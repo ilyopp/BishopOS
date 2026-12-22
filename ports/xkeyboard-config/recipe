@@ -2,7 +2,7 @@
 name=xkeyboard-config
 version=2.49
 desc="Keyboard layouts"
-makedepends="binutils gcc gnumake linux-headers glibc-dev meson ninja pkgconf python gettext"
+makedepends="binutils gcc gnumake linux-headers glibc-dev meson ninja pkgconf python perl gettext"
 source="https://distfiles.alpinelinux.org/distfiles/edge/xkeyboard-config-xkeyboard-config-$version.tar.gz"
 sha256sums="deda99f75a41532db85661cac01793c9b48b5e68a78ecd259fe8b3a7d8fddd61"
 split=

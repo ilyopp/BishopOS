@@ -10,5 +10,7 @@ package() {
 		*) take "bin/$n" ;;
 		esac
 	done
+	mkdir -p "$PKG/usr/bin"
+	ln -s ../../bin/env "$PKG/usr/bin/env"
 	chmod 4755 "$PKG/bin/su" "$PKG/bin/doas" "$PKG/bin/passwd"
 }

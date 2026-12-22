@@ -7,6 +7,7 @@ release=1
 split=dev
 options=
 cmake_options=
+with=
 dir=
 
 top() {
@@ -24,8 +25,10 @@ enter() {
 	for p in "$SRC"/*.patch; do
 		[ -f "$p" ] && patch -p1 < "$p"
 	done
-	:
+	prepare
 }
+
+prepare() { :; }
 
 conf() {
 	./configure --prefix=/usr --sysconfdir=/etc --localstatedir=/var --libdir=/usr/lib --disable-static --build=$triplet "$@"
@@ -42,7 +45,7 @@ build() {
 		cmake -B build -G Ninja -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_BUILD_TYPE=None \
 			-DBUILD_SHARED_LIBS=ON $cmake_options
 		cmake --build build
-	elif [ -f meson.build ]; then
+	elif [ -f meson.build ] && [ "$with" != configure ]; then
 		setup $options
 		ninja -C build
 	else
