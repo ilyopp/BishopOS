@@ -2,8 +2,10 @@
 while :; do
 	text=
 	for b in /sys/class/power_supply/*; do
-		[ -r "$b/capacity" ] && read -r level < "$b/capacity" && text="$level %   "
+		[ -r "$b/capacity" ] && read -r level < "$b/capacity" && text="battery $level %%   "
 	done
+	vol=$(wpctl get-volume @DEFAULT_AUDIO_SINK@ 2> /dev/null)
+	case $vol in *MUTED*) text="${text}muted   " ;; *.*) v=${vol#*.}; case $vol in *1.*) v=100 ;; esac; text="${text}sound ${v#0} %%   " ;; esac
 	date "+$text%d/%m   %H:%M"
 	sleep 5
 done

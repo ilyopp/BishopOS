@@ -1,4 +1,13 @@
 #!/bin/sh
+own=${XDG_CONFIG_HOME:-$HOME/.config}/sway/config
+if [ "$1" = config ]; then
+	[ -e "$own" ] && { echo "$own already exists"; exit 1; }
+	mkdir -p "${own%/*}" && cp /etc/sway/bishop "$own" && echo "$own is yours: change it, then Super+Shift+C"
+	exit
+fi
+if [ "$1" != session ]; then
+	exec dbus-run-session -- "$0" session
+fi
 read -r map < /etc/keymap 2> /dev/null || map=us
 variant=
 case $map in
@@ -11,9 +20,10 @@ uk) layout=gb ;;
 *) layout=$map ;;
 esac
 export XKB_DEFAULT_LAYOUT=$layout XKB_DEFAULT_VARIANT=$variant
+export XDG_CONFIG_DIRS=/etc/xdg/bishop:${XDG_CONFIG_DIRS:-/etc/xdg}
 export XDG_CURRENT_DESKTOP=sway XDG_SESSION_TYPE=wayland
 export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
-own=${XDG_CONFIG_HOME:-$HOME/.config}/sway/config
+[ -e /dev/dri/renderD128 ] || export WLR_RENDERER=pixman
 if [ -e "$own" ]; then
 	exec sway
 fi

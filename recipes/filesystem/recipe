@@ -1,7 +1,7 @@
 . "$RECIPE/../common.sh"
 name=filesystem
 desc="Base directory layout and system configuration"
-backup="etc/bpk.conf etc/os-release etc/rc etc/hosts etc/passwd etc/group etc/shadow etc/doas.conf"
+backup="etc/profile etc/bpk.conf etc/os-release etc/rc etc/hosts etc/passwd etc/group etc/shadow etc/doas.conf"
 build() { :; }
 package() {
 	for d in bin sbin dev proc sys run home mnt boot etc usr/bin usr/lib usr/include usr/src var/lib/bpk var/cache/bpk; do
@@ -53,6 +53,8 @@ GR
 	echo 'permit persist :wheel' > "$PKG/etc/doas.conf"
 	mkdir -p "$PKG/usr/share/keymaps"
 	cp "$RECIPE/../../init/keymaps/"*.bmap "$PKG/usr/share/keymaps/"
+	mkdir -p "$PKG/etc/profile.d"
+	printf 'for f in /etc/profile.d/*.sh; do\n\t[ -r "$f" ] && . "$f"\ndone\nunset f\n' > "$PKG/etc/profile"
 	cat > "$PKG/etc/rc" <<'RC'
 mount -a
 [ -s /etc/hostname ] && read -r h < /etc/hostname && hostname "$h"

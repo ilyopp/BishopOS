@@ -1,0 +1,8 @@
+#!/bin/sh
+case $(printf 'Lock\nSuspend\nLog out\nRestart\nPower off\n' | fuzzel --dmenu --lines=5 --width=16 --prompt='') in
+Lock) exec /usr/lib/bishop-sway/keys lock ;;
+Suspend) /usr/lib/bishop-sway/keys lock; exec power suspend ;;
+'Log out') exec swaymsg exit ;;
+Restart) exec doas -n reboot ;;
+'Power off') exec doas -n poweroff ;;
+esac

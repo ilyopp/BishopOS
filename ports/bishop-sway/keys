@@ -1,0 +1,40 @@
+#!/bin/sh
+light() {
+	now=$(power | sed -n 's/.*brightness \([0-9]*\)%.*/\1/p' | head -1)
+	[ -n "$now" ] || exit
+	next=$((now $1 5))
+	[ $next -lt 1 ] && next=1
+	[ $next -gt 100 ] && next=100
+	power brightness $next
+}
+case $1 in
+lock) exec swaylock -f -i /usr/share/backgrounds/bishop/dark.png ;;
+light+) light + ;;
+light-) light - ;;
+help)
+	exec foot -T "Shortcuts" -W 62x26 sh -c 'cat << KEYS
+
+  Super+Return           terminal
+  Super+D                applications
+  Super+L                lock
+  Super+Escape           lock, suspend, restart, power off
+  Super+Shift+Q          close the window
+
+  Super+arrows           go to another window
+  Super+Shift+arrows     move the window
+  Super+1 ... 9          go to a workspace
+  Super+Shift+1 ... 9    send the window to a workspace
+  Super+F                full screen
+  Super+Space            float the window, or put it back
+  Super+R                resize with the arrows
+
+  Print                  picture of the screen
+  Shift+Print            picture of a part of it
+  Super+Shift+C          read the settings again
+  Super+Shift+E          log out
+
+  Your own settings: run bishop-sway config
+
+KEYS
+read -r _' ;;
+esac

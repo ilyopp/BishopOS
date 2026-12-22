@@ -1,0 +1,8 @@
+#!/bin/sh
+dir=${XDG_PICTURES_DIR:-$HOME/Pictures}
+file=$dir/$(date +%Y-%m-%d-%H%M%S).png
+mkdir -p "$dir"
+case $1 in
+area) area=$(slurp) || exit; grim -g "$area" "$file" ;;
+*) grim "$file" ;;
+esac && wl-copy < "$file"

@@ -582,6 +582,7 @@ int main(int argc, char **argv)
 		struct nl_addr any = { 16, 0, 0, 0 };
 		bind(sock, (struct sockaddr *)&any, sizeof any);
 	}
+	share("/sys/power/state", "video", 0664);
 	coldplug("/sys/devices", 0);
 	if ((pid = fork()) < 0)
 		return 1;
