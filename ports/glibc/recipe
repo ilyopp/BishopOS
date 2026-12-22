@@ -25,7 +25,7 @@ package() {
 	mkdir -p "$PKG/lib64" "$PKG/etc/ld.so.conf.d" "$PKG/usr/lib/locale" "$PKG.locales/usr/share"
 	ln -s ../usr/lib/ld-linux-x86-64.so.2 "$PKG/lib64/ld-linux-x86-64.so.2"
 	echo 'include /etc/ld.so.conf.d/*.conf' > "$PKG/etc/ld.so.conf"
-	sed -i '/RTLDLIST=/s@/usr@@g' "$PKG/usr/bin/ldd"
+	sed -i '1s@/bin/bash@/bin/sh@;/RTLDLIST=/s@/usr@@g' "$PKG/usr/bin/ldd"
 	printf 'passwd: files\ngroup: files\nshadow: files\nhosts: files dns\nnetworks: files\nprotocols: files\nservices: files\n' > "$PKG/etc/nsswitch.conf"
 	mv "$PKG/usr/share/i18n" "$PKG.locales/usr/share/"
 	rm -f "$PKG/etc/ld.so.cache" "$PKG/usr/lib/libmemusage.so" "$PKG/usr/lib/libpcprofile.so"

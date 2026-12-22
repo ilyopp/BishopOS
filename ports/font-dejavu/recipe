@@ -1,0 +1,17 @@
+. "$RECIPE/../common.sh"
+name=font-dejavu
+version=2.37
+desc="DejaVu fonts"
+depends="fontconfig"
+makedepends="fontconfig"
+source="https://downloads.sourceforge.net/project/dejavu/dejavu/$version/dejavu-fonts-ttf-$version.tar.bz2"
+sha256sums="fa9ca4d13871dd122f61258a80d01751d603b4d3ee14095d65453b4e846e17d7"
+dir=dejavu-fonts-ttf-$version
+split=
+build() { :; }
+package() {
+	top
+	mkdir -p "$PKG/usr/share/fonts/dejavu"
+	cp ttf/DejaVuSans.ttf ttf/DejaVuSans-Bold.ttf ttf/DejaVuSansMono.ttf ttf/DejaVuSansMono-Bold.ttf "$PKG/usr/share/fonts/dejavu/"
+}
+finish() { :; }

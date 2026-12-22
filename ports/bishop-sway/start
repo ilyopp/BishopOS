@@ -1,0 +1,20 @@
+#!/bin/sh
+read -r map < /etc/keymap 2> /dev/null || map=us
+variant=
+case $map in
+be-latin1) layout=be ;;
+colemak | dvorak) layout=us variant=$map ;;
+de_CH-latin1) layout=ch ;;
+de-latin1) layout=de ;;
+fr_CH-latin1) layout=ch variant=fr ;;
+uk) layout=gb ;;
+*) layout=$map ;;
+esac
+export XKB_DEFAULT_LAYOUT=$layout XKB_DEFAULT_VARIANT=$variant
+export XDG_CURRENT_DESKTOP=sway XDG_SESSION_TYPE=wayland
+export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
+own=${XDG_CONFIG_HOME:-$HOME/.config}/sway/config
+if [ -e "$own" ]; then
+	exec sway
+fi
+exec sway -c /etc/sway/bishop

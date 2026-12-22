@@ -29,7 +29,7 @@ def build_file(name):
         if os.path.exists(path):
             with open(path) as file:
                 return file.read()
-    raise SystemExit("%s: not found" % name)
+    return None
 
 
 def expand(text, known):
@@ -53,6 +53,8 @@ def expand(text, known):
 
 def read(name):
     text = build_file(name)
+    if text is None:
+        return None
     known = {}
     for match in re.finditer(r'^(_?[a-zA-Z]\w*)=("([^"]*)"|\S*)', text, re.M):
         value = match.group(3) if match.group(3) is not None else match.group(2)
@@ -67,7 +69,12 @@ def main():
     os.makedirs(CACHE, exist_ok=True)
     bad = 0
     for name in sys.argv[1:]:
-        known, urls, sums, patches = read(name)
+        found = read(name)
+        if not found:
+            print("%s: not found" % name, file=sys.stderr)
+            bad = 1
+            continue
+        known, urls, sums, patches = found
         print("# %s" % name)
         print("version=%s" % known.get("pkgver"))
         for spec in urls:

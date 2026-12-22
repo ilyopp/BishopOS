@@ -1,0 +1,68 @@
+set $mod Mod4
+set $term foot
+set $menu fuzzel
+
+font pango:DejaVu Sans 10
+output * bg /usr/share/backgrounds/bishop/dark.png fill #0d0e0f
+
+default_border pixel 2
+gaps inner 8
+smart_gaps on
+smart_borders on
+client.focused          #8f9398 #26282b #ffffff #8f9398 #8f9398
+client.focused_inactive #303338 #1e2022 #c3c6c8 #303338 #303338
+client.unfocused        #1e2022 #151617 #8f9398 #1e2022 #1e2022
+
+input type:touchpad {
+	tap enabled
+	natural_scroll enabled
+}
+
+floating_modifier $mod normal
+bindsym $mod+Return exec $term
+bindsym $mod+d exec $menu
+bindsym $mod+Shift+q kill
+bindsym $mod+Shift+c reload
+bindsym $mod+Shift+e exit
+bindsym $mod+Left focus left
+bindsym $mod+Down focus down
+bindsym $mod+Up focus up
+bindsym $mod+Right focus right
+bindsym $mod+Shift+Left move left
+bindsym $mod+Shift+Down move down
+bindsym $mod+Shift+Up move up
+bindsym $mod+Shift+Right move right
+bindsym $mod+f fullscreen
+bindsym $mod+space floating toggle
+bindcode {
+	$mod+10 workspace number 1
+	$mod+11 workspace number 2
+	$mod+12 workspace number 3
+	$mod+13 workspace number 4
+	$mod+14 workspace number 5
+	$mod+15 workspace number 6
+	$mod+16 workspace number 7
+	$mod+17 workspace number 8
+	$mod+18 workspace number 9
+	$mod+Shift+10 move container to workspace number 1
+	$mod+Shift+11 move container to workspace number 2
+	$mod+Shift+12 move container to workspace number 3
+	$mod+Shift+13 move container to workspace number 4
+	$mod+Shift+14 move container to workspace number 5
+	$mod+Shift+15 move container to workspace number 6
+	$mod+Shift+16 move container to workspace number 7
+	$mod+Shift+17 move container to workspace number 8
+	$mod+Shift+18 move container to workspace number 9
+}
+
+bar {
+	position top
+	font pango:DejaVu Sans 10
+	status_command while date '+%d/%m  %H:%M'; do sleep 10; done
+	colors {
+		background #0d0e0f
+		statusline #c3c6c8
+		focused_workspace #8f9398 #303338 #ffffff
+		inactive_workspace #0d0e0f #0d0e0f #8f9398
+	}
+}

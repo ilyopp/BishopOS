@@ -1,0 +1,24 @@
+. "$RECIPE/../common.sh"
+name=wallpaper
+version=1.0
+desc="Bishop's wallpaper, dark and light, for every screen"
+makedepends="binutils gcc glibc-dev python"
+source="../../branding/wallpaper.c png.py"
+sha256sums="SKIP SKIP"
+split=
+build() {
+	cd "$SRC"
+	gcc -O2 -fopenmp -o wallpaper wallpaper.c -lm
+	for size in "1920 1080" "1920 1200" "2560 1440" "3440 1440" "3840 2160"; do
+		for look in dark light; do
+			./wallpaper $look $size | python3 png.py > "$look-$(echo $size | tr ' ' x).png"
+		done
+	done
+}
+package() {
+	mkdir -p "$PKG/usr/share/backgrounds/bishop"
+	cp "$SRC"/*.png "$PKG/usr/share/backgrounds/bishop/"
+	ln -s dark-3840x2160.png "$PKG/usr/share/backgrounds/bishop/dark.png"
+	ln -s light-3840x2160.png "$PKG/usr/share/backgrounds/bishop/light.png"
+}
+finish() { :; }

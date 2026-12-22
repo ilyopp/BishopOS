@@ -7,3 +7,9 @@ makedepends="binutils gcc gnumake linux-headers glibc-dev meson ninja pkgconf"
 source="seatd-$version.tar.gz::https://git.sr.ht/~kennylevinsen/seatd/archive/$version.tar.gz"
 sha256sums="302564d54d8e28191fadfd734f2675ecb0c9e0615a58011b89ef15dfa4dbaa96"
 options="-Dlibseat-logind=disabled -Dlibseat-seatd=enabled -Dlibseat-builtin=enabled -Dserver=enabled -Dman-pages=disabled -Dexamples=disabled"
+package() {
+	top
+	DESTDIR="$PKG" ninja -C build install
+	mkdir -p "$PKG/etc/svc"
+	printf 'command=/usr/bin/seatd\ncommand_args="-g video"\n' > "$PKG/etc/svc/seatd"
+}
