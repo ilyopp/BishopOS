@@ -119,15 +119,15 @@ test: all
 	LIBC_LIBS="$(abspath $(LIBS))" BIN=$(abspath $(O)/bin) sh tests/run.sh
 
 install: all $(O)/crti.o $(O)/crtn.o $(O)/runmain.o
-	mkdir -p $(DESTDIR)/bin $(DESTDIR)/sbin $(DESTDIR)/usr/bin $(DESTDIR)/usr/include $(DESTDIR)/usr/lib/tcc/include
+	mkdir -p $(DESTDIR)/bin $(DESTDIR)/sbin $(DESTDIR)/usr/bin $(DESTDIR)/usr/lib/bishop/include $(DESTDIR)/usr/lib/tcc/include
 	mkdir -p $(DESTDIR)/usr/src/bishop/tcc
 	cp -a $(O)/bin/* $(DESTDIR)/bin/
 	cp $(O)/sbin/init $(DESTDIR)/sbin/init
 	cp $(O)/tcc $(DESTDIR)/usr/bin/tcc
 	ln -sf tcc $(DESTDIR)/usr/bin/cc
-	cp -a libc/include/* $(DESTDIR)/usr/include/
-	cp $(O)/libc.a $(O)/crti.o $(O)/crtn.o $(DESTDIR)/usr/lib/
-	cp $(CRT0) $(DESTDIR)/usr/lib/crt1.o
+	cp -a libc/include/* $(DESTDIR)/usr/lib/bishop/include/
+	cp $(O)/libc.a $(O)/crti.o $(O)/crtn.o $(DESTDIR)/usr/lib/bishop/
+	cp $(CRT0) $(DESTDIR)/usr/lib/bishop/crt1.o
 	cp $(RT) $(O)/runmain.o $(DESTDIR)/usr/lib/tcc/
 	cp -a tcc/include/* $(DESTDIR)/usr/lib/tcc/include/
 	cp -a libc bsh bpk cmd init tests recipes native.mk $(DESTDIR)/usr/src/bishop/

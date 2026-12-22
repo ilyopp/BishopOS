@@ -11,8 +11,8 @@ and builds them with `make`, a from-scratch implementation in `cmd/make.c`.
 | `/usr/bin/cc` | link to `tcc` |
 | `/bin/make` | make |
 | `/bin/sh` | link to `bsh`, used by make recipes and `#!/bin/sh` scripts |
-| `/usr/include` | libc headers |
-| `/usr/lib` | `crt1.o`, `crti.o`, `crtn.o`, `libc.a` |
+| `/usr/lib/bishop/include` | headers of Bishop's libc |
+| `/usr/lib/bishop` | `crt1.o`, `crti.o`, `crtn.o`, `libc.a` |
 | `/usr/lib/tcc` | compiler headers (`stdarg.h`, `stddef.h`…), `libtcc1.a`, `runmain.o` |
 | `/usr/src/bishop` | sources of libc, bsh, the commands, init and tcc, the tests and `native.mk` |
 

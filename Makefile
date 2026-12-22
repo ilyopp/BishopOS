@@ -146,11 +146,11 @@ build/usr/bin/tcc: $(TCC_SRC) $(CRT0) out/libc.a
 
 $(SYSROOT)/.stamp: out/libc.a $(CRT0) build/crt/crti.o build/crt/crtn.o $(LIBC_HDR) $(wildcard tcc/include/*.h)
 	rm -rf $(SYSROOT)
-	mkdir -p $(SYSROOT)/usr/lib/tcc
-	cp -r libc/include $(SYSROOT)/usr/include
+	mkdir -p $(SYSROOT)/usr/lib/tcc $(SYSROOT)/usr/lib/bishop
+	cp -r libc/include $(SYSROOT)/usr/lib/bishop/include
 	cp -r tcc/include $(SYSROOT)/usr/lib/tcc/include
-	cp out/libc.a build/crt/crti.o build/crt/crtn.o $(SYSROOT)/usr/lib/
-	cp $(CRT0) $(SYSROOT)/usr/lib/crt1.o
+	cp out/libc.a build/crt/crti.o build/crt/crtn.o $(SYSROOT)/usr/lib/bishop/
+	cp $(CRT0) $(SYSROOT)/usr/lib/bishop/crt1.o
 	touch $@
 
 $(SYSROOT)/usr/lib/tcc/libtcc1.a: build/tcc-cross $(SYSROOT)/.stamp $(wildcard tcc/lib/*)
@@ -237,7 +237,7 @@ $(STAGE)/.stamp: $(BINS) $(BOOTBIN) build/usr/bin/tcc $(SYSROOT)/usr/lib/tcc/lib
 	cp -a build/rootfs/bin $(STAGE)/
 	ln -sf bsh $(STAGE)/bin/sh
 	cp build/rootfs/sbin/init $(STAGE)/sbin/init
-	cp -a $(SYSROOT)/usr/include $(SYSROOT)/usr/lib $(STAGE)/usr/
+	cp -a $(SYSROOT)/usr/lib $(STAGE)/usr/
 	cp build/usr/bin/tcc $(STAGE)/usr/bin/tcc
 	ln -sf tcc $(STAGE)/usr/bin/cc
 	cp --parents $(SRC_TREE) $(STAGE)/usr/src/bishop/

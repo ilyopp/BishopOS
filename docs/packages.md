@@ -312,7 +312,7 @@ restarts itself on the new binary and keeps its shell, so `/` can still be remou
 |---------|---------|
 | `filesystem` | directory layout, `/etc/bpk.conf`, `/etc/os-release` |
 | `bpk-keys` | keys of the Debian, Arch and Alpine archives, default foreign sources |
-| `libc` | `/usr/include`, `/usr/lib/libc.a`, start files |
+| `libc` | `/usr/lib/bishop`: headers, `libc.a`, start files |
 | `bsh` | `/bin/bsh`, `/bin/sh` |
 | `utils` | every command in `cmd/` except make, bpk and bedit |
 | `make`, `bpk`, `bedit`, `init` | one program each |
