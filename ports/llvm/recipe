@@ -20,7 +20,9 @@ build() {
 		-DLLVM_INCLUDE_TESTS=OFF -DLLVM_INCLUDE_BENCHMARKS=OFF -DLLVM_INCLUDE_EXAMPLES=OFF -DLLVM_INCLUDE_DOCS=OFF \
 		-DLLVM_INSTALL_UTILS=ON -DLLVM_PARALLEL_LINK_JOBS=1 -DCLANG_INCLUDE_TESTS=OFF -DCLANG_ENABLE_ARCMT=OFF \
 		-DCLANG_ENABLE_STATIC_ANALYZER=OFF -DCLANG_DEFAULT_PIE_ON_LINUX=ON
-	cmake --build build
+	memory=$(awk '/^MemTotal/ { print int($2 / 2200000) }' /proc/meminfo)
+	[ "$memory" -lt "${JOBS:-1}" ] || memory=${JOBS:-1}
+	cmake --build build -j "$memory"
 }
 finish() {
 	mkdir -p "$PKG.libs/usr/lib"

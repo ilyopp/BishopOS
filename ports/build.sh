@@ -51,7 +51,7 @@ for port; do
 			{ tail "$work/log/$port.root" >&2; exit 1; }
 	fi
 	echo "building $port"
-	if ! unshare -r -m -n -p -f sh "$ports/inside.sh" "$root" "$lower" "$ports" "$port" "$BPK_SOURCES" > "$work/log/$port" 2>&1; then
+	if ! nice -n 10 unshare -r -m -n -p -f sh "$ports/inside.sh" "$root" "$lower" "$ports" "$port" "$BPK_SOURCES" > "$work/log/$port" 2>&1; then
 		tail -30 "$work/log/$port" >&2
 		echo "$port failed, see $work/log/$port" >&2
 		exit 1
