@@ -17,7 +17,8 @@ hi 2.0
 bpk: file://W/pub: the package list is older than the one already accepted, it is ignored
 3 packages indexed
 downloading hi-3.0-1.bpk
-bpk: root.../hi-3.0-1.bpk: checksum does not match the repository index
+bpk: file:.../hi-3.0-1.bpk: does not match the signed list
+bpk: hi-3.0-1.bpk: not available
 hi 2.0
 bpk: file://W/pub: download failed, the previous package list stays
 bpk: nothere: not a bpk secret key
