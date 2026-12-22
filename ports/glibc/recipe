@@ -27,6 +27,7 @@ package() {
 	echo 'include /etc/ld.so.conf.d/*.conf' > "$PKG/etc/ld.so.conf"
 	sed -i '1s@/bin/bash@/bin/sh@;/RTLDLIST=/s@/usr@@g' "$PKG/usr/bin/ldd"
 	printf 'passwd: files\ngroup: files\nshadow: files\nhosts: files dns\nnetworks: files\nprotocols: files\nservices: files\n' > "$PKG/etc/nsswitch.conf"
+	I18NPATH=$PKG/usr/share/i18n localedef --prefix="$PKG" --no-archive -c -i C -f UTF-8 C.UTF-8 || [ -d "$PKG/usr/lib/locale/C.utf8" ]
 	mv "$PKG/usr/share/i18n" "$PKG.locales/usr/share/"
 	rm -f "$PKG/etc/ld.so.cache" "$PKG/usr/lib/libmemusage.so" "$PKG/usr/lib/libpcprofile.so"
 	mkdir -p "$PKG/usr/lib/bpk/post"

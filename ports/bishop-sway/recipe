@@ -3,14 +3,16 @@ name=bishop-sway
 version=0.1
 desc="Bishop's Sway desktop: compositor, terminal, launcher and settings"
 depends="sway foot fuzzel swaybg seatd wallpaper font-dejavu xkeyboard-config"
-source="config start"
-sha256sums="SKIP SKIP"
+source="config start status"
+sha256sums="SKIP SKIP SKIP"
 split=
 build() { :; }
 package() {
 	mkdir -p "$PKG/etc/sway" "$PKG/usr/bin" "$PKG/etc/svc"
 	cp "$SRC/config" "$PKG/etc/sway/bishop"
 	cp "$SRC/start" "$PKG/usr/bin/bishop-sway"
-	chmod 755 "$PKG/usr/bin/bishop-sway"
+	mkdir -p "$PKG/usr/lib/bishop-sway"
+	cp "$SRC/status" "$PKG/usr/lib/bishop-sway/"
+	chmod 755 "$PKG/usr/bin/bishop-sway" "$PKG/usr/lib/bishop-sway/status"
 }
 finish() { :; }

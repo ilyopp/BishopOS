@@ -58,7 +58,7 @@ bindcode {
 bar {
 	position top
 	font pango:DejaVu Sans 10
-	status_command while date '+%d/%m  %H:%M'; do sleep 10; done
+	status_command /usr/lib/bishop-sway/status
 	colors {
 		background #0d0e0f
 		statusline #c3c6c8

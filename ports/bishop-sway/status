@@ -1,0 +1,9 @@
+#!/bin/sh
+while :; do
+	text=
+	for b in /sys/class/power_supply/*; do
+		[ -r "$b/capacity" ] && read -r level < "$b/capacity" && text="$level %   "
+	done
+	date "+$text%d/%m   %H:%M"
+	sleep 5
+done
