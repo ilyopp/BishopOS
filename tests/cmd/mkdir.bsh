@@ -1,0 +1,1 @@
+umask 022; mkdir -m 700 -p a/b/c; stat -c '%a %n' a a/b a/b/c; mkdir a 2>&1; mkdir -p a/b/c/; mkdir -m u=rwx,go= d; stat -c %a d; mkdir -pm755 e/f x 'sp ace'; ls; umask 077; mkdir g; stat -c %a g; echo > file; mkdir -p file 2>&1; mkdir -pv v/w; mkdir -m z q 2>&1

@@ -36,7 +36,7 @@ conf() {
 
 setup() {
 	meson setup --prefix=/usr --sysconfdir=/etc --localstatedir=/var --libdir=lib --libexecdir=lib --buildtype=plain \
-		--wrap-mode=nodownload -Db_pie=true "$@" build
+		--wrap-mode=nodownload -Db_pie=true -Dwerror=false "$@" build
 }
 
 build() {

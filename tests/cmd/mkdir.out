@@ -1,0 +1,15 @@
+755 a
+755 a/b
+700 a/b/c
+mkdir: a: File exists
+700
+a
+d
+e
+sp ace
+x
+700
+mkdir: file: File exists
+mkdir: created directory 'v'
+mkdir: created directory 'v/w'
+usage: mkdir [-pv] [-m MODE] DIR...
