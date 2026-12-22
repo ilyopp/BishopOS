@@ -1,0 +1,31 @@
+. "$RECIPE/../common.sh"
+name=gcc
+version=16.2.0
+desc="GNU C and C++ compilers"
+depends="gcc-libs glibc-dev binutils gmp mpfr mpc zlib"
+makedepends="gcc gnumake binutils linux-headers glibc-dev gmp-dev mpfr-dev mpc-dev zlib-dev"
+source="https://ftp.gnu.org/gnu/gcc/gcc-$version/gcc-$version.tar.xz"
+sha256sums="e6738e29597f733270731aa90600f37ffdc045079dfc27ec7e8192cc81085c3e"
+split=libs
+depends_libs=glibc
+build() {
+	cd "$SRC/gcc-$version"
+	sed -i '/m64=/s/lib64/lib/' gcc/config/i386/t-linux64
+	mkdir obj && cd obj
+	export CFLAGS="-O2 -pipe" CXXFLAGS="-O2 -pipe"
+	../configure --prefix=/usr --libexecdir=/usr/lib --build=$triplet --with-system-zlib --enable-languages=c,c++ \
+		--enable-default-pie --enable-default-ssp --enable-host-pie --disable-multilib --disable-fixincludes --disable-nls \
+		--disable-bootstrap --enable-linker-build-id --with-linker-hash-style=gnu --enable-lto --disable-libssp
+	make MAKEINFO=true
+}
+package() {
+	cd "$SRC/gcc-$version/obj"
+	make MAKEINFO=true DESTDIR="$PKG" install
+	mkdir -p "$PKG.libs/usr/lib" "$PKG/usr/share/gdb/auto-load/usr/lib"
+	for l in libgcc_s libstdc++ libgomp libatomic libitm libquadmath libasan libubsan liblsan libtsan libhwasan; do
+		for f in "$PKG/usr/lib/$l".so.*; do
+			case $f in *-gdb.py) mv "$f" "$PKG/usr/share/gdb/auto-load/usr/lib/" ;; *'*'*) ;; *) mv "$f" "$PKG.libs/usr/lib/" ;; esac
+		done
+	done
+	find "$PKG.libs" -type f -name '*.so*' | while read -r f; do strip --strip-unneeded "$f"; done
+}

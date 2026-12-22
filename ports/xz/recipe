@@ -1,0 +1,8 @@
+. "$RECIPE/../common.sh"
+name=xz
+version=5.8.5
+desc="LZMA compression library"
+depends="glibc"
+makedepends="binutils gcc make linux-headers glibc-dev autoconf automake libtool gettext-dev"
+source="https://github.com/tukaani-project/xz/archive/refs/tags/v$version/xz-$version.tar.gz"
+sha256sums="bb8cd43164df8cc54ed3359a66a78e8805a1fed0d40c7bac04ba89fac837c4f1"

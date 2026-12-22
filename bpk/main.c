@@ -2309,18 +2309,22 @@ static const char *phase1 =
 	"echo \"source=$source\"\n"
 	"echo \"split=$split\"\n"
 	"echo \"devdepends=$devdepends\"\n"
+	"for s in $split; do eval \"echo \\\"depends_$s=\\$depends_$s\\\"\"; done\n"
 	"echo \"sha256sums=$sha256sums\"\n";
 
 static const char *phase2 =
 	"set -e\n"
 	"build() { :; }\n"
 	"package() { :; }\n"
+	"finish() { :; }\n"
 	". \"$RECIPE/recipe\"\n"
 	"cd \"$SRC\"\n"
 	"build\n"
 	"cd \"$SRC\"\n"
 	"package\n"
-	"[ \"$split\" = dev ] || exit 0\n"
+	"cd \"$PKG\"\n"
+	"finish\n"
+	"case \" $split \" in *' dev '*) ;; *) exit 0 ;; esac\n"
 	"cd \"$PKG\"\n"
 	"for f in usr/include usr/lib/pkgconfig usr/share/pkgconfig usr/lib/cmake usr/share/cmake usr/share/aclocal \\\n"
 	"	usr/share/gir-1.0 usr/share/vala usr/lib/*.a usr/lib/*.so usr/bin/*-config; do\n"
@@ -2416,15 +2420,17 @@ static void write_package(struct pkg *p, const char *tree, const char *outdir, i
 static int cmd_build(int argc, char **argv)
 {
 	const char *outdir = ".";
-	char *recipe, *work, *src, *pkgdir, *devdir, *vars_path, *vars, *srcs, *sums;
+	char *recipe, *work, *src, *pkgdir, *vars_path, *vars, *srcs, *sums;
 	char **srcv, **sumv;
-	int nsrc, nsum, i, zip = 0;
+	int nsrc, nsum, i, zip = 0, only_sources = 0;
 	struct pkg *p;
 	const char *tmpdir = getenv("TMPDIR");
 	while (argc > 1) {
 		int used = 1;
 		if (!strcmp(argv[0], "-z"))
 			zip = 1;
+		else if (!strcmp(argv[0], "-s"))
+			only_sources = 1;
 		else if (argc > 2 && !strcmp(argv[0], "-o")) {
 			outdir = argv[1];
 			used = 2;
@@ -2434,7 +2440,7 @@ static int cmd_build(int argc, char **argv)
 		argv += used;
 	}
 	if (argc != 1)
-		die("usage: bpk build [-z] [-o dir] recipe-dir");
+		die("usage: bpk build [-s] [-z] [-o dir] recipe-dir");
 	mkdir_p(outdir, 0755);
 	recipe = realpath(argv[0], NULL);
 	if (!recipe)
@@ -2449,7 +2455,6 @@ static int cmd_build(int argc, char **argv)
 	work = make_temp_dir(tmpdir && *tmpdir ? tmpdir : "/tmp");
 	src = fmt("%s/src", work);
 	pkgdir = fmt("%s/pkg", work);
-	devdir = fmt("%s/pkg.dev", work);
 	vars_path = fmt("%s/vars", work);
 	mkdir_p(src, 0755);
 	mkdir_p(pkgdir, 0755);
@@ -2490,7 +2495,7 @@ static int cmd_build(int argc, char **argv)
 		die("recipe: invalid or missing version");
 	if (!valid_release(p->release))
 		die("recipe: release must be a number");
-	for (i = 0; i < p->nmakedepends && !force; i++) {
+	for (i = 0; i < p->nmakedepends && !force && !only_sources; i++) {
 		char *dbdir = fmt("%s/" DB_DIR "/installed", root);
 		struct stat st;
 		struct pkg *d;
@@ -2516,7 +2521,7 @@ static int cmd_build(int argc, char **argv)
 		if (strcmp(sumv[i], "SKIP") && strcmp(sumv[i], hex))
 			die("%s: checksum mismatch", srcv[i]);
 		if (is_archive(base)) {
-			char *a[] = { "tar", "-xf", path, "-C", src, NULL };
+			char *a[] = { "tar", "-xf", path, "--no-same-owner", "-C", src, NULL };
 			if (run(a, NULL))
 				die("%s: cannot extract", srcv[i]);
 		} else {
@@ -2525,6 +2530,10 @@ static int cmd_build(int argc, char **argv)
 			free(dst);
 		}
 		free(path);
+	}
+	if (only_sources) {
+		rm_rf(work);
+		return 0;
 	}
 	{
 		char *a[] = { "sh", "-c", (char *)phase2, NULL };
@@ -2535,22 +2544,36 @@ static int cmd_build(int argc, char **argv)
 		}
 	}
 	write_package(p, pkgdir, outdir, zip);
-	if (access(devdir, F_OK) == 0) {
-		struct pkg *d = calloc(1, sizeof *d);
-		if (!d)
-			die("out of memory");
-		d->name = fmt("%s-dev", p->name);
-		d->version = xstrdup(p->version);
-		d->release = xstrdup(p->release);
-		d->desc = fmt("%s (files to build with it)", p->desc);
-		{
-			char *extra = var_value(vars, "devdepends"), *all = fmt("%s %s", p->name, extra);
-			d->depends = split_words(all, &d->ndepends);
-			free(extra);
-			free(all);
+	{
+		char *list = var_value(vars, "split"), **part;
+		int n, dev;
+		part = split_words(list, &n);
+		for (i = 0; i < n; i++) {
+			char *tree = fmt("%s/pkg.%s", work, part[i]), *key = fmt("depends_%s", part[i]), *extra, *all;
+			struct pkg *d;
+			if (access(tree, F_OK) == 0) {
+				if (!(d = calloc(1, sizeof *d)))
+					die("out of memory");
+				dev = !strcmp(part[i], "dev");
+				d->name = fmt("%s-%s", p->name, part[i]);
+				if (!valid_name(d->name))
+					die("recipe: invalid part name %s", part[i]);
+				d->version = xstrdup(p->version);
+				d->release = xstrdup(p->release);
+				d->desc = fmt("%s (%s)", p->desc, dev ? "files to build with it" : part[i]);
+				extra = var_value(vars, dev ? "devdepends" : key);
+				all = fmt("%s %s", dev ? p->name : "", extra);
+				d->depends = split_words(all, &d->ndepends);
+				write_package(d, tree, outdir, zip);
+				free(extra);
+				free(all);
+				free_pkg(d);
+			}
+			free(tree);
+			free(key);
 		}
-		write_package(d, devdir, outdir, zip);
-		free_pkg(d);
+		free_words(part, n);
+		free(list);
 	}
 	rm_rf(work);
 	free(vars);
@@ -2563,7 +2586,6 @@ static int cmd_build(int argc, char **argv)
 	free(work);
 	free(src);
 	free(pkgdir);
-	free(devdir);
 	free(vars_path);
 	return 0;
 }

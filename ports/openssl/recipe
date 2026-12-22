@@ -1,0 +1,17 @@
+. "$RECIPE/../common.sh"
+name=openssl
+version=3.5.10
+desc="TLS and cryptography"
+depends="glibc ca-certificates"
+makedepends="binutils gcc make linux-headers glibc-dev perl"
+source="https://github.com/openssl/openssl/releases/download/openssl-$version/openssl-$version.tar.gz"
+sha256sums="809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03"
+conf() {
+	perl ./Configure --prefix=/usr --openssldir=/etc/ssl --libdir=lib shared no-tests linux-x86_64 $CFLAGS $LDFLAGS
+}
+
+package() {
+	cd "$SRC/openssl-$version"
+	make DESTDIR="$PKG" install_sw install_ssldirs
+	rm -f "$PKG"/usr/lib/*.a
+}

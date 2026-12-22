@@ -1,0 +1,9 @@
+. "$RECIPE/../common.sh"
+name=autoconf
+version=2.73
+desc="Makes configure scripts"
+depends="perl m4"
+makedepends="make perl m4"
+source="https://ftp.gnu.org/gnu/autoconf/autoconf-$version.tar.gz"
+sha256sums="259ddfa3bddc799cfb81489cc0f17dfdf1bd6d1505dda53c0f45ff60d6a4f9a7"
+split=

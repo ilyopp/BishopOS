@@ -1,0 +1,16 @@
+. "$RECIPE/../common.sh"
+name=linux-headers
+version=6.18.67
+desc="Kernel headers for programs"
+makedepends="gcc gnumake binutils"
+source="https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-$version.tar.xz"
+sha256sums="5101aecb9198c8153f6915b5f5186333b8e5f01b7f19ae465f39c14dc3a0a54c"
+split=
+build() { :; }
+package() {
+	cd "$SRC/linux-$version"
+	make ARCH=x86 HOSTCC=gcc headers
+	mkdir -p "$PKG/usr"
+	cp -r usr/include "$PKG/usr/"
+	find "$PKG/usr/include" -type f ! -name '*.h' | while read -r f; do rm "$f"; done
+}

@@ -22,7 +22,7 @@ source. A misspelled name gets suggestions. `-y` answers yes to every question, 
 
 | Command | Effect |
 |---------|--------|
-| `bpk build [-z] [-o dir] recipe-dir` | runs the recipe and writes `name-version-release.bpk` (`-z`: compressed) |
+| `bpk build [-s] [-z] [-o dir] recipe-dir` | runs the recipe and writes `name-version-release.bpk` (`-z`: compressed; `-s`: only downloads and checks the sources) |
 | `bpk index dir` | writes `dir/INDEX`, the list of packages a repository offers |
 | `bpk install name...` | installs packages from the repositories, dependencies first |
 | `bpk install file.bpk...` | installs package files directly |
@@ -231,8 +231,10 @@ package() {
   the file name). Each is checked against `sha256sums`; `SKIP` skips the check, but never for a download.
   Archives (`.tar`, `.tar.gz`, `.tar.xz`, `.tar.zst`…) are extracted into `$SRC`, other files are copied there.
   Downloads are kept in `/var/cache/bpk/sources` (`~/.cache/bpk/sources` for a user, or `$BPK_SOURCES`).
+- `finish`, if the recipe defines it, runs in `$PKG` after `package`.
 - `split=dev` moves headers, static libraries, `.so` links, `pkg-config`, CMake and similar files into a second
-  package, `NAME-dev`, which needs `NAME` and the packages of `devdepends`.
+  package, `NAME-dev`, which needs `NAME` and the packages of `devdepends`. Any other word PART of `split` makes
+  a package `NAME-PART` from what the recipe puts in `$PKG.PART`; it needs the packages of `depends_PART`.
 - `build` and `package` run in `$SRC`. Everything placed under `$PKG` becomes the package.
 - `backup` lists configuration files. If the installed copy was changed, an upgrade keeps it and writes the
   new one next to it as `.bpknew`; a removal keeps it as `.bpksave`.

@@ -1,0 +1,18 @@
+. "$RECIPE/../common.sh"
+name=python
+version=3.14.11
+desc="Python language"
+depends="glibc zlib expat libffi openssl ncurses"
+makedepends="binutils gcc make linux-headers glibc-dev zlib-dev expat-dev libffi-dev openssl-dev ncurses-dev pkgconf"
+source="https://www.python.org/ftp/python/$version/Python-$version.tar.xz"
+sha256sums="700b6544c39dab58dcde2d9358e77a3408995aa1bf9fa6eb51105432fe4e6335"
+dir=Python-3.14.11
+split=
+options="--enable-shared --with-system-expat --with-ensurepip=no --without-static-libpython"
+finish() {
+	rm -rf usr/share/man usr/lib/python3.14/test usr/lib/python3.14/idlelib usr/lib/python3.14/turtledemo
+	find . -name __pycache__ -type d -prune | while read -r d; do rm -r "$d"; done
+	find . -type f -name '*.so*' | while read -r f; do strip --strip-unneeded "$f"; done
+	strip usr/bin/python3.14
+	ln -sf python3 usr/bin/python
+}

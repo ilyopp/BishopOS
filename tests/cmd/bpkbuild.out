@@ -4,6 +4,7 @@ bpk: file://W/up/none.tar: download failed
 bpk: file://W/up/lib-1.tar.gz: give the file a name with NAME::URL
 out/lib-1-1.bpk
 out/lib-dev-1-1.bpk
+out/lib-extra-1-1.bpk
 -lib.tar.gz
 same
 ./
@@ -25,7 +26,8 @@ usr/lib/pkgconfig/f.pc
 name = lib-dev
 desc = A library (files to build with it)
 depends = lib other-dev
-3 packages indexed
+usr/e
+4 packages indexed
 bpk: file://W/one: download failed, the previous package list stays
 downloading base-1-1.bpk
 bpk: file://W/one/base-1-1.bpk: download failed

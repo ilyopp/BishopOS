@@ -1,0 +1,11 @@
+. "$RECIPE/../common.sh"
+name=zlib
+version=1.4
+desc="Compression library"
+depends="glibc"
+makedepends="binutils gcc make linux-headers glibc-dev"
+source="https://zlib.net/fossils/zlib-$version.tar.gz"
+sha256sums="02dd159783677a749c04adbdd02b55b8a2bcc7e054f51b76b549199a916ad584"
+conf() {
+	CHOST=$triplet ./configure --prefix=/usr --libdir=/usr/lib --shared
+}

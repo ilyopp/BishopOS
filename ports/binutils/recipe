@@ -1,0 +1,22 @@
+. "$RECIPE/../common.sh"
+name=binutils
+version=2.47
+desc="Assembler, linker and tools for binaries"
+depends="glibc zlib"
+makedepends="gcc gnumake binutils linux-headers glibc-dev zlib-dev"
+source="https://ftp.gnu.org/gnu/binutils/binutils-$version.tar.xz"
+sha256sums="154ab23b60070e8f27013c22977f1129425d67d1e8acd6e13010e617811e4cff"
+build() {
+	enter
+	mkdir obj && cd obj
+	../configure --prefix=/usr --sysconfdir=/etc --build=$triplet --enable-ld=default --enable-plugins --enable-shared \
+		--disable-werror --enable-64-bit-bfd --enable-new-dtags --with-system-zlib --enable-default-hash-style=gnu \
+		--disable-gprofng --disable-nls --disable-static
+	make tooldir=/usr MAKEINFO=true
+}
+package() {
+	cd "$SRC/$name-$version/obj"
+	make tooldir=/usr MAKEINFO=true DESTDIR="$PKG" install
+	mkdir -p "$PKG/usr/lib/bfd-plugins"
+	ln -s ../gcc/$triplet/16.2.0/liblto_plugin.so "$PKG/usr/lib/bfd-plugins/liblto_plugin.so"
+}

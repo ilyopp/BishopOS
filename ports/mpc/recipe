@@ -1,0 +1,9 @@
+. "$RECIPE/../common.sh"
+name=mpc
+version=1.4.1
+desc="Complex numbers of any precision"
+depends="mpfr"
+makedepends="binutils gcc make linux-headers glibc-dev mpfr-dev"
+devdepends="mpfr-dev"
+source="https://ftp.gnu.org/gnu/mpc/mpc-$version.tar.xz"
+sha256sums="91204cd32f164bd3b7c992d4a6a8ce6519511aadab30f78b6982d0bf8d73e931"

@@ -1,0 +1,17 @@
+. "$RECIPE/../common.sh"
+name=zstd
+version=1.6.0
+desc="Zstandard compression library"
+depends="glibc"
+makedepends="binutils gcc make linux-headers glibc-dev"
+source="zstd-$version.tar.gz::https://github.com/facebook/zstd/archive/v$version.tar.gz"
+sha256sums="289bb207935e5b4f241239f9832e665fa6b9636c3f87f479e125371e13842b8e"
+build() {
+	enter
+	make -C lib CC=gcc CFLAGS="$CFLAGS" LDFLAGS="$LDFLAGS" PREFIX=/usr libzstd
+}
+
+package() {
+	cd "$SRC/$name-$version"
+	make -C lib PREFIX=/usr DESTDIR="$PKG" install-shared install-includes install-pc
+}

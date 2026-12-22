@@ -1,0 +1,9 @@
+. "$RECIPE/../common.sh"
+name=gettext
+version=1.0
+desc="Translations of programs"
+depends="glibc gcc-libs"
+makedepends="binutils gcc make linux-headers glibc-dev"
+source="https://ftp.gnu.org/gnu/gettext/gettext-$version.tar.xz"
+sha256sums="71132a3fb71e68245b8f2ac4e9e97137d3e5c02f415636eb508ae607bc01add7"
+options="--disable-java --disable-csharp --without-emacs --with-included-gettext --with-included-libunistring --with-included-libxml"

@@ -4,9 +4,9 @@ echo 'int f(void);' > up/lib-1/src/f.h; echo code > up/lib-1/src/f.so.1
 tar -czf up/lib-1.tar.gz -C up lib-1
 sum=$(sha256sum up/lib-1.tar.gz | cut -d' ' -f1)
 w() {
-	printf '%s\n' name=lib version=1 'desc="A library"' depends=base devdepends=other-dev split=dev "source=\"$1\"" "sha256sums=\"$2\"" \
+	printf '%s\n' name=lib version=1 'desc="A library"' depends=base devdepends=other-dev 'split="dev extra"' depends_extra=base "source=\"$1\"" "sha256sums=\"$2\"" \
 		'package() {' '	cd lib-1/src; mkdir -p "$PKG/usr/include" "$PKG/usr/lib/pkgconfig"; cp f.h "$PKG/usr/include/"' \
-		'	cp f.so.1 "$PKG/usr/lib/libf.so.1"; ln -s libf.so.1 "$PKG/usr/lib/libf.so"; echo x > "$PKG/usr/lib/pkgconfig/f.pc"; }' > r/lib/recipe
+		'	cp f.so.1 "$PKG/usr/lib/libf.so.1"; ln -s libf.so.1 "$PKG/usr/lib/libf.so"; echo x > "$PKG/usr/lib/pkgconfig/f.pc"; mkdir -p "$PKG.extra/usr"; echo e > "$PKG.extra/usr/e"; }' > r/lib/recipe
 }
 w "file://$PWD/up/lib-1.tar.gz" SKIP; bpk build -o out r/lib 2>&1 | sed "s|$PWD|W|"
 w "file://$PWD/up/lib-1.tar.gz" $(echo $sum | tr 0-9a-f 1-9a-f0); bpk build -o out r/lib 2>&1 | sed "s|$PWD|W|;s/it is .*/it is X/"; ls cache
@@ -17,7 +17,7 @@ ls cache | cut -c17-
 mv up/lib-1.tar.gz up/gone; mkdir again; bpk build -z -o again r/lib > /dev/null
 cmp out/lib-1-1.bpk again/lib-1-1.bpk && cmp out/lib-dev-1-1.bpk again/lib-dev-1-1.bpk && echo same
 tar -tf out/lib-1-1.bpk | sort; tar -tf out/lib-dev-1-1.bpk | sort
-mkdir x; tar -xf out/lib-dev-1-1.bpk -C x; cat x/.PKGINFO | grep -E '^(name|depends|desc)'
+mkdir x; tar -xf out/lib-dev-1-1.bpk -C x; cat x/.PKGINFO | grep -E '^(name|depends|desc)'; tar -tf out/lib-extra-1-1.bpk | grep usr/e
 printf '%s\n' name=base version=1 'package() { mkdir -p "$PKG/etc"; echo b > "$PKG/etc/b"; }' > r/recipe; bpk build -z -o out r > /dev/null
 mkdir -p root/etc/bpk/keys/bishop; bpk keygen key > root/etc/bpk/keys/bishop/k.pub
 cp out/*.bpk two/; bpk index two; bpk sign key two > /dev/null

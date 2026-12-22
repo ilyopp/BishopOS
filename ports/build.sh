@@ -1,0 +1,45 @@
+#!/bin/sh
+set -e
+umask 022
+ports=$(cd "$(dirname "$0")" && pwd)
+work=${BISHOP_WORK:-$HOME/.cache/bishop}
+bishop=${BISHOP_BIN:-$ports/../build/rootfs/bin}
+seed=
+[ "$1" = --seed ] && { seed=1; shift; }
+[ $# -gt 0 ] || { echo "usage: build.sh [--seed] port..." >&2; exit 2; }
+export BPK_SOURCES=${BPK_SOURCES:-$HOME/.cache/bpk/sources}
+repo=$work/repo
+mkdir -p "$repo" "$work/log" "$work/roots" "$BPK_SOURCES"
+[ -f "$repo/INDEX" ] || : > "$repo/INDEX"
+base="filesystem bsh utils bpk glibc"
+
+for port; do
+	recipe=$ports/$port
+	[ -f "$recipe/recipe" ] || { echo "$port: no such port" >&2; exit 1; }
+	PATH=$bishop:$PATH "$bishop/bpk" build -s "$recipe"
+	root=$work/roots/$port
+	rm -rf "$root"
+	mkdir -p "$root/upper" "$root/work" "$root/tree" "$root/out"
+	if [ "$seed" ]; then
+		lower=$work/boot/sys
+	else
+		lower=$root/lower
+		mkdir -p "$lower"
+		needs=$(RECIPE=$recipe SRC=/ PKG=/ sh -c '. "$RECIPE/recipe" > /dev/null; echo "$makedepends"')
+		PATH=$bishop:$PATH "$bishop/bpk" -r "$lower" -R "$repo" -y install $base $needs > "$work/log/$port.root" 2>&1 ||
+			{ tail "$work/log/$port.root" >&2; exit 1; }
+	fi
+	echo "building $port"
+	if ! unshare -r -m -n -p -f sh "$ports/inside.sh" "$root" "$lower" "$ports" "$port" "$BPK_SOURCES" > "$work/log/$port" 2>&1; then
+		tail -30 "$work/log/$port" >&2
+		echo "$port failed, see $work/log/$port" >&2
+		exit 1
+	fi
+	mv "$root"/out/*.bpk "$repo/"
+	PATH=$bishop:$PATH "$bishop/bpk" index "$repo" > /dev/null
+	if [ "$seed" ]; then
+		PATH=$bishop:$PATH "$bishop/bpk" -f -r "$lower" -R "$repo" -y install "$port" > "$work/log/$port.root" 2>&1 ||
+			{ tail "$work/log/$port.root" >&2; exit 1; }
+	fi
+	rm -rf "$root"
+done
