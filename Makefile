@@ -22,7 +22,7 @@ BOOTCC  := gcc -Os -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fn
 BIOSCC  := $(BOOTCC) -m16 -march=i386 -mstringop-strategy=loop -fno-tree-loop-distribute-patterns
 LIVEESP  = EFI/BOOT/BOOTX64.EFI $(BOOT)/bishop-boot.efi EFI/BISHOP/KERNEL.EFI $(UKDIR)/arch/x86/boot/bzImage EFI/BISHOP/BOOT.CFG boot/live.cfg EFI/BISHOP/BACKDROP build/backdrop
 
-BINS     := build/rootfs/init build/rootfs/sbin/init build/rootfs/bin/bsh build/rootfs/bin/bpk $(CMDS:%=build/rootfs/bin/%) build/rootfs/bin/gunzip build/rootfs/bin/zcat build/rootfs/bin/unxz build/rootfs/bin/xzcat build/rootfs/bin/unzstd build/rootfs/bin/zstdcat build/rootfs/bin/sha384sum build/rootfs/bin/sha512sum build/rootfs/bin/sha1sum build/rootfs/bin/md5sum build/rootfs/bin/userdel build/rootfs/bin/usermod build/rootfs/bin/groupadd build/rootfs/bin/groupdel build/rootfs/bin/whoami build/rootfs/bin/swapoff build/rootfs/bin/pkill build/rootfs/bin/pidof build/rootfs/bin/killall build/rootfs/bin/chgrp build/rootfs/bin/mknod build/rootfs/bin/unlink build/rootfs/bin/base32 build/rootfs/bin/unexpand build/rootfs/bin/more build/rootfs/bin/egrep build/rootfs/bin/fgrep build/rootfs/bin/halt
+BINS     := build/rootfs/init build/rootfs/sbin/init build/rootfs/bin/bsh build/rootfs/bin/bpk $(CMDS:%=build/rootfs/bin/%) build/rootfs/bin/gunzip build/rootfs/bin/zcat build/rootfs/bin/unxz build/rootfs/bin/xzcat build/rootfs/bin/bunzip2 build/rootfs/bin/bzcat build/rootfs/bin/unzstd build/rootfs/bin/zstdcat build/rootfs/bin/sha384sum build/rootfs/bin/sha512sum build/rootfs/bin/sha1sum build/rootfs/bin/md5sum build/rootfs/bin/userdel build/rootfs/bin/usermod build/rootfs/bin/groupadd build/rootfs/bin/groupdel build/rootfs/bin/whoami build/rootfs/bin/swapoff build/rootfs/bin/pkill build/rootfs/bin/pidof build/rootfs/bin/killall build/rootfs/bin/chgrp build/rootfs/bin/mknod build/rootfs/bin/unlink build/rootfs/bin/base32 build/rootfs/bin/unexpand build/rootfs/bin/more build/rootfs/bin/egrep build/rootfs/bin/fgrep build/rootfs/bin/halt
 TCC_SRC  := $(wildcard tcc/*.c tcc/*.h) tcc/config.h
 SYSROOT  := $(CURDIR)/build/sysroot
 TCCDEFS  := -DONE_SOURCE=1 -w -fno-strict-aliasing
@@ -80,7 +80,7 @@ build/rootfs/bin/bpk: $(BPK_SRC) bpk/bpk.h bpk/source.h $(CRT0) out/libc.a $(LIB
 	mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) $(LDFLAGS) $(CRT0) $(BPK_SRC) out/libc.a -lgcc -o $@
 
-build/rootfs/bin/gzip build/rootfs/bin/xz build/rootfs/bin/zstd build/rootfs/bin/sha256sum: CFLAGS += -O2
+build/rootfs/bin/gzip build/rootfs/bin/xz build/rootfs/bin/zstd build/rootfs/bin/bzip2 build/rootfs/bin/sha256sum: CFLAGS += -O2
 
 build/libc/src/aes.o build/libc/src/pk.o build/libc/src/curve25519.o build/libc/src/chacha.o build/libc/src/sha512.o build/libc/src/hash.o: CFLAGS += -O2
 
@@ -89,6 +89,9 @@ build/rootfs/bin/gunzip build/rootfs/bin/zcat: build/rootfs/bin/gzip
 
 build/rootfs/bin/egrep build/rootfs/bin/fgrep: build/rootfs/bin/grep
 	ln -sf grep $@
+
+build/rootfs/bin/bunzip2 build/rootfs/bin/bzcat: build/rootfs/bin/bzip2
+	ln -sf bzip2 $@
 
 build/rootfs/bin/unxz build/rootfs/bin/xzcat: build/rootfs/bin/xz
 	ln -sf xz $@
@@ -194,6 +197,8 @@ test-tcc: sysroot $(TB)/libc.a $(TB)/libc/arch/x86_64/crt0.o
 	ln -sf grep $(TB)/bin/fgrep
 	ln -sf gzip $(TB)/bin/zcat
 	ln -sf xz $(TB)/bin/unxz
+	ln -sf bzip2 $(TB)/bin/bunzip2
+	ln -sf bzip2 $(TB)/bin/bzcat
 	ln -sf xz $(TB)/bin/xzcat
 	ln -sf zstd $(TB)/bin/unzstd
 	ln -sf zstd $(TB)/bin/zstdcat

@@ -1,0 +1,12 @@
+. "$RECIPE/../common.sh"
+name=cmake
+version=4.5.2
+desc="Build system"
+depends="gcc-libs openssl"
+makedepends="binutils gcc gnumake linux-headers glibc-dev openssl-dev"
+source="https://cmake.org/files/v4.5/cmake-$version.tar.gz"
+sha256sums="643d30d1e939eaf827a9a8c4f1ec3ff67c2f6df9f8b90dc523f2c37eb545a2a7"
+split=
+conf() {
+	./bootstrap --prefix=/usr --parallel="${JOBS:-2}" --no-qt-gui --datadir=share/cmake --docdir=share/doc/cmake --mandir=share/man
+}

@@ -1,0 +1,15 @@
+d8b32ec52bb530d518aaa0537b49ed65823f16293b0d5156eb8ffbd99add67af  -
+first stream
+aaaaaaaaaaaaaaaaaaaa second
+a
+a.bz2
+bunzip2: a: File exists
+a
+two.bz2: ok
+bzip2: unexpected end of file
+st=1
+bzip2: not in bzip2 format
+bzip2: compressing is not supported, use gzip
+bunzip2: a: unknown suffix, ignored
+dir/hello
+hi

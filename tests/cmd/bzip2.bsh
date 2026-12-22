@@ -1,0 +1,6 @@
+bzcat $TESTDATA/two.bz2 | sha256sum; bzcat $TESTDATA/two.bz2 | head -2
+cp $TESTDATA/two.bz2 a.bz2; bunzip2 -k a.bz2; ls; bunzip2 a.bz2 2>&1; bzip2 -df a.bz2; ls
+bzip2 -t $TESTDATA/two.bz2 2>&1 | sed 's|.*/||'
+head -c 90 $TESTDATA/two.bz2 | bzip2 -d 2>&1 > /dev/null; echo st=$?
+echo nothing | bzip2 -d 2>&1; bzip2 a 2>&1; bunzip2 a 2>&1
+tar -tf $TESTDATA/one.tar.bz2; tar -xjf $TESTDATA/one.tar.bz2; cat dir/hello

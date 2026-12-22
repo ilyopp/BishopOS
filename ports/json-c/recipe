@@ -1,0 +1,9 @@
+. "$RECIPE/../common.sh"
+name=json-c
+version=0.19
+desc="JSON in C"
+depends="glibc"
+makedepends="binutils gcc gnumake linux-headers glibc-dev cmake"
+source="https://s3.amazonaws.com/json-c_releases/releases/json-c-$version.tar.gz"
+sha256sums="37ad0249902e301bd9052bf712e511fcc6acff4ecaad4b5900aad9ce564e26de"
+cmake_options="-DBUILD_STATIC_LIBS=OFF -DBUILD_TESTING=OFF -DDISABLE_WERROR=ON -DBUILD_APPS=OFF"

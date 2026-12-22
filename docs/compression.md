@@ -7,6 +7,7 @@ Bishop reads the archive formats other systems ship software in, with tools writ
 | `gzip` | `.gz`, `.tgz` (several members, every header field; `--members` prints where each member ends) | `.gz`, levels 1-9 | `gunzip`, `zcat` |
 | `xz -d` | `.xz`, `.txz` (LZMA2, x86 and delta filters, CRC32/CRC64/SHA-256 checks, several blocks and streams) | — | `unxz`, `xzcat` |
 | `zstd -d` | `.zst`, `.tzst` (every block type, skippable frames, XXH64 checksum, windows up to 2 GiB) | — | `unzstd`, `zstdcat` |
+| `bzip2 -d` | `.bz2`, `.tbz2` (several streams, CRC checks) | — | `bunzip2`, `bzcat` |
 | `tar` | plain or compressed archives | plain or `-z` | |
 | `ar` | `.deb`, `.a` (GNU and BSD long names) | — | |
 
