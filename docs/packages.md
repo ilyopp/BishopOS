@@ -22,7 +22,7 @@ source. A misspelled name gets suggestions. `-y` answers yes to every question, 
 
 | Command | Effect |
 |---------|--------|
-| `bpk build [-o dir] recipe-dir` | runs the recipe and writes `name-version-release.bpk` |
+| `bpk build [-z] [-o dir] recipe-dir` | runs the recipe and writes `name-version-release.bpk` (`-z`: compressed) |
 | `bpk index dir` | writes `dir/INDEX`, the list of packages a repository offers |
 | `bpk install name...` | installs packages from the repositories, dependencies first |
 | `bpk install file.bpk...` | installs package files directly |
@@ -227,8 +227,12 @@ package() {
 }
 ```
 
-- Sources are files next to the recipe or absolute paths. Each is checked against `sha256sums` (`SKIP` skips
-  the check). Files ending in `.tar` are extracted into `$SRC`, others are copied there.
+- Sources are files next to the recipe, absolute paths or addresses (`https://…`, or `NAME::https://…` to choose
+  the file name). Each is checked against `sha256sums`; `SKIP` skips the check, but never for a download.
+  Archives (`.tar`, `.tar.gz`, `.tar.xz`, `.tar.zst`…) are extracted into `$SRC`, other files are copied there.
+  Downloads are kept in `/var/cache/bpk/sources` (`~/.cache/bpk/sources` for a user, or `$BPK_SOURCES`).
+- `split=dev` moves headers, static libraries, `.so` links, `pkg-config`, CMake and similar files into a second
+  package, `NAME-dev`, which needs `NAME` and the packages of `devdepends`.
 - `build` and `package` run in `$SRC`. Everything placed under `$PKG` becomes the package.
 - `backup` lists configuration files. If the installed copy was changed, an upgrade keeps it and writes the
   new one next to it as `.bpknew`; a removal keeps it as `.bpksave`.
@@ -239,7 +243,7 @@ Versions compare segment by segment, numbers numerically: `1.9 < 1.10`, `1.0~rc1
 
 ## Package format
 
-An uncompressed tar archive, files owned by root, holding:
+A tar archive, compressed with gzip or not, files owned by root, holding:
 
 - `.PKGINFO`: `key = value` lines (name, version, release, desc, depends, makedepends, backup, size);
 - `.MANIFEST`: one line per entry, tab separated: type (`f`, `d`, `l`), octal mode, SHA-256 or link target,
@@ -260,6 +264,11 @@ signed list. The security comes from the signature, not from https. Bishop's own
 release of the project on GitHub (`recipes/REPO`).
 
     bpk update && bpk upgrade
+
+More addresses after the first one are mirrors, tried in order when a download fails or does not match the
+signed list:
+
+    repo https://first.example/bishop https://second.example/bishop
 
 A system installed before this line was added keeps its `/etc/bpk.conf`; add it by hand:
 

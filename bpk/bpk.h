@@ -68,7 +68,7 @@ void install_staged(char *staging, struct pkg *p, char **batch, int nbatch);
 int remove_packages(int argc, char **argv);
 int repo_remote(const char *);
 char *repo_cache(const char *url);
-char *repo_fetch(const char *url);
+char *repo_fetch(const char *url, const char *sha);
 int repo_update_all(int *bad);
 int cmd_sign(int argc, char **argv);
 int cmd_keygen(int argc, char **argv);

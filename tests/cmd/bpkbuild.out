@@ -1,0 +1,36 @@
+bpk: file://W/up/lib-1.tar.gz: a downloaded source needs its SHA-256
+bpk: file://W/up/lib-1.tar.gz: checksum mismatch, it is X
+bpk: file://W/up/none.tar: download failed
+bpk: file://W/up/lib-1.tar.gz: give the file a name with NAME::URL
+out/lib-1-1.bpk
+out/lib-dev-1-1.bpk
+-lib.tar.gz
+same
+./
+.MANIFEST
+.PKGINFO
+usr/
+usr/lib/
+usr/lib/libf.so.1
+./
+.MANIFEST
+.PKGINFO
+usr/
+usr/include/
+usr/include/f.h
+usr/lib/
+usr/lib/libf.so
+usr/lib/pkgconfig/
+usr/lib/pkgconfig/f.pc
+name = lib-dev
+desc = A library (files to build with it)
+depends = lib other-dev
+3 packages indexed
+bpk: file://W/one: download failed, the previous package list stays
+downloading base-1-1.bpk
+bpk: file://W/one/base-1-1.bpk: download failed
+downloading lib-1-1.bpk
+bpk: file://W/one/lib-1-1.bpk: does not match the signed list
+installed base 1-1
+installed lib 1-1
+st=0

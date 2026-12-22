@@ -113,27 +113,47 @@ static int verify(const char *sigtext, const char *index, unsigned long long *da
 	return ok ? 0 : -1;
 }
 
-static int update_one_repo(const char *url)
+static char *mirrors(const char *url)
 {
-	char *dir = repo_cache(url), *u_sig = fmt("%s/INDEX.sig", url), *u_ix = fmt("%s/INDEX", url);
+	char *conf = fmt("%s/etc/bpk.conf", root), *text = read_file(conf), *line, *next, *found = NULL;
+	size_t l = strlen(url);
+	for (line = text; line && *line && !found; line = next) {
+		next = line + strcspn(line, "\n");
+		if (*next)
+			*next++ = 0;
+		line += strspn(line, " \t");
+		if (strncmp(line, "repo", 4) || (line[4] != ' ' && line[4] != '\t'))
+			continue;
+		line += 4 + strspn(line + 4, " \t");
+		if (!strncmp(line, url, l) && strchr(" \t", line[l]))
+			found = xstrdup(line);
+	}
+	free(text);
+	free(conf);
+	return found ? found : xstrdup(url);
+}
+
+static int update_from(const char *url, const char *base)
+{
+	char *dir = repo_cache(url), *u_sig = fmt("%s/INDEX.sig", base), *u_ix = fmt("%s/INDEX", base);
 	char *t_sig = fmt("%s/INDEX.sig.new", dir), *t_ix = fmt("%s/INDEX.new", dir), *p_date = fmt("%s/date", dir);
 	char *p_ix = fmt("%s/INDEX", dir), *p_url = fmt("%s/url", dir), *sig = NULL, *ix = NULL, *old = NULL;
 	unsigned long long date = 0;
 	int ret = -1;
 	mkdir_p(dir, 0755);
 	if (fetch_max(u_sig, t_sig, SIG_MAX) || fetch_max(u_ix, t_ix, INDEX_MAX)) {
-		warn("%s: download failed, the previous package list stays", url);
+		warn("%s: download failed, the previous package list stays", base);
 		goto out;
 	}
 	sig = read_file(t_sig);
 	ix = read_file(t_ix);
 	if (!sig || !ix || verify(sig, ix, &date) < 0) {
-		warn("%s: the package list is not signed by a trusted key, it is ignored", url);
+		warn("%s: the package list is not signed by a trusted key, it is ignored", base);
 		goto out;
 	}
 	old = read_file(p_date);
 	if (old && strtoull(old, NULL, 10) > date) {
-		warn("%s: the package list is older than the one already accepted, it is ignored", url);
+		warn("%s: the package list is older than the one already accepted, it is ignored", base);
 		goto out;
 	}
 	{
@@ -161,6 +181,17 @@ out:
 	free(p_ix);
 	free(p_url);
 	return ret;
+}
+
+static int update_one_repo(const char *url)
+{
+	char *all = mirrors(url), *base, *save;
+	int bad = -1;
+	for (base = strtok_r(all, " \t", &save); base && bad; base = strtok_r(NULL, " \t", &save))
+		if (repo_remote(base))
+			bad = update_from(url, base);
+	free(all);
+	return bad;
 }
 
 static int each_remote(int (*fn)(const char *))
@@ -228,13 +259,28 @@ int repo_update_all(int *bad)
 	return n;
 }
 
-char *repo_fetch(const char *url)
+char *repo_fetch(const char *url, const char *sha)
 {
 	const char *name = strrchr(url, '/') + 1;
 	char *dir = fmt("%s/" DB_DIR "/downloads", root), *dest = fmt("%s/%s", dir, name);
+	char *first = fmt("%.*s", (int)(name - 1 - url), url), *all = mirrors(first), *base, *save;
+	int bad = -1;
 	mkdir_p(dir, 0755);
-	if (fetch_max(url, dest, PKG_MAX))
-		die("%s: download failed", url);
+	for (base = strtok_r(all, " \t", &save); base && bad; base = strtok_r(NULL, " \t", &save)) {
+		char *from = fmt("%s/%s", base, name), hex[65];
+		if (repo_remote(base) && (bad = fetch_max(from, dest, PKG_MAX)))
+			warn("%s: download failed", from);
+		else if (!bad && (hash_file(dest, hex) < 0 || strcmp(hex, sha))) {
+			warn("%s: does not match the signed list", from);
+			unlink(dest);
+			bad = -1;
+		}
+		free(from);
+	}
+	if (bad)
+		die("%s: not available", name);
+	free(first);
+	free(all);
 	free(dir);
 	return dest;
 }

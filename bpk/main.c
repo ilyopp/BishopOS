@@ -1607,7 +1607,7 @@ static int run_plan(struct plan *pl, char **files, int nfiles)
 		if (repo_remote(pl->v[i]->file)) {
 			char *url = pl->v[i]->file;
 			printf("downloading %s\n", strrchr(url, '/') + 1);
-			pl->v[i]->file = repo_fetch(url);
+			pl->v[i]->file = repo_fetch(url, pl->v[i]->sha);
 			free(url);
 		}
 	for (i = 0; i < pl->n; i++) {
@@ -2307,6 +2307,8 @@ static const char *phase1 =
 	"echo \"makedepends=$makedepends\"\n"
 	"echo \"backup=$backup\"\n"
 	"echo \"source=$source\"\n"
+	"echo \"split=$split\"\n"
+	"echo \"devdepends=$devdepends\"\n"
 	"echo \"sha256sums=$sha256sums\"\n";
 
 static const char *phase2 =
@@ -2317,26 +2319,122 @@ static const char *phase2 =
 	"cd \"$SRC\"\n"
 	"build\n"
 	"cd \"$SRC\"\n"
-	"package\n";
+	"package\n"
+	"[ \"$split\" = dev ] || exit 0\n"
+	"cd \"$PKG\"\n"
+	"for f in usr/include usr/lib/pkgconfig usr/share/pkgconfig usr/lib/cmake usr/share/cmake usr/share/aclocal \\\n"
+	"	usr/share/gir-1.0 usr/share/vala usr/lib/*.a usr/lib/*.so usr/bin/*-config; do\n"
+	"	[ -e \"$f\" ] || [ -L \"$f\" ] || continue\n"
+	"	case $f in *.so) [ -L \"$f\" ] || continue ;; esac\n"
+	"	mkdir -p \"$PKG.dev/${f%/*}\"\n"
+	"	mv \"$f\" \"$PKG.dev/$f\"\n"
+	"done\n"
+	"for d in usr/share usr/lib usr/bin usr; do rmdir \"$d\" 2> /dev/null || :; done\n";
+
+static char *source_cache(void)
+{
+	const char *set = getenv("BPK_SOURCES"), *home = getenv("HOME");
+	char *dir = set && *set ? xstrdup(set) : fmt("%s/var/cache/bpk/sources", root);
+	if (!(set && *set) && geteuid() && home) {
+		free(dir);
+		dir = fmt("%s/.cache/bpk/sources", home);
+	}
+	mkdir_p(dir, 0755);
+	return dir;
+}
+
+static char *remote_source(const char *spec, const char *sum)
+{
+	const char *sep = strstr(spec, "::"), *url = sep ? sep + 2 : spec, *slash = strrchr(url, '/');
+	char *name = sep ? fmt("%.*s", (int)(sep - spec), spec) : xstrdup(slash + 1), *dir, *path, *part, hex[65];
+	if (strlen(sum) != 64 || sum[strspn(sum, "0123456789abcdef")])
+		die("%s: a downloaded source needs its SHA-256", url);
+	if (!*name || strchr(name, '/') || *name == '.')
+		die("%s: give the file a name with NAME::URL", url);
+	dir = source_cache();
+	path = fmt("%s/%.16s-%s", dir, sum, name);
+	if (hash_file(path, hex) < 0 || strcmp(hex, sum)) {
+		part = fmt("%s.part", path);
+		if (fetch(url, part))
+			die("%s: download failed", url);
+		if (hash_file(part, hex) < 0 || strcmp(hex, sum)) {
+			unlink(part);
+			die("%s: checksum mismatch, it is %s", url, hex);
+		}
+		if (rename(part, path) < 0)
+			die("%s: %s", path, strerror(errno));
+		free(part);
+	}
+	free(dir);
+	free(name);
+	return path;
+}
+
+static int is_archive(const char *name)
+{
+	static const char *const ends[] = { ".tar", ".tar.gz", ".tgz", ".tar.xz", ".txz", ".tar.zst", ".tar.bz2", ".tbz2" };
+	size_t i, l = strlen(name), e;
+	for (i = 0; i < sizeof ends / sizeof *ends; i++)
+		if ((e = strlen(ends[i])) < l && !strcmp(name + l - e, ends[i]))
+			return 1;
+	return 0;
+}
+
+static void write_package(struct pkg *p, const char *tree, const char *outdir, int zip)
+{
+	struct walk w = { p, tree, 0 };
+	struct buf b = { 0 }, m = { 0 };
+	const char *sde = getenv("SOURCE_DATE_EPOCH");
+	char *ip = fmt("%s/.PKGINFO", tree), *mp = fmt("%s/.MANIFEST", tree);
+	char *out = fmt("%s/%s-%s-%s.bpk", outdir, p->name, p->version, p->release), *tmpout = fmt("%s.tmp", out);
+	char *epoch = fmt("--mtime=@%lld", sde && *sde ? atoll(sde) : (long long)time(NULL));
+	char *a[] = { "tar", zip ? "-czf" : "-cf", tmpout, "--owner=0", "--group=0", epoch, "-C", (char *)tree, ".", NULL };
+	walk_tree(&w, "");
+	p->size = w.size;
+	info_text(&b, p);
+	write_atomic(ip, b.s, b.len);
+	manifest_text(&m, p);
+	write_atomic(mp, m.s ? m.s : "", m.len);
+	chmod(ip, 0644);
+	chmod(mp, 0644);
+	if (run(a, NULL)) {
+		unlink(tmpout);
+		die("%s: cannot write the package", out);
+	}
+	if (rename(tmpout, out) < 0)
+		die("%s: %s", out, strerror(errno));
+	printf("%s\n", out);
+	free(b.s);
+	free(m.s);
+	free(ip);
+	free(mp);
+	free(out);
+	free(tmpout);
+	free(epoch);
+}
 
 static int cmd_build(int argc, char **argv)
 {
 	const char *outdir = ".";
-	char *recipe, *work, *src, *pkgdir, *vars_path, *vars, *srcs, *sums, *out, *tmpout, *epoch_arg;
+	char *recipe, *work, *src, *pkgdir, *devdir, *vars_path, *vars, *srcs, *sums;
 	char **srcv, **sumv;
-	int nsrc, nsum, i;
+	int nsrc, nsum, i, zip = 0;
 	struct pkg *p;
-	struct walk w;
-	struct buf b = { 0 };
 	const char *tmpdir = getenv("TMPDIR");
-	char *sde = getenv("SOURCE_DATE_EPOCH");
-	if (argc >= 2 && !strcmp(argv[0], "-o")) {
-		outdir = argv[1];
-		argc -= 2;
-		argv += 2;
+	while (argc > 1) {
+		int used = 1;
+		if (!strcmp(argv[0], "-z"))
+			zip = 1;
+		else if (argc > 2 && !strcmp(argv[0], "-o")) {
+			outdir = argv[1];
+			used = 2;
+		} else
+			break;
+		argc -= used;
+		argv += used;
 	}
 	if (argc != 1)
-		die("usage: bpk build [-o dir] recipe-dir");
+		die("usage: bpk build [-z] [-o dir] recipe-dir");
 	mkdir_p(outdir, 0755);
 	recipe = realpath(argv[0], NULL);
 	if (!recipe)
@@ -2351,6 +2449,7 @@ static int cmd_build(int argc, char **argv)
 	work = make_temp_dir(tmpdir && *tmpdir ? tmpdir : "/tmp");
 	src = fmt("%s/src", work);
 	pkgdir = fmt("%s/pkg", work);
+	devdir = fmt("%s/pkg.dev", work);
 	vars_path = fmt("%s/vars", work);
 	mkdir_p(src, 0755);
 	mkdir_p(pkgdir, 0755);
@@ -2406,15 +2505,17 @@ static int cmd_build(int argc, char **argv)
 	if (nsum != nsrc)
 		die("recipe: %d sources but %d checksums", nsrc, nsum);
 	for (i = 0; i < nsrc; i++) {
-		char *path = srcv[i][0] == '/' ? xstrdup(srcv[i]) : fmt("%s/%s", recipe, srcv[i]);
-		const char *base = strrchr(path, '/') + 1;
-		size_t bl = strlen(base);
+		const char *sep = strstr(srcv[i], "::");
+		int remote = repo_remote(sep ? sep + 2 : srcv[i]);
+		char *path = remote ? remote_source(srcv[i], sumv[i]) : srcv[i][0] == '/' ? xstrdup(srcv[i]) :
+			     fmt("%s/%s", recipe, srcv[i]);
+		const char *base = strrchr(path, '/') + (remote ? 18 : 1);
 		char hex[65];
 		if (hash_file(path, hex) < 0)
 			die("%s: %s", path, strerror(errno));
 		if (strcmp(sumv[i], "SKIP") && strcmp(sumv[i], hex))
 			die("%s: checksum mismatch", srcv[i]);
-		if (bl > 4 && !strcmp(base + bl - 4, ".tar")) {
+		if (is_archive(base)) {
 			char *a[] = { "tar", "-xf", path, "-C", src, NULL };
 			if (run(a, NULL))
 				die("%s: cannot extract", srcv[i]);
@@ -2433,53 +2534,36 @@ static int cmd_build(int argc, char **argv)
 			die("%s: build failed (status %d)", p->name, r);
 		}
 	}
-	w.p = p;
-	w.base = pkgdir;
-	w.size = 0;
-	walk_tree(&w, "");
-	p->size = w.size;
-	info_text(&b, p);
-	{
-		char *ip = fmt("%s/.PKGINFO", pkgdir), *mp = fmt("%s/.MANIFEST", pkgdir);
-		struct buf m = { 0 };
-		write_atomic(ip, b.s, b.len);
-		manifest_text(&m, p);
-		write_atomic(mp, m.s ? m.s : "", m.len);
-		chmod(ip, 0644);
-		chmod(mp, 0644);
-		free(ip);
-		free(mp);
-		free(m.s);
-	}
-	out = fmt("%s/%s-%s-%s.bpk", outdir, p->name, p->version, p->release);
-	tmpout = fmt("%s.tmp", out);
-	epoch_arg = fmt("--mtime=@%lld", sde && *sde ? atoll(sde) : (long long)time(NULL));
-	{
-		char *a[] = { "tar", "-cf", tmpout, "--owner=0", "--group=0", epoch_arg, "-C", pkgdir, ".", NULL };
-		if (run(a, NULL)) {
-			unlink(tmpout);
-			rm_rf(work);
-			die("%s: cannot write the package", out);
+	write_package(p, pkgdir, outdir, zip);
+	if (access(devdir, F_OK) == 0) {
+		struct pkg *d = calloc(1, sizeof *d);
+		if (!d)
+			die("out of memory");
+		d->name = fmt("%s-dev", p->name);
+		d->version = xstrdup(p->version);
+		d->release = xstrdup(p->release);
+		d->desc = fmt("%s (files to build with it)", p->desc);
+		{
+			char *extra = var_value(vars, "devdepends"), *all = fmt("%s %s", p->name, extra);
+			d->depends = split_words(all, &d->ndepends);
+			free(extra);
+			free(all);
 		}
+		write_package(d, devdir, outdir, zip);
+		free_pkg(d);
 	}
-	if (rename(tmpout, out) < 0)
-		die("%s: %s", out, strerror(errno));
 	rm_rf(work);
-	printf("%s\n", out);
-	free(b.s);
 	free(vars);
 	free(srcs);
 	free(sums);
 	free_words(srcv, nsrc);
 	free_words(sumv, nsum);
 	free_pkg(p);
-	free(out);
-	free(tmpout);
-	free(epoch_arg);
 	free(recipe);
 	free(work);
 	free(src);
 	free(pkgdir);
+	free(devdir);
 	free(vars_path);
 	return 0;
 }
