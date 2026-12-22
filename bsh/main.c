@@ -204,7 +204,7 @@ int main(int argc, char **argv)
 {
 	const char *cmd = NULL, *file = NULL;
 	char *text;
-	int i = 1, login = argv[0][0] == '-', force_i = 0, read_stdin = 0;
+	int i = 1, login = argv[0][0] == '-', force_i = 0, read_stdin = 0, want_cmd = 0;
 	setvbuf(stdout, NULL, _IONBF, 0);
 
 	shell_pid = getpid();
@@ -225,14 +225,6 @@ int main(int argc, char **argv)
 			i++;
 			break;
 		}
-		if (!strcmp(argv[i], "-c")) {
-			if (++i >= argc) {
-				dprintf(2, "bsh: -c: option requires an argument\n");
-				return 2;
-			}
-			cmd = argv[i];
-			continue;
-		}
 		if (!strcmp(argv[i], "-o") || !strcmp(argv[i], "+o")) {
 			if (++i >= argc) {
 				option_list(argv[i - 1][0] == '+');
@@ -250,18 +242,52 @@ int main(int argc, char **argv)
 				return 0;
 			continue;
 		}
-		if (!strcmp(argv[i], "--login") || !strcmp(argv[i], "-l")) {
+		if (!strcmp(argv[i], "--login")) {
 			login = 1;
 			continue;
 		}
-		if (strchr(argv[i], 'i') && argv[i][0] == '-')
-			force_i = 1;
-		if (strchr(argv[i], 's') && argv[i][0] == '-')
-			read_stdin = 1;
-		if (set_flags(argv[i]) < 0)
-			return 2;
+		{
+			char flags[64];
+			const char *a = argv[i];
+			size_t k, n = 0;
+			int on = a[0] == '-', named = 0;
+			if (strlen(a) >= sizeof flags || a[1] == '-') {
+				dprintf(2, "bsh: %s: invalid option\n", a);
+				return 2;
+			}
+			for (k = 0; a[k]; k++) {
+				if (k && on && a[k] == 'c')
+					want_cmd = 1;
+				else if (k && on && a[k] == 'l')
+					login = 1;
+				else if (k && a[k] == 'o')
+					named = 1;
+				else
+					flags[n++] = a[k];
+			}
+			flags[n] = 0;
+			if (on && strchr(flags, 'i'))
+				force_i = 1;
+			if (on && strchr(flags, 's'))
+				read_stdin = 1;
+			if (n > 1 && set_flags(flags) < 0)
+				return 2;
+			if (named) {
+				if (++i >= argc) {
+					dprintf(2, "bsh: %s: option requires an argument\n", a);
+					return 2;
+				}
+				if (option_set("bsh", argv[i], on))
+					return 2;
+			}
+		}
 	}
-	if (cmd) {
+	if (want_cmd) {
+		if (i >= argc) {
+			dprintf(2, "bsh: -c: option requires an argument\n");
+			return 2;
+		}
+		cmd = argv[i++];
 		if (i < argc)
 			arg0 = argv[i++];
 		pos_set(argc - i, argv + i);

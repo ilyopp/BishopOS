@@ -1,0 +1,10 @@
+bsh -ec 'echo a; false; echo no'; echo $?
+bsh -c -e 'false; echo no'; echo $?
+bsh -c 'echo "$0 $1"' -x y
+bsh -c -- 'echo dash'
+bsh -euo pipefail -c 'false | true; echo no'; echo $?
+bsh -euc 'echo $none' 2>&1; echo $?
+bsh -c 2>&1; echo $?
+bsh -xec 'echo z' 2>&1
+echo 'echo in $1' | bsh -es arg
+bsh --bogus 2>&1; echo $?

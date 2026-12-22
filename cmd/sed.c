@@ -171,14 +171,20 @@ static char *delimited(char delim, int is_re)
 	return b.s;
 }
 
+static struct regex *used(struct regex *re)
+{
+	if (re)
+		last_re = re;
+	else if (!last_re)
+		die("%s", "no previous regular expression");
+	return last_re;
+}
+
 static struct regex *compile(const char *re, int icase)
 {
 	struct regex *r;
-	if (!*re) {
-		if (!last_re)
-			die("%s", "no previous regular expression");
-		return last_re;
-	}
+	if (!*re)
+		return NULL;
 	r = rx_compile(re, (extended ? RX_EXTENDED : 0) | (icase ? RX_ICASE : 0));
 	if (!r)
 		die("invalid regular expression: %s", re);
@@ -367,8 +373,6 @@ static void parse(const char *script)
 					break;
 			}
 			c->re = compile(re, icase);
-			if (*re)
-				last_re = c->re;
 			free(re);
 			break;
 		}
@@ -391,8 +395,6 @@ static void parse(const char *script)
 		default:
 			die("unknown command: `%s'", (char[]){ c->c, 0 });
 		}
-		if (c->a1.type == A_RE)
-			last_re = c->a1.re;
 		ncmds++;
 		skip_blank();
 		if (*p == '}' && c->c != '}')
@@ -544,7 +546,7 @@ static int match_addr(struct addr *a)
 	case A_STEP:
 		return a->step <= 0 ? lineno == a->n : lineno >= a->n && (lineno - a->n) % a->step == 0;
 	case A_RE:
-		return rx_exec(a->re, ps.s);
+		return rx_exec(used(a->re), ps.s);
 	}
 	return 1;
 }
@@ -641,10 +643,12 @@ static int substitute(struct cmd *c)
 {
 	struct buf r = { 0 };
 	const char *pos = ps.s, *prev_end = NULL, *sub[20];
-	int count = 0, done = 0, ng = rx_groups(c->re);
+	int count = 0, done = 0;
+	struct regex *re = used(c->re);
+	int ng = rx_groups(re);
 	const char **cap = malloc(2 * (ng + 1) * sizeof *cap);
 	put(&r, "", 0);
-	while (pos <= ps.s + ps.len && rx_match(c->re, ps.s, pos, cap) == 1) {
+	while (pos <= ps.s + ps.len && rx_match(re, ps.s, pos, cap) == 1) {
 		const char *ms = cap[0], *me = cap[1], *t;
 		if (ms == me && ms == prev_end) {
 			if (ms >= ps.s + ps.len)

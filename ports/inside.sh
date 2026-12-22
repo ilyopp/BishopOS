@@ -7,7 +7,7 @@ for d in null zero full random urandom tty; do
 	: > "$tree/dev/$d"
 	mount --bind "/dev/$d" "$tree/dev/$d"
 done
-ln -sf /proc/self/fd "$tree/dev/fd"
+ln -sfn /proc/self/fd "$tree/dev/fd"
 mkdir -p "$tree/dev/shm"
 mount -t tmpfs tmpfs "$tree/dev/shm"
 mount -t proc proc "$tree/proc"
@@ -15,4 +15,4 @@ mount --bind "$ports" "$tree/ports"
 mount --bind "$sources" "$tree/sources"
 mount --bind "$root/out" "$tree/out"
 exec env -i PATH=/usr/bin:/usr/sbin:/bin:/sbin HOME=/root TERM=dumb BPK_SOURCES=/sources JOBS="$(nproc)" TMPDIR=/tmp \
-	chroot "$tree" /bin/sh -c 'cd / && exec bpk -f -k build -z -o /out "/ports/$1"' sh "$port"
+	chroot "$tree" /bin/sh -c "${INSIDE:-cd / && exec bpk -f -k build -z -o /out \"/ports/\$1\"}" sh "$port"

@@ -1,0 +1,15 @@
+a
+1
+1
+-x y
+dash
+1
+bsh: line 1: none: unbound variable
+1
+bsh: -c: option requires an argument
+2
++ echo z
+z
+in arg
+bsh: --bogus: invalid option
+2

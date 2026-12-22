@@ -34,3 +34,8 @@ printf 'a b\nc\n' | sed -e's/a/x/' -ne's/b/y/p' -es/c/z/p
 echo 's/a/file/' > prog; echo a | sed -fprog; echo 's/a/in/' | sed -f - prog
 echo one > o; sed s/one/two/ -i o; cat o; echo a | sed -Ee 's/(a)/<\1>/'; sed -x 2>&1; sed -e 2>&1
 echo '/tmp/a b]c' | sed 's/\([^a-zA-Z0-9.:_/-]\)/\\\1/g;s/[]/]/#/;s/[[:alpha:]/]mp/M/;/[/]/s/$/ end/'; printf 'a\tb\n' | sed 's/[\t]/T/'; echo 'a[b' | sed 's/\[/<x>/'
+echo 'VPATH = x' | sed '/^V[A-Z]*/s//<&>/;/x/{
+h
+s///
+s/^/:/
+}'; printf 'a1\nb2\n' | sed -e '/a/b' -e 's/[0-9]/N/' -e 's//M/;/b/s//c/'; echo z | sed 's//x/' 2>&1
