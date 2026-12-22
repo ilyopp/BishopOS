@@ -37,8 +37,10 @@ static void console(void)
 
 static int mounted(const char *target)
 {
-	struct stat root, t;
-	return stat("/", &root) == 0 && stat(target, &t) == 0 && root.st_dev != t.st_dev;
+	char up[64];
+	struct stat above, t;
+	snprintf(up, sizeof up, "%s/..", target);
+	return stat(up, &above) == 0 && stat(target, &t) == 0 && above.st_dev != t.st_dev;
 }
 
 static void mnt(const char *type, const char *target, unsigned long flags)
@@ -117,7 +119,7 @@ static void reprobe(const char *bus, int pci)
 				continue;
 			n = read(fd, cls, sizeof cls - 1);
 			close(fd);
-			if (n < 6 || (strncmp(cls, "0x0280", 6) && strncmp(cls, "0x03", 4)))
+			if (n < 6 || (strncmp(cls, "0x0280", 6) && strncmp(cls, "0x0d11", 6) && strncmp(cls, "0x03", 4)))
 				continue;
 			snprintf(path, sizeof path, "/sys/bus/pci/devices/%s/net", e->d_name);
 			if (!strncmp(cls, "0x0280", 6) && access(path, F_OK) == 0)
@@ -128,15 +130,15 @@ static void reprobe(const char *bus, int pci)
 		}
 		snprintf(path, sizeof path, "/sys/bus/%s/devices/%s/driver", bus, e->d_name);
 		n = readlink(path, drv, sizeof drv - 1);
-		if (n > 0 && pci) {
+		if (n > 0) {
 			drv[n] = 0;
-			if (!strrchr(drv, '/'))
+			if (!strrchr(drv, '/') || (!pci && strcmp(strrchr(drv, '/') + 1, "btusb")))
 				continue;
-			snprintf(path, sizeof path, "/sys/bus/pci/drivers/%s/unbind", strrchr(drv, '/') + 1);
+			snprintf(path, sizeof path, "/sys/bus/%s/drivers/%s/unbind", bus, strrchr(drv, '/') + 1);
 			put_str(path, e->d_name);
-			snprintf(path, sizeof path, "/sys/bus/pci/drivers/%s/bind", strrchr(drv, '/') + 1);
+			snprintf(path, sizeof path, "/sys/bus/%s/drivers/%s/bind", bus, strrchr(drv, '/') + 1);
 			put_str(path, e->d_name);
-		} else if (n <= 0) {
+		} else {
 			snprintf(path, sizeof path, "/sys/bus/%s/drivers_probe", bus);
 			put_str(path, e->d_name);
 		}
@@ -415,6 +417,8 @@ int main(int argc, char **argv, char **envp)
 		mkdir("/dev/pts", 0755);
 		if (mount("devpts", "/dev/pts", "devpts", MS_NOSUID | MS_NOEXEC, "mode=620,ptmxmode=666") < 0 && errno != EBUSY)
 			dprintf(2, "init: cannot mount /dev/pts: %s\n", strerror(errno));
+		mkdir("/dev/shm", 01777);
+		mnt("tmpfs", "/dev/shm", MS_NOSUID | MS_NODEV);
 		mnt("proc", "/proc", MS_NOSUID | MS_NODEV | MS_NOEXEC);
 		mnt("sysfs", "/sys", MS_NOSUID | MS_NODEV | MS_NOEXEC);
 		if (access("/sys/fs/cgroup", F_OK) == 0)

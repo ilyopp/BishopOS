@@ -77,6 +77,7 @@ for dev in /sys/class/net/*; do
 	dev=${dev##*/}
 	case $skip in *" $dev "*) continue ;; esac
 	[ -d "/sys/class/net/$dev/wireless" ] && continue
+	[ -e "/sys/class/net/$dev/device" ] || continue
 	[ "$(cat /sys/class/net/$dev/type)" = 1 ] && dhcp -b "$dev"
 done
 [ -s /etc/wifi.conf ] && wifi -b

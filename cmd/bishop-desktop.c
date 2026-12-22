@@ -12,11 +12,14 @@
 
 static const char *const common[] = { "alpine/elogind", "alpine/polkit-elogind", "alpine/sddm", "alpine/mesa-dri-gallium",
 	"alpine/mesa-vulkan-swrast", "alpine/pipewire", "alpine/pipewire-pulse", "alpine/pipewire-alsa", "alpine/wireplumber",
-	"alpine/xkeyboard-config", "alpine/font-noto", "alpine/qt6-qtwayland", NULL };
+	"alpine/xkeyboard-config", "alpine/font-noto", "alpine/qt6-qtwayland",
+	"alpine/bluez", "alpine/pipewire-spa-bluez", "alpine/upower", "alpine/udisks2", "alpine/xdg-utils", NULL };
 static const char *const kde[] = { "alpine/plasma-desktop-meta", "alpine/konsole", "alpine/dolphin", "alpine/kate", "alpine/ark",
-	NULL };
-static const char *const hypr[] = { "alpine/hyprland", "alpine/hyprpolkitagent", "alpine/xdg-desktop-portal-hyprland",
-	"alpine/kitty", "alpine/waybar", "alpine/wofi", "alpine/hyprpaper", "alpine/adwaita-icon-theme", "alpine/pavucontrol", NULL };
+	"alpine/bluedevil", "alpine/powerdevil", NULL };
+static const char *const hypr[] = { "alpine/hyprland", "alpine/hyprpolkitagent", "alpine/hyprland-wallpapers",
+	"alpine/xdg-desktop-portal-wlr", "alpine/xdg-desktop-portal-gtk", "alpine/xwayland", "alpine/kitty", "alpine/waybar",
+	"alpine/wofi", "alpine/swaybg", "alpine/adwaita-icon-theme", "alpine/pavucontrol", "alpine/blueman",
+	"alpine/brightnessctl", "alpine/thunar", "alpine/gvfs", NULL };
 
 static const char *const keymaps[][3] = { { "be-latin1", "be", "" }, { "colemak", "us", "colemak" }, { "de_CH-latin1", "ch", "" },
 	{ "de-latin1", "de", "" }, { "dvorak", "us", "dvorak" }, { "es", "es", "" }, { "fr", "fr", "" },
@@ -108,12 +111,37 @@ static void keyboard(void)
 	printf("Keyboard for the desktop: %s%s%s\n", layout, *variant ? " " : "", variant);
 }
 
+static const char hyprland_start[] =
+	"#!/bin/sh\n"
+	"conf=${XDG_CONFIG_HOME:-$HOME/.config}/hypr\n"
+	"if [ ! -e \"$conf/hyprland.conf\" ] && [ ! -e \"$conf/hyprland.lua\" ]; then\n"
+	"\tmkdir -p \"$conf\"\n"
+	"\tset -- -e 's/^$menu = .*/$menu = wofi --show drun/' -e 's/^$fileManager = .*/$fileManager = thunar/'\n"
+	"\tset -- \"$@\" -e \"s/^\\( *kb_layout =\\).*/\\1 ${XKB_DEFAULT_LAYOUT:-us}/\"\n"
+	"\tset -- \"$@\" -e \"s/^\\( *kb_variant =\\).*/\\1 $XKB_DEFAULT_VARIANT/\"\n"
+	"\tfor key in 1 2 3 4 5 6 7 8 9 10; do\n"
+	"\t\tset -- \"$@\" -e \"s/, $((key % 10)), \\([a-z]*workspace\\), $key\\$/, code:$((key + 9)), \\1, $key/\"\n"
+	"\tdone\n"
+	"\t{\n"
+	"\t\tsed \"$@\" /usr/share/hypr/hyprland.conf\n"
+	"\t\techo 'exec-once = waybar'\n"
+	"\t\techo 'exec-once = /usr/libexec/hyprpolkitagent'\n"
+	"\t} > \"$conf/hyprland.conf.new\" && mv \"$conf/hyprland.conf.new\" \"$conf/hyprland.conf\"\n"
+	"fi\n"
+	"/usr/local/bin/bishop-sound &\n"
+	"exec start-hyprland\n";
+
+static void program(const char *path, const char *text)
+{
+	put(path, text);
+	if (chmod(path, 0755) < 0)
+		die("%s: %s", path, strerror(errno));
+}
+
 static void sessions(int hyprland)
 {
 	mkdirs(ROOT "/usr/local/bin");
-	put(ROOT "/usr/local/bin/bishop-sound", "#!/bin/sh\npipewire &\nsleep 1\nwireplumber &\npipewire-pulse &\nwait\n");
-	if (chmod(ROOT "/usr/local/bin/bishop-sound", 0755) < 0)
-		die("bishop-sound: %s", strerror(errno));
+	program(ROOT "/usr/local/bin/bishop-sound", "#!/bin/sh\npipewire &\nsleep 1\nwireplumber &\npipewire-pulse &\nwait\n");
 	mkdirs(ROOT "/etc/xdg/autostart");
 	put(ROOT "/etc/xdg/autostart/bishop-pipewire.desktop",
 	    "[Desktop Entry]\nType=Application\nName=PipeWire\nExec=/usr/local/bin/bishop-sound\nNoDisplay=true\n"
@@ -121,8 +149,9 @@ static void sessions(int hyprland)
 	if (hyprland) {
 		mkdirs(ROOT "/usr/share/wayland-sessions");
 		put(ROOT "/usr/share/wayland-sessions/bishop-hyprland.desktop",
-		    "[Desktop Entry]\nName=Hyprland\nComment=Hyprland with sound\n"
-		    "Exec=dbus-run-session sh -c '/usr/local/bin/bishop-sound & exec Hyprland'\nType=Application\n");
+		    "[Desktop Entry]\nName=Hyprland (Bishop)\nComment=Hyprland with sound and Bishop's keyboard\n"
+		    "Exec=dbus-run-session /usr/local/bin/bishop-hyprland\nType=Application\nDesktopNames=Hyprland\n");
+		program(ROOT "/usr/local/bin/bishop-hyprland", hyprland_start);
 	}
 }
 
@@ -184,8 +213,11 @@ int main(int argc, char **argv)
 	audio_group();
 	{
 		char *e[] = { "service", "enable", "elogind", NULL }, *s[] = { "service", "enable", "sddm", NULL };
+		char *b[] = { "service", "enable", "bluetooth", NULL };
 		if (run(e) || run(s))
 			die("the login screen could not be enabled");
+		if (run(b))
+			fprintf(stderr, "bishop-desktop: Bluetooth could not be enabled\n");
 	}
 	printf("%s is installed. It opens at the next start, or now with: service start sddm\n", hyprland ? "Hyprland" : "KDE Plasma");
 	return 0;

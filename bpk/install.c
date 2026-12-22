@@ -1,9 +1,12 @@
 #include <dirent.h>
 #include <errno.h>
+#include <fcntl.h>
+#include <glob.h>
 #include <hash.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <unistd.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
@@ -480,6 +483,79 @@ static char **source_holds(const struct source *s, int *n)
 
 static int in_base;
 
+static void run_trigger(struct source *s, const char *pkg, const char *info, time_t start)
+{
+	char *script = fmt("/var/lib/bpk/scripts/%s/.trigger", pkg), *mark = fmt("%s/var/lib/bpk/scripts/%s/.triggered", root, pkg);
+	char *line = strstr(info, "\ntriggers = "), *list, *pat, *save, **argv = xmalloc(2 * sizeof *argv);
+	const char *saved = root;
+	int n = 1, first = access(mark, F_OK) < 0, due = first, status = 0, fd;
+	pid_t pid;
+	argv[0] = script;
+	list = line ? fmt("%.*s", (int)strcspn(line + 12, "\n"), line + 12) : xstrdup("");
+	for (pat = strtok_r(list, " ", &save); pat; pat = strtok_r(NULL, " ", &save)) {
+		int changed_only = *pat == '+';
+		char *full = fmt("%s%s", root, pat + changed_only);
+		glob_t g;
+		size_t i;
+		if (glob(full, 0, NULL, &g) == 0) {
+			argv = xrealloc(argv, (n + g.gl_pathc + 1) * sizeof *argv);
+			for (i = 0; i < g.gl_pathc; i++) {
+				struct stat st;
+				if (stat(g.gl_pathv[i], &st) < 0 || !S_ISDIR(st.st_mode))
+					continue;
+				due |= (time_t)st.st_ctime >= start;
+				if (first || !changed_only || (time_t)st.st_ctime >= start)
+					argv[n++] = view_path(g.gl_pathv[i]);
+			}
+			globfree(&g);
+		}
+		free(full);
+	}
+	argv[n] = NULL;
+	if (due && n > 1) {
+		fflush(NULL);
+		root = main_root;
+		if ((pid = fork()) == 0) {
+			run_in(s, argv);
+			_exit(127);
+		}
+		root = saved;
+		while (pid > 0 && waitpid(pid, &status, 0) < 0 && errno == EINTR)
+			;
+		if (pid < 0 || !WIFEXITED(status) || WEXITSTATUS(status))
+			warn("%s/%s: the trigger script failed", s->name, pkg);
+		else if ((fd = open(mark, O_WRONLY | O_CREAT | O_CLOEXEC, 0644)) >= 0)
+			close(fd);
+	}
+	while (n > 1)
+		free(argv[--n]);
+	free(argv);
+	free(list);
+	free(mark);
+	free(script);
+}
+
+static void run_triggers(struct source *s, time_t start)
+{
+	char *dir = fmt("%s/var/lib/bpk/scripts", root), **names;
+	int n, i;
+	if (!noscripts && !in_base && !strcmp(s->type, "apk")) {
+		names = dir_names(dir, &n);
+		for (i = 0; i < n; i++) {
+			char *trigger = fmt("%s/%s/.trigger", dir, names[i]), *path = fmt("%s/%s/.PKGINFO", dir, names[i]);
+			char *info = access(trigger, X_OK) == 0 ? read_file(path) : NULL;
+			if (info)
+				run_trigger(s, names[i], info, start);
+			free(info);
+			free(trigger);
+			free(path);
+			free(names[i]);
+		}
+		free(names);
+	}
+	free(dir);
+}
+
 static void run_pending(struct source *s, const char *pending, struct fpkg *inst, size_t ninst)
 {
 	char *text = read_file(pending), *line, *next;
@@ -699,6 +775,7 @@ static int install_source(struct source *s, char **names, int n, int upgrade)
 		die("%s: a hook refused the transaction, nothing was installed", s->name);
 	{
 		size_t posted = 0;
+		time_t start = time(NULL);
 		struct buf pend = { 0 };
 		for (k = 0; k < count; k++) {
 			bput(&pend, ix[plan[k]].f[F_NAME], strlen(ix[plan[k]].f[F_NAME]));
@@ -720,6 +797,7 @@ static int install_source(struct source *s, char **names, int n, int upgrade)
 			install_fpkg(s, &ix[plan[k]], batch, count, old);
 		}
 		post_segment(s, ix, plan, count, inst, ninst, posted, count, pending);
+		run_triggers(s, start);
 	}
 	{
 		int na;
@@ -898,6 +976,7 @@ static void remove_in_source(struct source *s, char **names, int k, int check)
 	root = sroot;
 	inst = read_installed(&ninst);
 	struct alpm *hooks = NULL;
+	time_t start;
 	if (check == 1 && !force && (who = still_needed(s->type, inst, ninst, names, k)))
 		die("%s/%s is still needed by %s/%s (use -f to override)", s->name, names[0], s->name, who);
 	if (check == 1) {
@@ -932,6 +1011,7 @@ static void remove_in_source(struct source *s, char **names, int k, int check)
 			hook(s, dir, names[j], PRE_REMOVE, NULL, inst[m].f[F_VERSION]);
 		free(dir);
 	}
+	start = time(NULL);
 	remove_packages(k, names);
 	for (j = 0; j < k; j++) {
 		char *dir = fmt("/var/lib/bpk/scripts/%s", names[j]);
@@ -954,6 +1034,7 @@ static void remove_in_source(struct source *s, char **names, int k, int check)
 	}
 	write_auto(au, na);
 	free_words(au, na);
+	run_triggers(s, start);
 	if (hooks) {
 		alpm_run(hooks, main_root, 0);
 		alpm_close(hooks);

@@ -40,6 +40,17 @@ bpk -r root install debian/greet-data
 readlink root/lib64/ld-linux-x86-64.so.2 root/usr/lib/x86_64-linux-gnu root/lib/ld-musl-x86_64.so.1
 cat root/etc/ld-musl-x86_64.path
 echo mine > root/etc/ld-musl-x86_64.path
+T=root/var/lib/bpk/roots/alpine
+mkdir -p $T/var/lib/bpk/scripts/watcher $T/usr/share/watched/a $T/usr/share/quiet
+printf 'pkgname = watcher\ntriggers = /usr/share/watched/* +/usr/share/quiet /none\n' > $T/var/lib/bpk/scripts/watcher/.PKGINFO
+printf '#!/bin/sh\necho "trigger $*"\n' > $T/var/lib/bpk/scripts/watcher/.trigger
+chmod +x $T/var/lib/bpk/scripts/watcher/.trigger
+touch -d "2020-01-01" $T/usr/share/watched/a
+bpk -r root remove alpine/hooked
+sleep 1.1
+bpk -r root install alpine/hooked
+echo > $T/usr/share/watched/a/new
+sleep 1.1
 bpk -r root remove alpine/hooked
 cat root/etc/ld-musl-x86_64.path
 A=root/var/lib/bpk/roots/arch

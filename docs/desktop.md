@@ -12,6 +12,17 @@ wallpapers. It gives the desktop Bishop's keyboard layout (`/etc/keymap`), enabl
 `service start sddm`. `bishop-desktop keyboard` gives the desktop Bishop's layout again after a
 change.
 
+`bishop-install` offers the same choice (the "Desktop" line); it needs a network, a user and 12 GiB
+for the system.
+
+The first Hyprland session writes `~/.config/hypr/hyprland.conf` from Hyprland's own example, with
+Bishop's keyboard layout, number keys that work on every layout, `wofi` as the menu (Super+R),
+`kitty` as the terminal (Super+Q), `thunar` for files (Super+E) and `waybar`. The file is yours
+afterwards.
+
+USB sticks and disks appear in the file manager through `udisks2`. Bluetooth runs as the `bluetooth`
+service, with KDE's own settings panel or `blueman-manager` under Hyprland.
+
 The desktop runs from the `alpine` source like any foreign program (see [packages](packages.md)):
 it sees Bishop's accounts, devices ([devices](devices.md)), `/run` and `/home`.
 
@@ -29,3 +40,13 @@ it sees Bishop's accounts, devices ([devices](devices.md)), `/run` and `/home`.
 Applications play through PipeWire, which a desktop session starts by itself. `devd` gives the sound
 devices to the `audio` group; the accounts made by `bishop-install`, and every account when a
 desktop is installed, join it (log in again to get the sound).
+
+## Battery, brightness and sleep
+
+| Command | What it does |
+|---|---|
+| `power` | the batteries, the charger and the brightness of the screen |
+| `power brightness 1`…`power brightness 100` | sets the brightness (members of the `video` group) |
+| `power suspend` | puts the computer to sleep (root) |
+
+With a desktop, closing the lid or pressing the power button is handled by elogind.

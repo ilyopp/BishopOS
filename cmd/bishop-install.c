@@ -26,6 +26,7 @@
 enum { K_UP = 1000, K_DOWN, K_PGUP, K_PGDN, K_HOME, K_END, K_ESC };
 enum { L_WHOLE, L_HOME, L_CUSTOM, L_FREE };
 enum { S_NONE, S_FILE, S_PART };
+enum { D_NONE, D_KDE, D_HYPRLAND };
 
 static const char *const base_pkgs = "filesystem libc bsh utils bpk init ca-certificates bpk-keys tzdata linux";
 static const struct extra {
@@ -35,7 +36,7 @@ static const struct extra {
 	{ "make", "build tool" },
 	{ "tcc", "C compiler" },
 	{ "bishop-src", "the source code of Bishop" },
-	{ "firmware", "firmware for Wi-Fi cards" },
+	{ "firmware", "firmware for Wi-Fi, Bluetooth and graphics cards" },
 };
 #define NEXTRA (int)(sizeof extras / sizeof *extras)
 
@@ -47,7 +48,7 @@ struct user {
 static struct config {
 	char keymap[32], disk[64], esp[64], host[64], roothash[200], tz[64], iface[32], addr[64], gw[64], dns[64];
 	char more[256], kopts[256], autologin[33], motd[256];
-	int layout, swap, net, entry, nusers, nparts, extra[NEXTRA];
+	int layout, swap, net, entry, desktop, nusers, nparts, extra[NEXTRA];
 	long rootgib, swapmib;
 	struct user users[MAXU];
 	struct {
@@ -858,6 +859,15 @@ static void choose_packages(void)
 	}
 }
 
+static void choose_desktop(void)
+{
+	char *items[] = { "None: the text console", "KDE Plasma: windows, menus and a settings panel",
+			  "Hyprland: tiling windows driven by the keyboard" };
+	int r = pick("Desktop  (downloaded during the installation, needs a network)", items, 3, c.desktop, 0);
+	if (r >= 0)
+		c.desktop = r;
+}
+
 static void choose_boot(void)
 {
 	char *items[] = { "Add a Bishop entry to the boot menu of this computer", "Leave the boot menu alone",
@@ -894,6 +904,7 @@ static int save(const char *path)
 		c.disk, c.layout, c.rootgib, c.swap, c.swapmib, c.host, c.roothash, c.tz);
 	fprintf(f, "net=%d\niface=%s\naddr=%s\ngw=%s\ndns=%s\nmore=%s\nentry=%d\nkopts=%s\nautologin=%s\nmotd=%s\n", c.net,
 		c.iface, c.addr, c.gw, c.dns, c.more, c.entry, c.kopts, c.autologin, c.motd);
+	fprintf(f, "desktop=%d\n", c.desktop);
 	for (i = 0; i < NEXTRA; i++)
 		fprintf(f, "extra=%s:%d\n", extras[i].name, c.extra[i]);
 	for (i = 0; i < c.nusers; i++)
@@ -924,7 +935,7 @@ static int load(const char *path)
 		STR("keymap", c.keymap); STR("disk", c.disk); NUM("layout", c.layout); NUM("rootgib", c.rootgib);
 		NUM("swap", c.swap); NUM("swapmib", c.swapmib); STR("host", c.host); STR("root", c.roothash);
 		STR("tz", c.tz); NUM("net", c.net); STR("iface", c.iface); STR("addr", c.addr); STR("gw", c.gw);
-		STR("dns", c.dns); STR("more", c.more); NUM("entry", c.entry); STR("kopts", c.kopts);
+		STR("dns", c.dns); STR("more", c.more); NUM("entry", c.entry); NUM("desktop", c.desktop); STR("kopts", c.kopts);
 		STR("autologin", c.autologin); STR("motd", c.motd);
 		else if (!strcmp(line, "extra")) {
 			char *colon = strrchr(val, ':');
@@ -950,7 +961,8 @@ static int load(const char *path)
 		}
 	}
 	fclose(f);
-	if (c.layout < L_WHOLE || c.layout > L_FREE || c.swap < S_NONE || c.swap > S_PART)
+	if (c.layout < L_WHOLE || c.layout > L_FREE || c.swap < S_NONE || c.swap > S_PART || c.desktop < D_NONE ||
+	    c.desktop > D_HYPRLAND)
 		return -1;
 	if (*c.disk && c.layout == L_FREE)
 		find_esp(c.disk, c.esp, sizeof c.esp);
@@ -961,6 +973,7 @@ static const char *problem(void)
 {
 	static char why[200];
 	int i, admin = 0, rest = 0;
+	long root_min = c.desktop ? 12288 : 4096;
 	struct stat st;
 	char path[128];
 	if (!*c.disk)
@@ -971,6 +984,8 @@ static const char *problem(void)
 		return "the chosen disk is in use: choose another one";
 	if (!*c.roothash)
 		return "choose the root password, or no root login";
+	if (c.desktop && !c.nusers)
+		return "a desktop needs a user: add one";
 	for (i = 0; i < c.nusers; i++)
 		admin |= c.users[i].admin;
 	if (!strcmp(c.roothash, "!") && !admin)
@@ -987,8 +1002,10 @@ static const char *problem(void)
 			root += !strcmp(c.parts[i].role, "root");
 			rest += !c.parts[i].mib;
 			if (c.parts[i].mib < 0 || (c.parts[i].mib && c.parts[i].mib < (!strcmp(c.parts[i].role, "efi") ? 100 :
-						    !strcmp(c.parts[i].role, "root") ? 4096 : 16)))
-				return "a partition is too small: efi 100 MiB, root 4096 MiB at least";
+						    !strcmp(c.parts[i].role, "root") ? root_min : 16))) {
+				snprintf(why, sizeof why, "a partition is too small: efi 100 MiB, root %ld MiB at least", root_min);
+				return why;
+			}
 		}
 		if (efi != 1 || root != 1)
 			return "your partitions need exactly one efi and one root";
@@ -1003,10 +1020,14 @@ static const char *problem(void)
 		unsigned long long need = 0, have = disk_mib(c.disk);
 		if (c.layout == L_CUSTOM)
 			for (i = 0; i < c.nparts; i++)
-				need += c.parts[i].mib ? c.parts[i].mib : strcmp(c.parts[i].role, "root") ? 64 : 4096;
+				need += c.parts[i].mib ? c.parts[i].mib : strcmp(c.parts[i].role, "root") ? 64 : root_min;
 		else
 			need = (c.layout == L_FREE ? 0 : 512) + (c.swap == S_PART ? c.swapmib : 0) +
-			       (c.layout == L_HOME ? c.rootgib * 1024 + 1024 : 4096) + (c.swap == S_FILE ? c.swapmib : 0) + 8;
+			       (c.layout == L_HOME ? c.rootgib * 1024 + 1024 : root_min) + (c.swap == S_FILE ? c.swapmib : 0) + 8;
+		if (c.layout == L_HOME && c.rootgib * 1024 < root_min) {
+			snprintf(why, sizeof why, "a desktop needs a system partition of %ld GiB at least", root_min / 1024);
+			return why;
+		}
 		if (c.layout == L_FREE) {
 			char free_mb[32];
 			char *argv[] = { "disk", "free", c.disk, NULL };
@@ -1045,6 +1066,7 @@ static void summary(char *buf, size_t size)
 		 "Root:        %s\nUsers:       %s\n"
 		 "Network:     %s %s %s\n"
 		 "Packages:    base%s %s\n"
+		 "Desktop:     %s\n"
 		 "Boot entry:  %s %s\nAuto login:  %s\n",
 		 c.disk, dsize,
 		 c.layout == L_FREE ? "             ONLY THE FREE SPACE IS USED, the other systems stay"
@@ -1052,7 +1074,7 @@ static void summary(char *buf, size_t size)
 		 c.swap == S_NONE ? "none" : c.swap == S_FILE ? "file" : "partition", c.swap ? c.swapmib : 0, c.host, c.keymap,
 		 c.tz, !strcmp(c.roothash, "!") ? "no login" : "password set", *users ? users : "none",
 		 c.net == 1 ? "fixed" : "DHCP", c.net == 1 ? c.iface : "", c.net == 1 ? c.addr : "", extra, c.more,
-		 c.entry ? "yes" : "no", c.kopts, *c.autologin ? c.autologin : "nobody");
+		 c.desktop == D_KDE ? "KDE Plasma" : c.desktop == D_HYPRLAND ? "Hyprland" : "none", c.entry ? "yes" : "no", c.kopts, *c.autologin ? c.autologin : "nobody");
 }
 
 static int step_row = 3;
@@ -1280,6 +1302,23 @@ static int install(void)
 		if (account_put(T "/etc/shadow", c.users[i].name, cmd) < 0)
 			return failed("Setting a password failed");
 	}
+	if (c.desktop) {
+		int bad;
+		step("Downloading and installing the desktop (several minutes)");
+		mkdir(T "/proc", 0755);
+		mkdir(T "/sys", 0755);
+		mkdir(T "/run", 0755);
+		bad = mount("proc", T "/proc", "proc", 0, NULL) < 0 || mount("sysfs", T "/sys", "sysfs", 0, NULL) < 0 ||
+		      mount("tmpfs", T "/run", "tmpfs", 0, "mode=755") < 0 ||
+		      (c.net != 1 && access("/etc/resolv.conf", F_OK) == 0 && sh("cp /etc/resolv.conf " T "/etc/resolv.conf")) ||
+		      sh(c.desktop == D_KDE ? "chroot " T " bishop-desktop kde" : "chroot " T " bishop-desktop hyprland");
+		umount2(T "/run", MNT_DETACH);
+		umount2(T "/sys", MNT_DETACH);
+		umount2(T "/proc", MNT_DETACH);
+		if (bad)
+			step(c.desktop == D_KDE ? "The desktop was not installed. After the restart, run: bishop-desktop kde"
+						: "The desktop was not installed. After the restart, run: bishop-desktop hyprland");
+	}
 	umount(T "/dev");
 	step("Making the computer start Bishop");
 	mkdir(T "/boot/efi/EFI/BOOT", 0755);
@@ -1344,6 +1383,7 @@ static void menu(void)
 		ITEM("%-22s %s%s", "Network", c.net == 1 ? "fixed address on " : "automatic (DHCP)", c.net == 1 ? c.iface : "");
 		ITEM("%-22s base + %d %s", "Packages", c.extra[0] + c.extra[1] + c.extra[2] + c.extra[3] + c.extra[4],
 		     *c.more ? "+ more" : "");
+		ITEM("%-22s %s", "Desktop", c.desktop == D_KDE ? "KDE Plasma" : c.desktop == D_HYPRLAND ? "Hyprland" : "none");
 		ITEM("%-22s %s%s%s", "Boot", c.entry ? "boot menu entry" : "no boot menu entry", *c.kopts ? ", options: " : "", c.kopts);
 		ITEM("%-22s %s", "Login", *c.autologin ? c.autologin : "ask for the password");
 		ITEM("%s", "Save these choices to a file");
@@ -1365,16 +1405,17 @@ static void menu(void)
 		case 7: choose_tz(); break;
 		case 8: choose_network(); break;
 		case 9: choose_packages(); break;
-		case 10: choose_boot(); break;
-		case 11: choose_comfort(); break;
-		case 12: {
+		case 10: choose_desktop(); break;
+		case 11: choose_boot(); break;
+		case 12: choose_comfort(); break;
+		case 13: {
 			char p[200] = "/root/bishop-install.conf";
 			if (ask("Save", "File to save the choices to (passwords are kept as hashes):", p, sizeof p, 0))
 				message("Save", save(p) == 0 ? "Saved to %s.\nInstall the same way later with: bishop-install -c %s"
 							      : "Cannot write %s.", p, p);
 			break;
 		}
-		case 13:
+		case 14:
 			if (why) {
 				message("Install", "Not ready yet: %s.", why);
 				break;

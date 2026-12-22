@@ -1,3 +1,4 @@
+#include <blkid.h>
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -170,16 +171,137 @@ static void input_props(struct dev *d)
 		prop(d, "ID_INPUT_SWITCH", "1");
 }
 
+static void share(const char *path, const char *group, int mode)
+{
+	struct group *g = getgrnam(group);
+	if (chown(path, 0, g ? g->gr_gid : 0) == 0)
+		chmod(path, g || (mode & 6) == 6 ? mode : 0600);
+}
+
+static const struct {
+	const char *subsystem, *prefix, *group;
+	int mode;
+} nodes[] = {
+	{ "sound", "snd/", "audio", 0660 }, { "drm", "dri/renderD", "video", 0666 }, { "drm", "dri/card", "video", 0660 },
+	{ "video4linux", "video", "video", 0660 }, { "misc", "fuse", "root", 0666 }, { "misc", "kvm", "root", 0666 },
+	{ "misc", "net/tun", "root", 0666 }, { "misc", "ntsync", "root", 0666 }, { "misc", "rfkill", "video", 0664 },
+	{ "tty", "ttyUSB", "dialout", 0660 }, { "tty", "ttyACM", "dialout", 0660 }, { "usbmisc", "usb/lp", "lp", 0660 }
+};
+
+static void permissions(struct dev *d)
+{
+	char path[600];
+	size_t i;
+	if (!strcmp(d->subsystem, "backlight")) {
+		snprintf(path, sizeof path, "%s/brightness", d->syspath);
+		share(path, "video", 0664);
+	}
+	if (!*d->devname || strstr(d->devname, ".."))
+		return;
+	snprintf(path, sizeof path, "/dev/%s", d->devname);
+	for (i = 0; i < sizeof nodes / sizeof *nodes; i++)
+		if (!strcmp(d->subsystem, nodes[i].subsystem) && !strncmp(d->devname, nodes[i].prefix, strlen(nodes[i].prefix)))
+			share(path, nodes[i].group, nodes[i].mode);
+}
+
+static void text_prop(struct dev *d, const char *key, const char *val, int encode)
+{
+	char out[600], *o = out;
+	for (; *val && o < out + sizeof out - 5; val++) {
+		unsigned char c = *val;
+		int plain = (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || strchr("#+-.:=@_", c);
+		if (plain || (c >= 0x80 && !encode))
+			*o++ = c;
+		else if (encode)
+			o += sprintf(o, "\\x%02x", c);
+		else
+			*o++ = '_';
+	}
+	*o = 0;
+	if (*out)
+		prop(d, key, out);
+}
+
+static int up_attr(const char *syspath, const char *marker, const char *name, char *buf, size_t size)
+{
+	char dir[512], path[640];
+	snprintf(dir, sizeof dir, "%s", syspath);
+	while (strlen(dir) > strlen("/sys/devices")) {
+		snprintf(path, sizeof path, "%s/%s", dir, marker);
+		if (access(path, F_OK) == 0) {
+			size_t n;
+			snprintf(path, sizeof path, "%s/%s", dir, name);
+			if (read_file(path, buf, size) <= 0)
+				return 0;
+			for (n = strlen(buf); n && (buf[n - 1] == '\n' || buf[n - 1] == ' '); n--)
+				buf[n - 1] = 0;
+			return *buf != 0;
+		}
+		*strrchr(dir, '/') = 0;
+	}
+	return 0;
+}
+
+static void block_props(struct dev *d)
+{
+	char dev[300], type[8], label[64], uuid[40], v[256], serial[600] = "", model[256] = "";
+	int usb;
+	if (!strncmp(d->sysname, "sr", 2) || !strncmp(d->sysname, "ram", 3))
+		return;
+	usb = up_attr(d->syspath, "idVendor", "idVendor", v, sizeof v);
+	if (usb)
+		prop(d, "ID_BUS", "usb");
+	if (up_attr(d->syspath, "device/vendor", "device/vendor", v, sizeof v) && strncmp(v, "0x", 2))
+		text_prop(d, "ID_VENDOR", v, 0);
+	if (up_attr(d->syspath, "device/model", "device/model", model, sizeof model))
+		text_prop(d, "ID_MODEL", model, 0);
+	if ((usb && up_attr(d->syspath, "idVendor", "serial", v, sizeof v)) ||
+	    up_attr(d->syspath, "device/serial", "device/serial", v, sizeof v) || up_attr(d->syspath, "serial", "serial", v, sizeof v) ||
+	    up_attr(d->syspath, "device/wwid", "device/wwid", v, sizeof v)) {
+		text_prop(d, "ID_SERIAL_SHORT", v, 0);
+		snprintf(serial, sizeof serial, "%s%s%s", model, *model ? "_" : "", v);
+		text_prop(d, "ID_SERIAL", serial, 0);
+	}
+	snprintf(dev, sizeof dev, "/dev/%s", d->devname);
+	if (blk_probe(dev, type, label, uuid) < 0)
+		return;
+	prop(d, "ID_FS_TYPE", !strcmp(type, "luks") ? "crypto_LUKS" : type);
+	prop(d, "ID_FS_USAGE", !strcmp(type, "luks") ? "crypto" : !strcmp(type, "swap") ? "other" : "filesystem");
+	text_prop(d, "ID_FS_UUID", uuid, 0);
+	text_prop(d, "ID_FS_UUID_ENC", uuid, 1);
+	text_prop(d, "ID_FS_LABEL", label, 0);
+	text_prop(d, "ID_FS_LABEL_ENC", label, 1);
+}
+
+static int has_prop(const struct dev *d, const char *want)
+{
+	size_t i;
+	for (i = 0; i < d->plen; i += strlen(d->props + i) + 1)
+		if (!strcmp(d->props + i, want))
+			return 1;
+	return 0;
+}
+
 static void classify(struct dev *d)
 {
 	*d->tags = 0;
+	permissions(d);
 	if (!strcmp(d->subsystem, "input")) {
 		input_props(d);
 		if (!strncmp(d->sysname, "input", 5))
 			tag(d, "seat");
-		if (*d->devname)
+		if (*d->devname) {
+			char path[300];
 			tag(d, "uaccess");
-	} else if (!strcmp(d->subsystem, "drm") && !strncmp(d->sysname, "card", 4) && !strchr(d->sysname, '-')) {
+			if (has_prop(d, "ID_INPUT_SWITCH=1") || has_prop(d, "ID_INPUT_KEY=1"))
+				tag(d, "power-switch");
+			snprintf(path, sizeof path, "/dev/%s", d->devname);
+			if (has_prop(d, "ID_INPUT_JOYSTICK=1") && !has_prop(d, "ID_INPUT_KEYBOARD=1") && !strstr(path, ".."))
+				share(path, "video", 0660);
+		}
+	} else if (!strcmp(d->subsystem, "block") && *d->devname)
+		block_props(d);
+	else if (!strcmp(d->subsystem, "drm") && !strncmp(d->sysname, "card", 4) && !strchr(d->sysname, '-')) {
 		tag(d, "seat");
 		tag(d, "master-of-seat");
 		tag(d, "uaccess");
@@ -194,13 +316,6 @@ static void classify(struct dev *d)
 	}
 	else if (!strcmp(d->subsystem, "sound") || !strcmp(d->subsystem, "video4linux") || !strcmp(d->subsystem, "hidraw"))
 		tag(d, "uaccess");
-	if (!strcmp(d->subsystem, "sound") && !strncmp(d->devname, "snd/", 4) && !strstr(d->devname, "..")) {
-		struct group *g = getgrnam("audio");
-		char path[300];
-		snprintf(path, sizeof path, "/dev/%s", d->devname);
-		if (g && chown(path, 0, g->gr_gid) == 0)
-			chmod(path, 0660);
-	}
 	if (!strcmp(d->subsystem, "drm") && !strncmp(d->sysname, "card", 4) && !strchr(d->sysname, '-'))
 		prop(d, "ID_FOR_SEAT", d->sysname);
 }

@@ -13,3 +13,11 @@ it writes what programs built on libudev expect (libinput, Xorg, KWin, Hyprland,
 - a message on the netlink group programs listen to, so they see a device plugged in at once.
 
 The device nodes themselves are made by the kernel (`devtmpfs`).
+
+Device nodes also get their owner here: `audio` has the sound cards; `video` has the screens, the
+cameras, the game controllers and the brightness of the backlight; `dialout` has USB serial ports and
+`lp` USB printers. Everyone may use the render nodes of graphics cards, `/dev/fuse`, `/dev/kvm`,
+`/dev/net/tun` and `/dev/ntsync`.
+
+Disks carry their model, serial number and file system (`ID_FS_TYPE`, `ID_FS_LABEL`, `ID_FS_UUID`),
+which is what `udisks2` needs to offer them in a file manager.

@@ -1,0 +1,3 @@
+power brightness 0 2>&1
+power brightness 5x 2>&1
+power nap 2>&1

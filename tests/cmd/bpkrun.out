@@ -44,6 +44,9 @@ greet-data 1.0-1 is already installed
 /var/lib/bpk/roots/alpine/usr/lib
 /var/lib/bpk/roots/alpine/usr/local/lib
 removed hooked 1.0-r0
+trigger /usr/share/watched/a /usr/share/quiet
+installed hooked 1.0-r0
+removed hooked 1.0-r0
 mine
 bpk: arch: /etc is a symlink in this source, using an empty /etc
 inside

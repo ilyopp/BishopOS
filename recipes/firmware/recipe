@@ -1,6 +1,6 @@
 . "$RECIPE/../common.sh"
 name=firmware
-desc="Firmware the kernel's drivers ask for: Wi-Fi, network and graphics cards (NVIDIA GSP files apart), with their licenses"
+desc="Firmware the kernel's drivers ask for: Wi-Fi, Bluetooth, network and graphics cards (NVIDIA GSP files apart), with their licenses"
 build() { :; }
 take() {
 	for e in "" .zst .xz; do
@@ -45,6 +45,13 @@ package() {
 		take "$base.pnvm" || true
 	done < "$list"
 	take_dir ath12k/WCN7850/hw2.0
+	take_dir rtl_bt
+	take_dir qca
+	for g in "$src"/intel/ibt-* "$src"/mediatek/BT_RAM_CODE_* "$src"/mediatek/*/BT_RAM_CODE_*; do
+		[ -f "$g" ] || continue
+		mkdir -p "$PKG/lib/firmware/$(dirname "${g#"$src"/}")"
+		cp -L "$g" "$PKG/lib/firmware/${g#"$src"/}"
+	done
 	take regulatory.db || true
 	take regulatory.db.p7s || true
 	lic=$PKG/usr/share/licenses/firmware
