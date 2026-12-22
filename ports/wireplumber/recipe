@@ -1,0 +1,9 @@
+. "$RECIPE/../common.sh"
+name=wireplumber
+version=0.5.21
+desc="Connects sound devices and applications"
+depends="pipewire lua glib"
+makedepends="binutils gcc gnumake linux-headers glibc-dev meson ninja pkgconf pipewire-dev lua-dev glib-dev python"
+source="https://gitlab.freedesktop.org/PipeWire/wireplumber/-/archive/$version/wireplumber-$version.tar.gz"
+sha256sums="163f8e49725a1d442c7223799fad4764b1e07b18fd8218d6a4f9b2ac3096f844"
+options="-Dsystem-lua=true -Delogind=disabled -Dsystemd=disabled -Dintrospection=disabled -Ddoc=disabled -Dtests=false"

@@ -14,7 +14,7 @@ NAMES = {
     "gnumake": "make", "ninja": "samurai", "python": "python3", "python-packaging": "py3-packaging",
     "mpfr": "mpfr4", "mpc": "mpc1", "wlroots": "wlroots0.20",
 }
-OWN = {"bishop-sway", "wallpaper"}
+OWN = {"bishop-sway", "wallpaper", "linux-headers"}
 
 
 def key(version):

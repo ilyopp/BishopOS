@@ -1,0 +1,10 @@
+. "$RECIPE/../common.sh"
+name=slurp
+version=1.5.0
+desc="Picks a part of the screen"
+depends="wayland cairo libxkbcommon"
+makedepends="binutils gcc gnumake linux-headers glibc-dev meson ninja pkgconf wayland wayland-dev wayland-protocols cairo-dev libxkbcommon-dev"
+source="https://github.com/emersion/slurp/archive/v$version/slurp-$version.tar.gz"
+sha256sums="0fa880d4a93e1c795e3b5929fbea47546df0955bea34fc2f7ffeb1751678f663"
+options="-Dman-pages=disabled"
+split=

@@ -1,0 +1,10 @@
+. "$RECIPE/../common.sh"
+name=flex
+version=2.6.4
+desc="Scanner generator"
+depends="glibc m4"
+makedepends="binutils gcc gnumake linux-headers glibc-dev m4 bison"
+source="https://github.com/westes/flex/releases/download/v$version/flex-$version.tar.gz"
+sha256sums="e87aae032bf07c26f85ac0ed3250998c37621d95f8bd748b31f15b33c45ee995"
+options="--disable-nls"
+export CFLAGS="$CFLAGS -D_GNU_SOURCE -std=gnu17"

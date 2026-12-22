@@ -1,0 +1,16 @@
+. "$RECIPE/../common.sh"
+name=python-yaml
+version=6.0.5
+desc="YAML for Python"
+depends="python"
+makedepends="python"
+source="PyYAML-$version.tar.gz::https://github.com/yaml/pyyaml/archive/$version.tar.gz"
+sha256sums="d065fae6760e6c1207d266b1ae5fc7928d0ccdea567e4d0950386a9fb92c85e3"
+split=
+build() { :; }
+package() {
+	top
+	mkdir -p "$PKG/usr/lib/python3.14/site-packages"
+	cp -r lib/yaml "$PKG/usr/lib/python3.14/site-packages/"
+}
+finish() { :; }

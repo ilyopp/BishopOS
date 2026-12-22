@@ -1,0 +1,9 @@
+. "$RECIPE/../common.sh"
+name=spirv-tools
+version=1.4.372.0
+desc="SPIR-V tools"
+depends="gcc-libs"
+makedepends="binutils gcc gnumake linux-headers glibc-dev cmake ninja python spirv-headers"
+source="spirv-tools-$version.tar.gz::https://github.com/KhronosGroup/SPIRV-Tools/archive/45f2b8cea92c76604e009a74691aba16ba9035f2.tar.gz"
+sha256sums="4a225f291f2f1ba8105b9d01bcbfd441a3ad2fa1cfa9220ac0301f3ee5f76cc0"
+cmake_options="-DSPIRV_WERROR=OFF -DSPIRV-Headers_SOURCE_DIR=/usr -DSPIRV_TOOLS_BUILD_STATIC=OFF -DSPIRV_SKIP_TESTS=ON"

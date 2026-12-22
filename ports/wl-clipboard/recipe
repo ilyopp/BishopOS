@@ -1,0 +1,9 @@
+. "$RECIPE/../common.sh"
+name=wl-clipboard
+version=2.3.0
+desc="Clipboard from the command line"
+depends="wayland"
+makedepends="binutils gcc gnumake linux-headers glibc-dev meson ninja pkgconf wayland wayland-dev wayland-protocols"
+source="wl-clipboard-$version.tar.gz::https://github.com/bugaevc/wl-clipboard/archive/refs/tags/v$version.tar.gz"
+sha256sums="b4dc560973f0cd74e02f817ffa2fd44ba645a4f1ea94b7b9614dacc9f895f402"
+split=

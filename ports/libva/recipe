@@ -1,0 +1,10 @@
+. "$RECIPE/../common.sh"
+name=libva
+version=2.24.1
+desc="Video acceleration"
+depends="libdrm wayland"
+makedepends="binutils gcc gnumake linux-headers glibc-dev meson ninja pkgconf libdrm-dev wayland-dev wayland"
+devdepends="libdrm-dev wayland-dev"
+source="libva-$version.tar.gz::https://github.com/intel/libva/archive/$version.tar.gz"
+sha256sums="0b4a3649ee8d683b9cce2ef094df4fb039d276c0cef7e49337c43d3b297b9f42"
+options="-Dwith_x11=no -Dwith_glx=no -Dwith_wayland=yes -Denable_docs=false"

@@ -1,0 +1,11 @@
+. "$RECIPE/../common.sh"
+name=elfutils
+version=0.195
+desc="ELF libraries"
+depends="zlib zstd"
+makedepends="binutils gcc gnumake linux-headers glibc-dev m4 pkgconf zlib-dev zstd-dev"
+devdepends="zlib-dev zstd-dev"
+source="https://sourceware.org/elfutils/ftp/$version/elfutils-$version.tar.bz2"
+sha256sums="37629fdf7f1f3dc2818e138fca2b8094177d6c2d0f701d3bb650a561218dc026"
+options="--disable-debuginfod --disable-libdebuginfod --program-prefix=eu- --disable-nls"
+export CFLAGS="$CFLAGS -Wno-error" CXXFLAGS="$CXXFLAGS -Wno-error"

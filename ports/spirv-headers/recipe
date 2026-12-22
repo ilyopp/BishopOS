@@ -1,0 +1,9 @@
+. "$RECIPE/../common.sh"
+name=spirv-headers
+version=1.4.372.0
+desc="SPIR-V headers"
+makedepends="binutils gcc gnumake linux-headers glibc-dev cmake ninja python"
+source="spirv-headers-$version.tar.gz::https://github.com/KhronosGroup/SPIRV-Headers/archive/7944ae8122329d77f6618b5984bd95335828eb1a.tar.gz"
+sha256sums="2dd16e7254169359b10e7336883b6ec84018aadcab8b54bc6729842796b9d719"
+split=
+cmake_options="-DSPIRV_HEADERS_ENABLE_TESTS=OFF"

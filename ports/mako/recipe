@@ -1,0 +1,10 @@
+. "$RECIPE/../common.sh"
+name=mako
+version=1.11.0
+desc="Notifications"
+depends="basu wayland pango cairo dbus"
+makedepends="binutils gcc gnumake linux-headers glibc-dev meson ninja pkgconf basu-dev wayland wayland-dev wayland-protocols pango-dev cairo-dev"
+source="mako-$version.tar.gz::https://github.com/emersion/mako/archive/v$version.tar.gz"
+sha256sums="72d11d3fca20a3dfbca0107ff875eace479751be0cf2ddd1dd5bafa131ac7282"
+options="-Dsd-bus-provider=basu -Dicons=disabled -Dman-pages=disabled"
+split=

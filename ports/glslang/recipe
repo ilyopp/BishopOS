@@ -1,0 +1,9 @@
+. "$RECIPE/../common.sh"
+name=glslang
+version=1.4.370.0
+desc="Shader compiler"
+depends="gcc-libs"
+makedepends="binutils gcc gnumake linux-headers glibc-dev cmake ninja python"
+source="glslang-$version.tar.gz::https://github.com/KhronosGroup/glslang/archive/refs/tags/vulkan-sdk-$version.tar.gz"
+sha256sums="c0e4fff6c3399ef024b01c26153763e31ac82306709c5fb02da43f37407d1e4c"
+cmake_options="-DENABLE_OPT=OFF -DGLSLANG_TESTS=OFF"

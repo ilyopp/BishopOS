@@ -1,0 +1,9 @@
+. "$RECIPE/../common.sh"
+name=alsa-lib
+version=1.2.16.1
+desc="Sound cards library"
+depends="glibc"
+makedepends="binutils gcc gnumake linux-headers glibc-dev"
+source="https://alsa-project.org/files/pub/lib/alsa-lib-$version.tar.bz2"
+sha256sums="f740db7f488255944ffd4428416ee3390a96742856916433df468c281436480e"
+options="--disable-python --disable-topology"

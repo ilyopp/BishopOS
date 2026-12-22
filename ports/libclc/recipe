@@ -1,0 +1,26 @@
+. "$RECIPE/../common.sh"
+name=libclc
+version=23.1.8
+desc="OpenCL functions for shaders"
+makedepends="binutils gcc gnumake linux-headers glibc-dev cmake ninja python llvm llvm-dev spirv-llvm-translator"
+source="https://github.com/llvm/llvm-project/releases/download/llvmorg-$version/llvm-project-$version.src.tar.xz"
+sha256sums="3c29e3e3f31b01df916fabbbf3590bb1901e6e88f96daa1891f9722a33916433"
+dir=llvm-project-$version.src
+split=
+build() {
+	enter
+	export CFLAGS= CXXFLAGS= LDFLAGS=
+	for target in spirv-mesa3d- spirv64-mesa3d-; do
+		CC=clang CXX=clang++ cmake -S libclc -B build-$target -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr \
+			-DLLVM_DEFAULT_TARGET_TRIPLE=$target -DLLVM_CONFIG=/usr/bin/llvm-config -DLLVM_SPIRV=/usr/bin/llvm-spirv \
+			-DLLVM_INCLUDE_TESTS=OFF
+		cmake --build build-$target
+	done
+}
+package() {
+	top
+	for target in spirv-mesa3d- spirv64-mesa3d-; do
+		DESTDIR="$PKG" cmake --install build-$target
+	done
+}
+finish() { :; }

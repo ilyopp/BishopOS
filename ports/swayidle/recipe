@@ -1,0 +1,10 @@
+. "$RECIPE/../common.sh"
+name=swayidle
+version=1.9.1
+desc="Acts when nobody is there"
+depends="wayland"
+makedepends="binutils gcc gnumake linux-headers glibc-dev meson ninja pkgconf wayland wayland-dev wayland-protocols"
+source="https://github.com/swaywm/swayidle/archive/v$version/swayidle-$version.tar.gz"
+sha256sums="846372a151e9f65bbc50e86d600fc7d7f9e494c3e2fcbc23b4d1ead9a13bcd1e"
+options="-Dman-pages=disabled -Dlogind=disabled"
+split=

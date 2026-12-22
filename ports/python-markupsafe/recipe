@@ -1,0 +1,16 @@
+. "$RECIPE/../common.sh"
+name=python-markupsafe
+version=3.0.3
+desc="Text escaping for Python"
+depends="python"
+makedepends="python"
+source="https://files.pythonhosted.org/packages/source/M/MarkupSafe/markupsafe-$version.tar.gz"
+sha256sums="722695808f4b6457b320fdc131280796bdceb04ab50fe1795cd540799ebe1698"
+split=
+build() { :; }
+package() {
+	top
+	mkdir -p "$PKG/usr/lib/python3.14/site-packages"
+	cp -r src/markupsafe "$PKG/usr/lib/python3.14/site-packages/"
+}
+finish() { :; }

@@ -1,0 +1,9 @@
+. "$RECIPE/../common.sh"
+name=libxcrypt
+version=4.5.2
+desc="Password hashing library"
+depends="glibc"
+makedepends="binutils gcc gnumake linux-headers glibc-dev perl"
+source="https://github.com/besser82/libxcrypt/releases/download/v$version/libxcrypt-$version.tar.xz"
+sha256sums="71513a31c01a428bccd5367a32fd95f115d6dac50fb5b60c779d5c7942aec071"
+options="--enable-obsolete-api=no --disable-failure-tokens --disable-werror"

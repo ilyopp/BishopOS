@@ -1,0 +1,9 @@
+. "$RECIPE/../common.sh"
+name=spirv-llvm-translator
+version=23.1.1
+desc="Between LLVM and SPIR-V"
+depends="llvm-libs spirv-tools"
+makedepends="binutils gcc gnumake linux-headers glibc-dev cmake ninja python llvm llvm-dev spirv-headers spirv-tools-dev"
+source="https://github.com/KhronosGroup/SPIRV-LLVM-Translator/archive/v$version/SPIRV-LLVM-Translator-$version.tar.gz"
+sha256sums="9e0bf1beb0ab7edca6cd8c17fd9bbb7ce3dcd520f3e969e0485ff5b00931f929"
+cmake_options="-DLLVM_EXTERNAL_SPIRV_HEADERS_SOURCE_DIR=/usr/include/spirv -DLLVM_SPIRV_INCLUDE_TESTS=OFF -DLLVM_SPIRV_BUILD_EXTERNAL=YES"
