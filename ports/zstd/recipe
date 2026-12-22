@@ -8,7 +8,7 @@ source="zstd-$version.tar.gz::https://github.com/facebook/zstd/archive/v$version
 sha256sums="289bb207935e5b4f241239f9832e665fa6b9636c3f87f479e125371e13842b8e"
 build() {
 	enter
-	make -C lib CC=gcc CFLAGS="$CFLAGS" LDFLAGS="$LDFLAGS" PREFIX=/usr libzstd
+	make -C lib PREFIX=/usr libzstd
 }
 
 package() {

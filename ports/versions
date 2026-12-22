@@ -5,3 +5,4 @@ gmp 6.3.0 a3c2b80201b89e68616f4ad30bc66aee4927c3ce50e33929ca819d5c43538898 https
 mpfr 4.2.2 b67ba0383ef7e8a8563734e2e889ef5ec3c3b898a01d00fa0a6869ad81c6ce01 https://ftp.gnu.org/gnu/mpfr/mpfr-4.2.2.tar.xz
 mpc 1.4.1 91204cd32f164bd3b7c992d4a6a8ce6519511aadab30f78b6982d0bf8d73e931 https://ftp.gnu.org/gnu/mpc/mpc-1.4.1.tar.xz
 make 4.4.1 dd16fb1d67bfab79a72f5e8390735c49e3e8e70b4945a15ab1f81ddb78658fb3 https://ftp.gnu.org/gnu/make/make-4.4.1.tar.gz
+linux 6.18.67 5101aecb9198c8153f6915b5f5186333b8e5f01b7f19ae465f39c14dc3a0a54c https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.18.67.tar.xz

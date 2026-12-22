@@ -3,6 +3,7 @@ name=xz
 version=5.8.5
 desc="LZMA compression library"
 depends="glibc"
-makedepends="binutils gcc gnumake linux-headers glibc-dev autoconf automake libtool gettext-dev"
+makedepends="binutils gcc gnumake linux-headers glibc-dev cmake ninja"
 source="https://github.com/tukaani-project/xz/archive/refs/tags/v$version/xz-$version.tar.gz"
 sha256sums="bb8cd43164df8cc54ed3359a66a78e8805a1fed0d40c7bac04ba89fac837c4f1"
+cmake_options="-DXZ_NLS=OFF -DXZ_DOC=OFF -DXZ_TOOL_XZ=OFF -DXZ_TOOL_XZDEC=OFF -DXZ_TOOL_LZMADEC=OFF -DXZ_TOOL_LZMAINFO=OFF -DXZ_TOOL_SCRIPTS=OFF -DBUILD_TESTING=OFF"

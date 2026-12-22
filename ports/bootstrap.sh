@@ -4,10 +4,9 @@ umask 022
 export LC_ALL=C TZ=UTC0
 unset CFLAGS CXXFLAGS LDFLAGS CPPFLAGS CPATH LIBRARY_PATH C_INCLUDE_PATH PKG_CONFIG_PATH
 here=$(cd "$(dirname "$0")" && pwd)
-[ $# = 2 ] || { echo "usage: bootstrap.sh work-dir linux-source-dir" >&2; exit 2; }
+[ $# = 1 ] || { echo "usage: bootstrap.sh work-dir" >&2; exit 2; }
 mkdir -p "$1"
 work=$(cd "$1" && pwd)
-linux=$(cd "$2" && pwd)
 sys=$work/sys
 tools=$work/tools
 cache=${BPK_SOURCES:-$HOME/.cache/bpk/sources}
@@ -39,6 +38,7 @@ step() {
 		exit 1
 	fi
 	touch "$work/done/$1"
+	rm -rf "$work"/src/*
 }
 
 cross_binutils() {
@@ -74,7 +74,8 @@ cross_gcc() {
 }
 
 linux_headers() {
-	make -C "$linux" ARCH=x86 INSTALL_HDR_PATH="$sys/usr" headers_install
+	unpack linux
+	make ARCH=x86 INSTALL_HDR_PATH="$sys/usr" headers_install
 	[ -f "$sys/usr/include/asm/errno.h" ]
 }
 
@@ -94,8 +95,7 @@ target_glibc() {
 }
 
 target_libstdcxx() {
-	cd "$work/src/gcc"
-	rm -rf build-cxx
+	gcc_source
 	mkdir build-cxx && cd build-cxx
 	../libstdc++-v3/configure --host=$host --build="$build" --prefix=/usr --disable-multilib --disable-nls \
 		--disable-libstdcxx-pch --with-gxx-include-dir="/$host/include/c++/16.2.0"

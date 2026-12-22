@@ -1,0 +1,112 @@
+name: ports
+
+on:
+  push:
+    branches: [main]
+    paths: ["ports/**", "recipes/VERSION", ".github/workflows/ports.yml"]
+  workflow_dispatch:
+    inputs:
+      ports:
+        description: Ports to build (empty for all)
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ports
+
+env:
+  BISHOP_WORK: /home/runner/bishop
+  BPK_SOURCES: /home/runner/sources
+
+jobs:
+  compiler:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    outputs:
+      key: ${{ steps.key.outputs.key }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: key
+        run: echo "key=compiler-$(sha256sum ports/bootstrap.sh ports/versions | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+      - id: kept
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /home/runner/bishop/boot
+          key: ${{ steps.key.outputs.key }}
+      - if: steps.kept.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq gawk bison texinfo flex
+          sh ports/bootstrap.sh "$BISHOP_WORK/boot"
+          rm -rf "$BISHOP_WORK/boot/tools" "$BISHOP_WORK/boot/src"
+      - if: failure()
+        run: tail -n 60 "$BISHOP_WORK"/boot/log/* || true
+
+  seed:
+    needs: compiler
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    outputs:
+      key: ${{ steps.key.outputs.key }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: key
+        run: echo "key=seed-${{ needs.compiler.outputs.key }}-$(cat ports/seed.sh | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+      - id: kept
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /home/runner/bishop/repo
+          key: ${{ steps.key.outputs.key }}
+      - if: steps.kept.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /home/runner/bishop/boot
+          key: ${{ needs.compiler.outputs.key }}
+          fail-on-cache-miss: true
+      - if: steps.kept.outputs.cache-hit != 'true'
+        run: |
+          sudo sysctl -q kernel.apparmor_restrict_unprivileged_userns=0
+          sudo apt-get update -q
+          sudo apt-get install -yq cpio
+          sh ports/base.sh
+          sh ports/seed.sh
+      - if: failure()
+        run: tail -n 60 "$(ls -t "$BISHOP_WORK"/log/* | head -1)" || true
+
+  ports:
+    needs: seed
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /home/runner/bishop/repo
+          key: ports-${{ needs.seed.outputs.key }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            ports-${{ needs.seed.outputs.key }}-
+            ${{ needs.seed.outputs.key }}
+      - name: Build
+        env:
+          WANTED: ${{ inputs.ports }}
+        run: |
+          sudo sysctl -q kernel.apparmor_restrict_unprivileged_userns=0
+          sudo apt-get update -q
+          sudo apt-get install -yq cpio
+          sh ports/base.sh
+          sh ports/all.sh $WANTED
+      - if: failure()
+        run: tail -n 60 "$(ls -t "$BISHOP_WORK"/log/* | head -1)" || true
+      - if: always()
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /home/runner/bishop/repo
+          key: ports-${{ needs.seed.outputs.key }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages
+          path: /home/runner/bishop/repo
+          retention-days: 3
+          compression-level: 0

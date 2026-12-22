@@ -35,7 +35,14 @@ for port; do
 		echo "$port failed, see $work/log/$port" >&2
 		exit 1
 	fi
-	mv "$root"/out/*.bpk "$repo/"
+	for made in "$root"/out/*.bpk; do
+		kept=${made##*/}
+		kept=${kept%-*-*}
+		for old in "$repo/$kept"-[0-9]*.bpk; do
+			[ ! -f "$old" ] || rm "$old"
+		done
+		mv "$made" "$repo/"
+	done
 	PATH=$bishop:$PATH "$bishop/bpk" index "$repo" > /dev/null
 	if [ "$seed" ]; then
 		PATH=$bishop:$PATH "$bishop/bpk" -f -n -r "$lower" -y install "$repo/$port"-[0-9]*.bpk $(ls "$repo/$port"-dev-[0-9]*.bpk "$repo/$port"-libs-[0-9]*.bpk 2> /dev/null) > "$work/log/$port.root" 2>&1 ||
