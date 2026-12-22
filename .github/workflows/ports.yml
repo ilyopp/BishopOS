@@ -59,7 +59,16 @@ jobs:
         with:
           path: /home/runner/bishop/repo
           key: ${{ steps.key.outputs.key }}
-      - if: steps.kept.outputs.cache-hit != 'true'
+      - id: begun
+        if: steps.kept.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            /home/runner/bishop/boot
+            /home/runner/bishop/repo
+          key: begun-${{ steps.key.outputs.key }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: begun-${{ steps.key.outputs.key }}-
+      - if: steps.kept.outputs.cache-hit != 'true' && steps.begun.outputs.cache-matched-key == ''
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: /home/runner/bishop/boot
@@ -74,6 +83,13 @@ jobs:
           sh ports/seed.sh
       - if: failure()
         run: tail -n 60 "$(ls -t "$BISHOP_WORK"/log/* | head -1)" || true
+      - if: failure()
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            /home/runner/bishop/boot
+            /home/runner/bishop/repo
+          key: begun-${{ steps.key.outputs.key }}-${{ github.run_id }}-${{ github.run_attempt }}
 
   ports:
     needs: seed

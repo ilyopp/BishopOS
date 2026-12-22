@@ -13,9 +13,30 @@ mkdir -p "$repo" "$work/log" "$work/roots" "$BPK_SOURCES"
 [ -f "$repo/INDEX" ] || : > "$repo/INDEX"
 base="filesystem bsh utils bpk glibc"
 
+sources() {
+	set -- $(RECIPE=$recipe SRC=/ PKG=/ sh -c '. "$RECIPE/recipe" > /dev/null; set -- $sha256sums; for s in $source; do echo "$s $1"; shift; done')
+	while [ $# -gt 1 ]; do
+		url=${1##*::}
+		name=${1%%::*}
+		[ "$name" = "$1" ] && name=${1##*/}
+		file=$BPK_SOURCES/$(echo "$2" | cut -c1-16)-$name
+		case $url in
+		https://*)
+			if [ ! -f "$file" ]; then
+				curl -fsSL --retry 5 --retry-all-errors --connect-timeout 30 -o "$file.part" "$url"
+				echo "$2  $file.part" | sha256sum -c --quiet -
+				mv "$file.part" "$file"
+			fi
+			;;
+		esac
+		shift 2
+	done
+}
+
 for port; do
 	recipe=$ports/$port
 	[ -f "$recipe/recipe" ] || { echo "$port: no such port" >&2; exit 1; }
+	sources
 	PATH=$bishop:$PATH "$bishop/bpk" build -s "$recipe"
 	root=$work/roots/$port
 	rm -rf "$root"
