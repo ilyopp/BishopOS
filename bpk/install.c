@@ -66,11 +66,11 @@ static int write_bytes(const char *path, const unsigned char *p, size_t n)
 	return ok ? 0 : -1;
 }
 
-static int untar(const char *archive, const char *dir)
+static int untar(const char *archive, const char *dir, const char *owners)
 {
-	char *argv[] = { "tar", "-xf", (char *)archive, "-C", (char *)dir, NULL };
+	char *argv[] = { "tar", owners ? "-xvvf" : "-xf", (char *)archive, "-C", (char *)dir, NULL };
 	mkdir_p(dir, 0755);
-	return run(argv, NULL);
+	return run(argv, owners);
 }
 
 static void move_control(const char *staging, const char *scripts)
@@ -98,7 +98,7 @@ static void move_control(const char *staging, const char *scripts)
 	closedir(d);
 }
 
-static int deb_unpack(const char *file, const char *tmp, const char *staging, const char *scripts)
+static int deb_unpack(const char *file, const char *tmp, const char *staging, const char *scripts, const char *owners)
 {
 	char *list = fmt("%s/members", tmp), *text, *line, *next;
 	char *targv[] = { "ar", "t", (char *)file, NULL };
@@ -117,7 +117,7 @@ static int deb_unpack(const char *file, const char *tmp, const char *staging, co
 		out = fmt("%s/%s", tmp, line);
 		{
 			char *pargv[] = { "ar", "p", (char *)file, line, NULL };
-			int bad = run(pargv, out) || untar(out, *line == 'd' ? staging : scripts);
+			int bad = run(pargv, out) || untar(out, *line == 'd' ? staging : scripts, *line == 'd' ? owners : NULL);
 			unlink(out);
 			free(out);
 			if (bad) {
@@ -152,7 +152,7 @@ static int arch_check(struct source *s, const struct fpkg *p, const char *file)
 }
 
 static int apk_unpack(struct source *s, const struct fpkg *p, const char *file, const char *tmp, const char *staging,
-		      const char *scripts)
+		      const char *scripts, const char *owners)
 {
 	char *mpath = fmt("%s/members", tmp), *mtext, *ln, *ctlpart = fmt("%s/ctl.tar.gz", tmp);
 	char *datapart = fmt("%s/data.tar.gz", tmp), *info, *dh;
@@ -178,7 +178,7 @@ static int apk_unpack(struct source *s, const struct fpkg *p, const char *file, 
 		snprintf(hex + 2 * i, 3, "%02x", d[i]);
 	if (strncmp(p->f[F_HASH], "sha1ctl:", 8) || strcmp(p->f[F_HASH] + 8, hex))
 		goto out;
-	if (write_bytes(ctlpart, data + start, off[n - 2] - start) || untar(ctlpart, scripts))
+	if (write_bytes(ctlpart, data + start, off[n - 2] - start) || untar(ctlpart, scripts, NULL))
 		goto out;
 	{
 		char *ip = fmt("%s/.PKGINFO", scripts);
@@ -189,7 +189,7 @@ static int apk_unpack(struct source *s, const struct fpkg *p, const char *file, 
 	if (dh && strlen(dh + 12) >= 64 && (dh[12 + 64] == '\n' || !dh[12 + 64])) {
 		dh[12 + 64] = 0;
 		if (!sha256_hex_of(data + off[n - 2], len - off[n - 2], dh + 12) &&
-		    !write_bytes(datapart, data + off[n - 2], len - off[n - 2]) && !untar(datapart, staging))
+		    !write_bytes(datapart, data + off[n - 2], len - off[n - 2]) && !untar(datapart, staging, owners))
 			r = 0;
 	}
 out:
@@ -293,10 +293,65 @@ static char *view_path(const char *path)
 	return xstrdup(path + strlen(root));
 }
 
+static long account_id(const char *file, const char *name)
+{
+	char *path = fmt("%s/etc/%s", root, file), *text = read_file(path), *line = text;
+	size_t n = strlen(name);
+	long id = -1;
+	for (; line && *line && id < 0; line += *line == '\n') {
+		if (!strncmp(line, name, n) && line[n] == ':') {
+			char *second = strchr(line + n + 1, ':');
+			if (second)
+				id = atol(second + 1);
+		}
+		line += strcspn(line, "\n");
+	}
+	free(text);
+	free(path);
+	return id;
+}
+
+static void give_owners(const char *list)
+{
+	char *text = geteuid() ? NULL : read_file(list), *line, *next;
+	for (line = text; line && *line; line = next) {
+		char *f[6], *user, *group;
+		struct stat st;
+		int i;
+		long uid, gid;
+		char *path;
+		next = line + strcspn(line, "\n");
+		if (*next)
+			*next++ = 0;
+		for (i = 0, f[0] = line; i < 5; i++) {
+			f[i + 1] = f[i] + strcspn(f[i], " ");
+			if (!*f[i + 1])
+				break;
+			*f[i + 1]++ = 0;
+			if (i < 4)
+				f[i + 1] += strspn(f[i + 1], " ");
+		}
+		if (i < 5 || (*line != '-' && *line != 'd') || !(group = strchr(f[1], '/')))
+			continue;
+		user = f[1];
+		*group++ = 0;
+		if (!strcmp(user, "root") && !strcmp(group, "root"))
+			continue;
+		uid = account_id("passwd", user);
+		gid = account_id("group", group);
+		path = fmt("%s/%s", root, f[5]);
+		if ((uid > 0 || gid > 0) && lstat(path, &st) == 0 && !S_ISLNK(st.st_mode) &&
+		    lchown(path, uid < 0 ? 0 : uid, gid < 0 ? 0 : gid) == 0)
+			chmod(path, st.st_mode & 07777);
+		free(path);
+	}
+	free(text);
+}
+
 static void install_fpkg(struct source *s, const struct fpkg *fp, char **batch, int nbatch, const char *old)
 {
 	const char *url = fp->f[F_URL], *base = strrchr(url, '/');
-	char *cachedir = fmt("%s/var/cache/bpk/%s", main_root, s->name), *file, *tmp, *staging, *scripts;
+	char *cachedir = fmt("%s/var/cache/bpk/%s", main_root, s->name), *file, *tmp, *staging, *scripts, *owners;
 	char *tmpbase = fmt("%s/var/lib/bpk/tmp", root);
 	unsigned long long size = strtoull(fp->f[F_SIZE], NULL, 10);
 	struct walk w;
@@ -331,6 +386,7 @@ static void install_fpkg(struct source *s, const struct fpkg *fp, char **batch, 
 	tmp = make_temp_dir(tmpbase);
 	staging = fmt("%s/root", tmp);
 	scripts = fmt("%s/scripts", tmp);
+	owners = fmt("%s/owners", tmp);
 	mkdir_p(staging, 0755);
 	mkdir_p(scripts, 0755);
 	{
@@ -347,17 +403,17 @@ static void install_fpkg(struct source *s, const struct fpkg *fp, char **batch, 
 		file = copy;
 	}
 	if (!strcmp(s->type, "deb"))
-		ok = !deb_unpack(file, tmp, staging, scripts);
+		ok = !deb_unpack(file, tmp, staging, scripts, owners);
 	else if (!strcmp(s->type, "arch")) {
 		if (!is_aur(fp) && arch_check(s, fp, file)) {
 			unlink(fmt("%s/%s", cachedir, base + 1));
 			rm_rf(tmp);
 			die("%s: no valid signature from the keys of %s", fp->f[F_NAME], mirror_keys_for(s, fp->f[F_URL]));
 		}
-		ok = !untar(file, staging);
+		ok = !untar(file, staging, owners);
 	}
 	else
-		ok = !apk_unpack(s, fp, file, tmp, staging, scripts);
+		ok = !apk_unpack(s, fp, file, tmp, staging, scripts, owners);
 	if (!ok) {
 		unlink(fmt("%s/%s", cachedir, base + 1));
 		rm_rf(tmp);
@@ -394,6 +450,7 @@ static void install_fpkg(struct source *s, const struct fpkg *fp, char **batch, 
 		free(vs);
 	}
 	install_staged(staging, p, batch, nbatch);
+	give_owners(owners);
 	{
 		char *dst = fmt("%s/var/lib/bpk/scripts/%s", root, fp->f[F_NAME]), *dir = fmt("%s/var/lib/bpk/scripts", root);
 		mkdir_p(dir, 0755);
@@ -421,6 +478,7 @@ static void install_fpkg(struct source *s, const struct fpkg *fp, char **batch, 
 	free(tmp);
 	free(staging);
 	free(scripts);
+	free(owners);
 	free(file);
 	free(cachedir);
 	free(tmpbase);
@@ -687,7 +745,7 @@ static int install_source(struct source *s, char **names, int n, int upgrade)
 	pending = fmt("%s/var/lib/bpk/pending", sroot);
 	if (!in_base)
 		run_pending(s, pending, inst, ninst);
-	if (!noscripts && !in_base && !ninst && !has_shell(sroot)) {
+	if (!noscripts && !in_base && !has_shell(sroot)) {
 		char **base = xmalloc((nix + 1) * sizeof *base);
 		int nb = 0;
 		static const char *const archbase[] = { "filesystem", "coreutils", "findutils", "grep", "sed" };
@@ -707,7 +765,9 @@ static int install_source(struct source *s, char **names, int n, int upgrade)
 					base[nb++] = ix[k].f[F_NAME];
 					break;
 				}
-		if (nb) {
+		for (k = 0; k < (size_t)nb && was_installed(inst, ninst, base[k]); k++)
+			;
+		if (k < (size_t)nb) {
 			printf("%s: installing its base system first\n", s->name);
 			in_base = 1;
 			install_source(s, base, nb, 0);

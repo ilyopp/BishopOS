@@ -180,6 +180,17 @@ static int replaced(const char *name)
 	return 0;
 }
 
+static void enter_root(const struct source *s, const char *r)
+{
+	int old = open("/", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+	if (old < 0 || chdir(r) < 0 ||
+	    (syscall(155, ".", ".") < 0 ? chroot(".") < 0
+					: fchdir(old) < 0 || mount(NULL, ".", NULL, MS_REC | MS_SLAVE, NULL) < 0 ||
+						  umount2(".", MNT_DETACH) < 0 || chdir("/") < 0))
+		die("cannot enter the view of %s: %s", s->name, strerror(errno));
+	close(old);
+}
+
 void enter_view(const struct source *s)
 {
 	char *r = view_root(s), cwd[4096], *src, *dst;
@@ -302,12 +313,12 @@ void enter_view(const struct source *s)
 	mkdir(dst, 0755);
 	mount("/", dst, NULL, MS_BIND | MS_REC, NULL);
 	free(dst);
-	if (chroot(r) < 0)
-		die("cannot enter the view of %s: %s", s->name, strerror(errno));
+	enter_root(s, r);
 	if (chdir(cwd) < 0 && chdir("/") < 0)
 		die("cannot enter /: %s", strerror(errno));
 	close(fd);
 	free(r);
+	setenv("APPIMAGE_EXTRACT_AND_RUN", "1", 0);
 	setenv("PATH", "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", 1);
 }
 

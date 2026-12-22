@@ -42,6 +42,7 @@ pid_t setsid(void);
 pid_t getsid(pid_t);
 int unlinkat(int, const char *, int);
 int chdir(const char *);
+int fchdir(int);
 char *getcwd(char *, size_t);
 int rmdir(const char *);
 int chroot(const char *);

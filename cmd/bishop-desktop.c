@@ -12,7 +12,7 @@
 
 static const char *const common[] = { "alpine/elogind", "alpine/polkit-elogind", "alpine/sddm", "alpine/mesa-dri-gallium",
 	"alpine/mesa-vulkan-swrast", "alpine/pipewire", "alpine/pipewire-pulse", "alpine/pipewire-alsa", "alpine/wireplumber",
-	"alpine/xkeyboard-config", "alpine/font-noto", "alpine/qt6-qtwayland",
+	"alpine/xkeyboard-config", "alpine/font-noto", "alpine/font-awesome-free", "alpine/qt6-qtwayland",
 	"alpine/bluez", "alpine/pipewire-spa-bluez", "alpine/upower", "alpine/udisks2", "alpine/xdg-utils", NULL };
 static const char *const kde[] = { "alpine/plasma-desktop-meta", "alpine/konsole", "alpine/dolphin", "alpine/kate", "alpine/ark",
 	"alpine/bluedevil", "alpine/powerdevil", NULL };
@@ -114,7 +114,7 @@ static void keyboard(void)
 static const char hyprland_start[] =
 	"#!/bin/sh\n"
 	"conf=${XDG_CONFIG_HOME:-$HOME/.config}/hypr\n"
-	"if [ ! -e \"$conf/hyprland.conf\" ] && [ ! -e \"$conf/hyprland.lua\" ]; then\n"
+	"if [ ! -e \"$conf/hyprland.conf\" ] && [ ! -e \"$conf/hyprland.lua\" ] && [ -r /usr/share/hypr/hyprland.conf ]; then\n"
 	"\tmkdir -p \"$conf\"\n"
 	"\tset -- -e 's/^$menu = .*/$menu = wofi --show drun/' -e 's/^$fileManager = .*/$fileManager = thunar/'\n"
 	"\tset -- \"$@\" -e \"s/^\\( *kb_layout =\\).*/\\1 ${XKB_DEFAULT_LAYOUT:-us}/\"\n"

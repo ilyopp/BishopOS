@@ -23,6 +23,7 @@ struct member {
 	char type;
 	unsigned long long size, mode, uid, gid;
 	long long mtime;
+	char uname[33], gname[33];
 };
 
 struct dirfix {
@@ -769,6 +770,8 @@ static int next_member(struct member *m)
 	m->mode = number(h.mode, 8);
 	m->uid = have_uid ? ext.uid : number(h.uid, 8);
 	m->gid = have_gid ? ext.gid : number(h.gid, 8);
+	snprintf(m->uname, sizeof m->uname, "%.32s", h.uname);
+	snprintf(m->gname, sizeof m->gname, "%.32s", h.gname);
 	m->mtime = have_mtime ? ext.mtime : (long long)number(h.mtime, 12);
 	if (!has_data(m))
 		m->size = 0;
@@ -807,7 +810,7 @@ static void mode_string(char *s, char type, unsigned long long mode)
 
 static void list_line(const struct member *m)
 {
-	char mode[11], date[32], ug[48], size[24];
+	char mode[11], date[32], ug[80], user[34], group[34], size[24];
 	time_t t = m->mtime;
 	struct tm tm;
 	int pad;
@@ -818,7 +821,9 @@ static void list_line(const struct member *m)
 	mode_string(mode, m->type, m->mode);
 	localtime_r(&t, &tm);
 	strftime(date, sizeof date, "%Y-%m-%d %H:%M", &tm);
-	snprintf(ug, sizeof ug, "%llu/%llu", m->uid, m->gid);
+	snprintf(user, sizeof user, "%llu", m->uid);
+	snprintf(group, sizeof group, "%llu", m->gid);
+	snprintf(ug, sizeof ug, "%s/%s", *m->uname ? m->uname : user, *m->gname ? m->gname : group);
 	snprintf(size, sizeof size, "%llu", m->size);
 	pad = 19 - (int)strlen(ug) - (int)strlen(size);
 	printf("%s %s %*s%s %s %s", mode, ug, pad > 1 ? pad - 1 : 0, "", size, date, m->path);
@@ -954,8 +959,10 @@ static void extract(struct member *m)
 			free(name);
 		}
 		return;
-	}
-	if (verbose)
+	}	if (verbose > 1)
+		list_line(m);
+
+	if (verbose == 1)
 		printf("%s\n", m->path);
 	if (parents_safe(name, 1) < 0) {
 		err(errno == ELOOP ? "Path traverses a symbolic link, refused" : strerror(errno), name);

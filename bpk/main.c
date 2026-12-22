@@ -1167,7 +1167,7 @@ void install_staged(char *staging, struct pkg *p, char **batch, int nbatch)
 					problems++;
 				}
 			} else if (!find_entry(old, e->path) && !is_backup(p, e->path) && !account_file(e->path) && !force &&
-				   !busybox_link(dst, &st)) {
+				   !busybox_link(dst, &st) && !(S_ISREG(st.st_mode) && !st.st_size && in_foreign_tree())) {
 				warn("%s: exists in the filesystem", dst);
 				problems++;
 			}

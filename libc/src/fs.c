@@ -120,6 +120,11 @@ int chdir(const char *path)
 	return syscall1(SYS_chdir, path);
 }
 
+int fchdir(int fd)
+{
+	return syscall1(81, fd);
+}
+
 char *getcwd(char *buf, size_t size)
 {
 	return syscall2(SYS_getcwd, buf, size) < 0 ? NULL : buf;
