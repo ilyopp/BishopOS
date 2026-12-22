@@ -53,3 +53,14 @@ a
 a,b
 1
 1
+x y
+z
+file
+s/in/file/
+two
+<a>
+sed: unknown option -- x
+sed: option requires an argument -- e
+#M/a\ b\]c end
+aTb
+a<x>b

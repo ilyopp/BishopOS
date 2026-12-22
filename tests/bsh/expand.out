@@ -51,3 +51,5 @@ nested
 n=0
 ../expand.bsh: line 48: /nonexistent/x: No such file or directory
 r=1
+one one two A one B one
+x

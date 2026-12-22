@@ -889,6 +889,30 @@ done:
 	free(name);
 }
 
+static int only_word(const char *s)
+{
+	int quote = 0, depth = 0;
+	s += strspn(s, " \t");
+	if (!*s || *s == '\n' || *s == '&')
+		return 0;
+	for (; *s; s++) {
+		if (*s == '\\' && quote != '\'' && s[1])
+			s++;
+		else if (quote) {
+			if (*s == quote)
+				quote = 0;
+		} else if (*s == '\'' || *s == '"')
+			quote = *s;
+		else if (*s == '$' && (s[1] == '{' || s[1] == '('))
+			depth++, s++;
+		else if (depth && (*s == '}' || *s == ')'))
+			depth--;
+		else if (!depth && strchr(" \t\n;|&<>()", *s))
+			break;
+	}
+	return !s[strspn(s, " \t\n")];
+}
+
 static void cmdsub(struct ex *x, const char *src, int dq)
 {
 	struct sbuf out = { 0 };
@@ -898,7 +922,7 @@ static void cmdsub(struct ex *x, const char *src, int dq)
 	char *file, *text;
 	while (*s == ' ' || *s == '\t' || *s == '\n')
 		s++;
-	if (*s == '<' && s[1] != '<' && s[1] != '(') {
+	if (*s == '<' && s[1] != '<' && s[1] != '(' && only_word(s + 1)) {
 		file = expand_str(s + 1 + strspn(s + 1, " \t"));
 		file[strcspn(file, "\n")] = 0;
 		while (*file && strchr(" \t", file[strlen(file) - 1]))

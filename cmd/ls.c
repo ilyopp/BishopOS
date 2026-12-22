@@ -342,6 +342,7 @@ int main(int argc, char **argv)
 			case 'F': classify = 1; break;
 			case 'i': inode = 1; break;
 			case '1': one = 1; break;
+			case 'C': tty = 1; one = 0; break;
 			case 'd': self = 1; break;
 			default:
 				dprintf(2, "ls: unknown option -%c\nusage: ls [-1AFRSadhilnrt] [file...]\n", argv[i][j]);

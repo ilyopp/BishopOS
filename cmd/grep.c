@@ -273,6 +273,14 @@ int main(int argc, char **argv)
 	ssize_t n;
 	FILE *pf;
 	int c, i, fixed = 0, have = 0, nfiles;
+	{
+		char *name = strrchr(argv[0], '/');
+		name = name ? name + 1 : argv[0];
+		if (!strcmp(name, "egrep"))
+			rxflags |= RX_EXTENDED;
+		else if (!strcmp(name, "fgrep"))
+			fixed = 1;
+	}
 	argv[0] = "grep";
 	for (i = 1; i < argc && strcmp(argv[i], "--"); i++) {
 		if (argv[i][0] == '-' && argv[i][1] >= '0' && argv[i][1] <= '9') {

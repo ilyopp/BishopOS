@@ -46,3 +46,5 @@ printf -v pv '%s-%03d' a 7; echo "[$pv]"
 cat <(cat <(echo nested))
 echo 'echo no' | bsh -n; echo n=$?
 cat < <(echo ok) > /nonexistent/x 2>/dev/null; echo r=$?
+echo one > sub.in; f=sub.in; echo "$(<$f)" "$(< "$f")" "`<$f sed s/one/two/`" "$(<$f sed -e 's/^/A /
+s/$/ B/')" "$(<${f} cat; echo x)"

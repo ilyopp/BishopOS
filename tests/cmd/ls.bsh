@@ -12,3 +12,4 @@ ls -ln r | awk '$1 ~ /^-/ { print $1, $2, $5, $6, $7, $8, $9 } NR == 1 { print $
 ls -lhS r | awk '$1 ~ /^-/ { print $5, $9 }'
 ls -1tr r; ls -1F r r/s; ls -R r
 ls -1 r/big nothere 2>&1; echo $?
+echo "a+b" | egrep -c "a[+]b|z"; echo "a+b" | fgrep "a+"; mkdir lsc; touch lsc/a lsc/b; ls -C lsc

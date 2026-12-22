@@ -38,7 +38,7 @@ for port; do
 	mv "$root"/out/*.bpk "$repo/"
 	PATH=$bishop:$PATH "$bishop/bpk" index "$repo" > /dev/null
 	if [ "$seed" ]; then
-		PATH=$bishop:$PATH "$bishop/bpk" -f -r "$lower" -R "$repo" -y install "$port" > "$work/log/$port.root" 2>&1 ||
+		PATH=$bishop:$PATH "$bishop/bpk" -f -n -r "$lower" -y install "$repo/$port"-[0-9]*.bpk $(ls "$repo/$port"-dev-[0-9]*.bpk "$repo/$port"-libs-[0-9]*.bpk 2> /dev/null) > "$work/log/$port.root" 2>&1 ||
 			{ tail "$work/log/$port.root" >&2; exit 1; }
 	fi
 	rm -rf "$root"

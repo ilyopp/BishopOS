@@ -15,13 +15,16 @@ DESTDIR  = /tmp/bishop-root
 
 .PHONY: all test install
 
-all: $(O)/bin/bsh $(O)/bin/bpk $(O)/bin/sh $(O)/bin/gunzip $(O)/bin/zcat $(O)/bin/unxz $(O)/bin/xzcat $(O)/bin/unzstd $(O)/bin/zstdcat $(O)/bin/sha384sum $(O)/bin/sha512sum $(O)/bin/sha1sum $(O)/bin/md5sum $(O)/bin/userdel $(O)/bin/usermod $(O)/bin/groupadd $(O)/bin/groupdel $(O)/bin/whoami $(O)/bin/swapoff $(O)/bin/pkill $(O)/bin/pidof $(O)/bin/killall $(O)/bin/chgrp $(O)/bin/mknod $(O)/bin/unlink $(O)/bin/base32 $(O)/bin/unexpand $(O)/bin/more $(O)/bin/halt $(CMDS:%=$(O)/bin/%) $(O)/sbin/init $(O)/init $(O)/tcc
+all: $(O)/bin/bsh $(O)/bin/bpk $(O)/bin/sh $(O)/bin/gunzip $(O)/bin/zcat $(O)/bin/unxz $(O)/bin/xzcat $(O)/bin/unzstd $(O)/bin/zstdcat $(O)/bin/sha384sum $(O)/bin/sha512sum $(O)/bin/sha1sum $(O)/bin/md5sum $(O)/bin/userdel $(O)/bin/usermod $(O)/bin/groupadd $(O)/bin/groupdel $(O)/bin/whoami $(O)/bin/swapoff $(O)/bin/pkill $(O)/bin/pidof $(O)/bin/killall $(O)/bin/chgrp $(O)/bin/mknod $(O)/bin/unlink $(O)/bin/base32 $(O)/bin/unexpand $(O)/bin/more $(O)/bin/egrep $(O)/bin/fgrep $(O)/bin/halt $(CMDS:%=$(O)/bin/%) $(O)/sbin/init $(O)/init $(O)/tcc
 
 $(O)/bin/sh: $(O)/bin/bsh
 	ln -sf bsh $@
 
 $(O)/bin/gunzip $(O)/bin/zcat: $(O)/bin/gzip
 	ln -sf gzip $@
+
+$(O)/bin/egrep $(O)/bin/fgrep: $(O)/bin/grep
+	ln -sf grep $@
 
 $(O)/bin/unxz $(O)/bin/xzcat: $(O)/bin/xz
 	ln -sf xz $@

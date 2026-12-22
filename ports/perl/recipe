@@ -8,7 +8,7 @@ source="https://cpan.metacpan.org/authors/id/L/LE/LEONT/perl-$version.tar.gz"
 sha256sums="3b855066b92491cb40e86affb1ca57d1a388aa43e51b91c7806a32c2f65f96c3"
 split=
 conf() {
-	export BUILD_ZLIB=False BUILD_BZIP2=0
+	export BUILD_ZLIB=False ZLIB_INCLUDE=/usr/include ZLIB_LIB=/usr/lib BUILD_BZIP2=1
 	sh ./Configure -des -Dprefix=/usr -Dvendorprefix=/usr -Dprivlib=/usr/lib/perl5/core_perl -Darchlib=/usr/lib/perl5/core_perl \
 		-Dsitelib=/usr/lib/perl5/site_perl -Dsitearch=/usr/lib/perl5/site_perl -Dvendorlib=/usr/lib/perl5/vendor_perl \
 		-Dvendorarch=/usr/lib/perl5/vendor_perl -Dman1dir=none -Dman3dir=none -Duseshrplib -Dusethreads \

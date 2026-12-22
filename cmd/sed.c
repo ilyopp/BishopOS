@@ -107,8 +107,29 @@ static void skip_blank(void)
 		p++;
 }
 
+static const char *bracket_end(const char *s)
+{
+	s++;
+	if (*s == '^')
+		s++;
+	if (*s == ']')
+		s++;
+	for (; *s && *s != '\n'; s++) {
+		if (*s == ']')
+			return s;
+		if (*s == '[' && (s[1] == ':' || s[1] == '.' || s[1] == '=')) {
+			char close[3] = { s[1], ']', 0 };
+			const char *e = strstr(s + 2, close);
+			if (e)
+				s = e + 1;
+		}
+	}
+	return NULL;
+}
+
 static char *delimited(char delim, int is_re)
 {
+	const char *end;
 	struct buf b = { 0 };
 	put(&b, "", 0);
 	while (*p && *p != delim) {
@@ -134,6 +155,14 @@ static char *delimited(char delim, int is_re)
 		}
 		if (*p == '\n' && is_re)
 			die("%s", "unterminated address regex");
+		if (is_re && *p == '[' && (end = bracket_end(p))) {
+			for (; p <= end; p++)
+				if (*p == '\\' && p < end && (p[1] == 'n' || p[1] == 't'))
+					put(&b, *++p == 'n' ? "\n" : "\t", 1);
+				else
+					put(&b, p, 1);
+			continue;
+		}
 		put(&b, p++, 1);
 	}
 	if (*p != delim)
@@ -864,16 +893,44 @@ static void run(void)
 	}
 }
 
+static struct buf script;
+static int have_script;
+
+static void add_script(const char *text)
+{
+	put(&script, text, strlen(text));
+	put(&script, "\n", 1);
+	have_script = 1;
+}
+
+static void add_script_file(const char *name)
+{
+	FILE *f = strcmp(name, "-") ? fopen(name, "r") : stdin;
+	char b[4096];
+	size_t n;
+	if (!f)
+		die("couldn't open file %s", name);
+	while ((n = fread(b, 1, sizeof b, f)) > 0)
+		put(&script, b, n);
+	put(&script, "\n", 1);
+	if (f != stdin)
+		fclose(f);
+	have_script = 1;
+}
+
 int main(int argc, char **argv)
 {
-	struct buf script = { 0 };
-	int i, have_script = 0;
+	char **rest = xrealloc(NULL, (argc + 1) * sizeof *rest);
+	int i, n = 1;
+	rest[0] = argv[0];
 	out = real_out = stdout;
 	put(&script, "", 0);
 	for (i = 1; i < argc; i++) {
 		char *a = argv[i];
-		if (a[0] != '-' || !a[1])
-			break;
+		if (a[0] != '-' || !a[1]) {
+			rest[n++] = a;
+			continue;
+		}
 		if (!strcmp(a, "--")) {
 			i++;
 			break;
@@ -884,55 +941,51 @@ int main(int argc, char **argv)
 			extended = 1;
 		else if (!strcmp(a, "-s") || !strcmp(a, "--separate"))
 			separate = 1;
-		else if (!strncmp(a, "-i", 2)) {
-			inplace = 1;
-			suffix = a + 2;
-		} else if (!strncmp(a, "--in-place", 10)) {
+		else if (!strncmp(a, "--in-place", 10)) {
 			inplace = 1;
 			suffix = a[10] == '=' ? a + 11 : "";
-		} else if ((!strcmp(a, "-e") || !strcmp(a, "--expression")) && i + 1 < argc) {
-			i++;
-			put(&script, argv[i], strlen(argv[i]));
-			put(&script, "\n", 1);
-			have_script = 1;
-		} else if (!strncmp(a, "--expression=", 13)) {
-			put(&script, a + 13, strlen(a + 13));
-			put(&script, "\n", 1);
-			have_script = 1;
-		} else if ((!strcmp(a, "-f") || !strcmp(a, "--file")) && i + 1 < argc) {
-			FILE *f = fopen(argv[++i], "r");
-			char b[4096];
-			size_t n;
-			if (!f)
-				die("couldn't open file %s", argv[i]);
-			while ((n = fread(b, 1, sizeof b, f)) > 0)
-				put(&script, b, n);
-			put(&script, "\n", 1);
-			fclose(f);
-			have_script = 1;
-		} else if (a[1] == 'n' || a[1] == 'E' || a[1] == 'r' || a[1] == 's') {
+		} else if (!strcmp(a, "--expression") && i + 1 < argc)
+			add_script(argv[++i]);
+		else if (!strncmp(a, "--expression=", 13))
+			add_script(a + 13);
+		else if (!strcmp(a, "--file") && i + 1 < argc)
+			add_script_file(argv[++i]);
+		else if (!strncmp(a, "--file=", 7))
+			add_script_file(a + 7);
+		else if (a[1] != '-') {
 			const char *f;
-			for (f = a + 1; *f; f++)
+			for (f = a + 1; *f; f++) {
 				if (*f == 'n')
 					quiet = 1;
 				else if (*f == 'E' || *f == 'r')
 					extended = 1;
 				else if (*f == 's')
 					separate = 1;
-				else if (*f == 'e' && !f[1] && i + 1 < argc) {
-					i++;
-			put(&script, argv[i], strlen(argv[i]));
-					put(&script, "\n", 1);
-					have_script = 1;
-				} else if (*f == 'i') {
+				else if (*f == 'i') {
 					inplace = 1;
 					suffix = f + 1;
 					break;
-				} else
+				} else if (*f == 'e' || *f == 'f') {
+					const char *v = f[1] ? f + 1 : i + 1 < argc ? argv[++i] : NULL;
+					if (!v)
+						die("option requires an argument -- %s", (char[]){ *f, 0 });
+					if (*f == 'e')
+						add_script(v);
+					else
+						add_script_file(v);
+					break;
+				} else if (*f != 'u')
 					die("unknown option -- %s", (char[]){ *f, 0 });
+			}
 		} else
 			die("unknown option %s", a);
 	}
+	while (i < argc)
+		rest[n++] = argv[i++];
+	rest[n] = NULL;
+	argv = rest;
+	argc = n;
+	i = 1;
 	if (!have_script) {
 		if (i >= argc) {
 			dprintf(2, "usage: sed [-nEis] [-e script] [-f file] [script] [file...]\n");

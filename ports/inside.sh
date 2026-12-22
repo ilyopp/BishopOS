@@ -15,4 +15,4 @@ mount --bind "$ports" "$tree/ports"
 mount --bind "$sources" "$tree/sources"
 mount --bind "$root/out" "$tree/out"
 exec env -i PATH=/usr/bin:/usr/sbin:/bin:/sbin HOME=/root TERM=dumb BPK_SOURCES=/sources JOBS="$(nproc)" TMPDIR=/tmp \
-	chroot "$tree" /bin/sh -c 'cd / && exec bpk -f build -z -o /out "/ports/$1"' sh "$port"
+	chroot "$tree" /bin/sh -c 'cd / && exec bpk -f -k build -z -o /out "/ports/$1"' sh "$port"
