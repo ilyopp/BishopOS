@@ -2539,8 +2539,9 @@ static int cmd_build(int argc, char **argv)
 		char *a[] = { "sh", "-c", (char *)phase2, NULL };
 		int r = run(a, NULL);
 		if (r) {
-			rm_rf(work);
-			die("%s: build failed (status %d)", p->name, r);
+			if (!keep_build)
+				rm_rf(work);
+			die("%s: build failed (status %d)%s%s", p->name, r, keep_build ? ", its files are in " : "", keep_build ? work : "");
 		}
 	}
 	write_package(p, pkgdir, outdir, zip);

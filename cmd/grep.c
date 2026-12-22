@@ -81,6 +81,15 @@ static int search(const char *line, const char *from, int flags, const char **ms
 	return bs != NULL;
 }
 
+static int matched(const struct line *l)
+{
+	const char *s = l->s, *end = l->s + l->len;
+	for (; s <= end; s += strlen(s) + 1)
+		if (search(s, s, mflags, NULL, NULL))
+			return 1;
+	return 0;
+}
+
 static void prefix(const char *name, long no, char sep)
 {
 	if (with_name)
@@ -136,7 +145,7 @@ static int grep(FILE *f, const char *name)
 			if (!pending_after)
 				break;
 		}
-		sel = search(cur.s, cur.s, mflags, NULL, NULL) != invert;
+		sel = matched(&cur) != invert;
 		if (sel && !(max_count >= 0 && matches >= max_count)) {
 			matches++;
 			any = 1;

@@ -103,7 +103,7 @@ int main(int n, char **v)
 {
 	int w = atoi(v[2]), h = atoi(v[3]), x, y, i, N = n > 4 ? atoi(v[4]) : 5;
 	unsigned char *o = malloc(w * h * 3);
-	dark = *v[1] == 'd';
+	dark = *v[1] == 'd' || *v[1] == 'g';
 #pragma omp parallel for private(x, i) schedule(dynamic, 8)
 	for (y = 0; y < h; y++)
 		for (x = 0; x < w; x++) {
@@ -118,6 +118,13 @@ int main(int n, char **v)
 			double d = rnd(x, y, 1) - rnd(x, y, 2), e[3] = { enc(s.r), enc(s.g), enc(s.b) };
 			for (i = 0; i < 3; i++) o[(y * w + x) * 3 + i] = (unsigned char)fmin(255, fmax(0, floor(e[i] * 255 + .5 + d)));
 		}
+	if (*v[1] == 'g') {
+		unsigned char head[4] = { w & 255, w >> 8, h & 255, h >> 8 };
+		fwrite(head, 1, 4, stdout);
+		for (i = 0; i < w * h; i++)
+			putchar(o[i * 3 + 1]);
+		return 0;
+	}
 	printf("P6\n%d %d\n255\n", w, h);
 	fwrite(o, 3, w * h, stdout);
 	return 0;

@@ -162,6 +162,28 @@ static void fill(u64 x, u64 y, u64 w, u64 h, u32 color)
 	gop->blt(gop, &color, 0, 0, 0, x, y, w, h, 0);
 }
 
+static u32 *bg;
+
+static void restore(u64 x, u64 y, u64 w, u64 h)
+{
+	struct gop_info *in = gop->mode->info;
+	u64 i, j;
+	if (!bg) {
+		fill(x, y, w, h, 0);
+		return;
+	}
+	if (in->format < 2 && gop->mode->fb) {
+		volatile u32 *fb = (volatile u32 *)gop->mode->fb;
+		for (j = y; j < y + h && j < in->h; j++)
+			for (i = x; i < x + w && i < in->w; i++) {
+				u32 c = bg[j * in->w + i];
+				fb[j * in->stride + i] = in->format ? c : (c & 0xff00) | (c >> 16 & 0xff) | (c & 0xff) << 16;
+			}
+		return;
+	}
+	gop->blt(gop, bg, 2, x, y, x, y, w, h, (u64)in->w * 4);
+}
+
 static struct system *st;
 static handle self;
 static struct loaded *me;
@@ -179,7 +201,7 @@ static void wide(u16 *d, const char *s, int size)
 void con_clear(void)
 {
 	if (gop) {
-		fill(0, 0, gop->mode->info->w, gop->mode->info->h, 0);
+		restore(0, 0, gop->mode->info->w, gop->mode->info->h);
 		return;
 	}
 	st->out->attr(st->out, 0x07);
@@ -202,7 +224,7 @@ void con_text(const char *s, int bright)
 		for (; *s && ccol < con_cols; s++, ccol++) {
 			u64 x = ox + ccol * cw, y = oy + crow * chh;
 			int r, c;
-			fill(x, y, cw, chh, 0);
+			restore(x, y, cw, chh);
 			if (*s <= ' ' || *s > '~')
 				continue;
 			for (r = 0; r < 16; r++)
@@ -283,6 +305,39 @@ int file_read(const char *path, char *buf, int size)
 		n = 0;
 	f->close(f);
 	return (int)n;
+}
+
+static void backdrop(void)
+{
+	u32 w = gop->mode->info->w, h = gop->mode->info->h, x, y, iw, ih;
+	int size = 4 + 1920 * 1080, n;
+	u8 *im;
+	u64 step, x0, y0;
+	if (ERR(st->bs->alloc(2, size, (void **)&im)))
+		return;
+	n = file_read("\\EFI\\bishop\\backdrop", (char *)im, size);
+	iw = n > 4 ? im[0] | im[1] << 8 : 0;
+	ih = n > 4 ? im[2] | im[3] << 8 : 0;
+	if (iw < 2 || ih < 2 || 4 + (u64)iw * ih != (u64)n || ERR(st->bs->alloc(2, (u64)w * h * 4, (void **)&bg))) {
+		bg = 0;
+		st->bs->free(im);
+		return;
+	}
+	step = ((u64)iw << 16) / w;
+	if (((u64)ih << 16) / h < step)
+		step = ((u64)ih << 16) / h;
+	x0 = (((u64)iw << 16) - step * w) / 2;
+	y0 = (((u64)ih << 16) - step * h) / 2;
+	for (y = 0; y < h; y++)
+		for (x = 0; x < w; x++) {
+			u64 sx = x0 + step * x, sy = y0 + step * y;
+			u32 px = sx >> 16, py = sy >> 16, fx = sx >> 8 & 255, fy = sy >> 8 & 255, g;
+			u8 *p = im + 4 + (u64)py * iw + px;
+			u32 r = px + 1 < iw, d = py + 1 < ih ? iw : 0;
+			g = ((p[0] * (256 - fx) + p[r] * fx) * (256 - fy) + (p[d] * (256 - fx) + p[d + r] * fx) * fy) >> 16;
+			bg[(u64)y * w + x] = (g * 246 >> 8) << 16 | g << 8 | (g * 274 >> 8 > 255 ? 255 : g * 274 >> 8);
+		}
+	st->bs->free(im);
 }
 
 static u16 *getvar(const char *name, u64 *size)
@@ -518,6 +573,7 @@ status efi_main(handle img, struct system *s)
 		con_rows = h / chh;
 		ox = (w - con_cols * cw) / 2;
 		oy = (h - con_rows * chh) / 2;
+		backdrop();
 		menu();
 		return 0;
 	}
