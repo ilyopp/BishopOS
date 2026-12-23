@@ -17,6 +17,7 @@
 #include <sys/wait.h>
 
 #define REPO "/var/cache/bpk"
+#define DESKTOP "/desktop"
 #define T "/mnt/bishop"
 #define LOG "/tmp/bishop-install.log"
 #define MAXU 8
@@ -26,7 +27,7 @@
 enum { K_UP = 1000, K_DOWN, K_PGUP, K_PGDN, K_HOME, K_END, K_ESC };
 enum { L_WHOLE, L_HOME, L_CUSTOM, L_FREE };
 enum { S_NONE, S_FILE, S_PART };
-enum { D_NONE, D_KDE, D_HYPRLAND };
+enum { D_NONE, D_KDE, D_HYPRLAND, D_SWAY };
 
 static const char *const base_pkgs = "filesystem libc bsh utils bpk init ca-certificates bpk-keys tzdata linux";
 static const struct extra {
@@ -37,6 +38,15 @@ static const struct extra {
 	{ "tcc", "C compiler" },
 	{ "bishop-src", "the source code of Bishop" },
 	{ "firmware", "firmware for Wi-Fi, Bluetooth and graphics cards" },
+};
+static const struct desk {
+	const char *name, *what, *add;
+	int mib;
+} desks[] = {
+	{ "none", "None: the text console", "", 4096 },
+	{ "KDE Plasma", "KDE Plasma: windows, menus and a settings panel (from Alpine, needs a network)", "bishop-desktop kde", 12288 },
+	{ "Hyprland", "Hyprland: tiling windows with animations (from Alpine, needs a network)", "bishop-desktop hyprland", 12288 },
+	{ "Sway", "Sway: made by Bishop, light, tiling windows, with Firefox", "bpk -y install bishop-sway mesa firefox", 8192 },
 };
 #define NEXTRA (int)(sizeof extras / sizeof *extras)
 
@@ -859,11 +869,18 @@ static void choose_packages(void)
 
 static void choose_desktop(void)
 {
-	char *items[] = { "None: the text console", "KDE Plasma: windows, menus and a settings panel",
-			  "Hyprland: tiling windows driven by the keyboard" };
-	int r = pick("Desktop  (downloaded during the installation, needs a network)", items, 3, c.desktop, 0);
+	static const int order[] = { D_NONE, D_SWAY, D_KDE, D_HYPRLAND };
+	char *items[4];
+	int i, r, cur = 0;
+	for (i = 0; i < 4; i++) {
+		items[i] = (char *)desks[order[i]].what;
+		if (order[i] == c.desktop)
+			cur = i;
+	}
+	r = pick(access(DESKTOP "/INDEX", F_OK) ? "Desktop  (downloaded during the installation, needs a network)" :
+		 "Desktop  (Sway is on this stick)", items, 4, cur, 0);
 	if (r >= 0)
-		c.desktop = r;
+		c.desktop = order[r];
 }
 
 static void choose_boot(void)
@@ -960,7 +977,7 @@ static int load(const char *path)
 	}
 	fclose(f);
 	if (c.layout < L_WHOLE || c.layout > L_FREE || c.swap < S_NONE || c.swap > S_PART || c.desktop < D_NONE ||
-	    c.desktop > D_HYPRLAND)
+	    c.desktop > D_SWAY)
 		return -1;
 	if (*c.disk && c.layout == L_FREE)
 		find_esp(c.disk, c.esp, sizeof c.esp);
@@ -971,7 +988,7 @@ static const char *problem(void)
 {
 	static char why[200];
 	int i, admin = 0, rest = 0;
-	long root_min = c.desktop ? 12288 : 4096;
+	long root_min = desks[c.desktop].mib;
 	struct stat st;
 	char path[128];
 	if (!*c.disk)
@@ -1072,7 +1089,7 @@ static void summary(char *buf, size_t size)
 		 c.swap == S_NONE ? "none" : c.swap == S_FILE ? "file" : "partition", c.swap ? c.swapmib : 0, c.host, c.keymap,
 		 c.tz, !strcmp(c.roothash, "!") ? "no login" : "password set", *users ? users : "none",
 		 c.net == 1 ? "fixed" : "DHCP", c.net == 1 ? c.iface : "", c.net == 1 ? c.addr : "", extra, c.more,
-		 c.desktop == D_KDE ? "KDE Plasma" : c.desktop == D_HYPRLAND ? "Hyprland" : "none", c.entry ? "yes" : "no", c.kopts, *c.autologin ? c.autologin : "nobody");
+		 desks[c.desktop].name, c.entry ? "yes" : "no", c.kopts, *c.autologin ? c.autologin : "nobody");
 }
 
 static int step_row = 3;
@@ -1301,21 +1318,26 @@ static int install(void)
 			return failed("Setting a password failed");
 	}
 	if (c.desktop) {
-		int bad;
-		step("Downloading and installing the desktop (several minutes)");
+		int bad, here = c.desktop == D_SWAY && access(DESKTOP "/INDEX", F_OK) == 0;
+		step(here ? "Installing the desktop (a few minutes)" : "Downloading and installing the desktop (several minutes)");
 		mkdir(T "/proc", 0755);
 		mkdir(T "/sys", 0755);
 		mkdir(T "/run", 0755);
 		bad = mount("proc", T "/proc", "proc", 0, NULL) < 0 || mount("sysfs", T "/sys", "sysfs", 0, NULL) < 0 ||
 		      mount("tmpfs", T "/run", "tmpfs", 0, "mode=755") < 0 ||
 		      (c.net != 1 && access("/etc/resolv.conf", F_OK) == 0 && sh("cp /etc/resolv.conf " T "/etc/resolv.conf")) ||
-		      sh(c.desktop == D_KDE ? "chroot " T " bishop-desktop kde" : "chroot " T " bishop-desktop hyprland");
+		      (here && (mkdir(T "/run/desktop", 0755) < 0 || mount(DESKTOP, T "/run/desktop", NULL, MS_BIND, NULL) < 0));
+		snprintf(cmd, sizeof cmd, "chroot " T " %s", here ? "bpk -R /run/desktop -y install bishop-sway mesa firefox" : desks[c.desktop].add);
+		bad = bad || sh(cmd);
+		if (here)
+			umount2(T "/run/desktop", MNT_DETACH);
 		umount2(T "/run", MNT_DETACH);
 		umount2(T "/sys", MNT_DETACH);
 		umount2(T "/proc", MNT_DETACH);
-		if (bad)
-			step(c.desktop == D_KDE ? "The desktop was not installed. After the restart, run: bishop-desktop kde"
-						: "The desktop was not installed. After the restart, run: bishop-desktop hyprland");
+		if (bad) {
+			snprintf(cmd, sizeof cmd, "The desktop was not installed. After the restart, run: %s", desks[c.desktop].add);
+			step(cmd);
+		}
 	}
 	umount(T "/dev");
 	step("Making the computer start Bishop");
@@ -1381,7 +1403,7 @@ static void menu(void)
 		ITEM("%-22s %s%s", "Network", c.net == 1 ? "fixed address on " : "automatic (DHCP)", c.net == 1 ? c.iface : "");
 		ITEM("%-22s base + %d %s", "Packages", c.extra[0] + c.extra[1] + c.extra[2] + c.extra[3] + c.extra[4],
 		     *c.more ? "+ more" : "");
-		ITEM("%-22s %s", "Desktop", c.desktop == D_KDE ? "KDE Plasma" : c.desktop == D_HYPRLAND ? "Hyprland" : "none");
+		ITEM("%-22s %s", "Desktop", desks[c.desktop].name);
 		ITEM("%-22s %s%s%s", "Boot", c.entry ? "boot menu entry" : "no boot menu entry", *c.kopts ? ", options: " : "", c.kopts);
 		ITEM("%-22s %s", "Login", *c.autologin ? c.autologin : "ask for the password");
 		ITEM("%s", "Save these choices to a file");

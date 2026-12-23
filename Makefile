@@ -30,7 +30,7 @@ TCCDEFS  := -DONE_SOURCE=1 -w -fno-strict-aliasing
 TCC_RT   := libtcc1 alloca va_list builtin atomic stdatomic dsohandle runmain
 LINK      = mkdir -p $(dir $@) && $(CC) $(CFLAGS) $(LDFLAGS) $(CRT0) $< out/libc.a -lgcc -o $@
 
-.PHONY: all commands kernel run test clean distclean disk disk-update disk-reset sysroot test-tcc packages usb release iso
+.PHONY: all commands kernel run test clean distclean disk disk-update disk-reset sysroot test-tcc packages usb release iso desktop-iso
 
 all: out/bzImage out/initramfs.cpio
 
@@ -427,18 +427,28 @@ $(USB): $(UKDIR)/arch/x86/boot/bzImage $(DISK) tools/mkfat.py $(BOOTBIN) boot/li
 	mv $@.new $@
 
 ISO   := out/bishop.iso
+DISO  := out/bishop-desktop.iso
+DESKDIR := build/desktop
 
 iso: $(ISO)
 
-$(ISO): $(UKDIR)/arch/x86/boot/bzImage $(DISKROOT).tar tools/mkfat.py $(BOOTBIN) boot/live.cfg build/rootfs/bin/bishop-boot
-	python3 tools/mkfat.py out/efi.img 24 0 $(LIVEESP)
+desktop-iso: $(DISO)
+
+$(DESKDIR)/INDEX: tools/desktop.sh $(wildcard $(HOME)/.cache/bishop/repo/INDEX) build/rootfs/bin/bpk
+	$(OURPATH) sh tools/desktop.sh $(DESKDIR) bishop-sway mesa firefox
+
+$(DISO): $(DESKDIR)/INDEX
+$(DISO): ISOMAP := -map $(DESKDIR) /desktop
+
+$(ISO) $(DISO): $(UKDIR)/arch/x86/boot/bzImage $(DISKROOT).tar tools/mkfat.py $(BOOTBIN) boot/live.cfg build/rootfs/bin/bishop-boot
+	python3 tools/mkfat.py $@.efi 24 0 $(LIVEESP)
 	rm -f $@.new
 	xorriso -report_about WARNING -outdev $@.new -volid BISHOP_LIVE -joliet off -rockridge on \
-		-map $(DISKROOT) / -chown_r 0 / -- -chgrp_r 0 / -- \
-		-append_partition 2 0xef out/efi.img -boot_image any efi_path=--interval:appended_partition_2:all:: \
+		-map $(DISKROOT) / $(ISOMAP) -chown_r 0 / -- -chgrp_r 0 / -- \
+		-append_partition 2 0xef $@.efi -boot_image any efi_path=--interval:appended_partition_2:all:: \
 		-boot_image any platform_id=0xef -boot_image any partition_table=on
 	build/rootfs/bin/bishop-boot bios $@.new $(BOOT) > /dev/null
-	rm -f out/efi.img
+	rm -f $@.efi
 	mv $@.new $@
 
 clean:

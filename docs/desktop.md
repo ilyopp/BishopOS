@@ -12,7 +12,8 @@ wallpapers. It gives the desktop Bishop's keyboard layout (`/etc/keymap`), enabl
 `service start sddm`. `bishop-desktop keyboard` gives the desktop Bishop's layout again after a
 change.
 
-`bishop-install` offers the same choice (the "Desktop" line); it needs a network, a user and 12 GiB
+`bishop-install` offers the same choice (the "Desktop" line), and Sway, which needs no network when the stick carries it
+(`make desktop-iso`). The others need a network, a user and 12 GiB
 for the system.
 
 The first Hyprland session writes `~/.config/hypr/hyprland.conf` from Hyprland's own example, with
