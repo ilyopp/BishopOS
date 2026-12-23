@@ -279,7 +279,7 @@ A system installed before this line was added keeps its `/etc/bpk.conf`; add it 
 To publish, with the GitHub command line `gh` logged in:
 
 1. raise `recipes/VERSION` (an upgrade only takes a newer version);
-2. `make release` builds the packages, signs the list with `~/.config/bishop/repo.key` (`KEY=` to change it)
+2. `make dist`, then `make release`: the first builds the packages, signs the list with `~/.config/bishop/repo.key` (`KEY=` to change it)
    and creates the GitHub release `vVERSION` with every package (but those named in `UNPUBLISHED`),
    `INDEX` and `INDEX.sig`.
 

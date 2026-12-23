@@ -57,7 +57,8 @@ its first second.
 | `make usb` | Build `out/bishop-usb.img`, a disk that boots on a real PC |
 | `make iso` | Build `out/bishop.iso`, the live system: the ISO filesystem labelled `BISHOP_LIVE`, read only, under a memory overlay |
 | `make desktop-iso` | The same with the packages of Sway and Firefox in `/desktop`, so that `bishop-install` can install the desktop without a network: `out/bishop-desktop.iso`. They come from the repository of [ports](packages.md), `~/.cache/bishop/repo` or `BISHOP_REPO` |
-| `make release` | Test, build the ISO and the stick, start both in QEMU, sign, and publish the GitHub releases |
+| `make dist` | Test, build the ISOs and the stick, start them in QEMU, gather the packages of the base and of the desktop, and sign: nothing leaves the computer |
+| `make release` | Publish on GitHub what `make dist` prepared from the same commit |
 
 ## Real hardware
 

@@ -13,13 +13,20 @@ stable, light, and free to customize. `tcc` compiles C on the system itself.
     make run        # starts Bishop in QEMU
     make usb        # out/bishop-usb.img, to write to a USB stick and install on a PC
     make iso        # out/bishop.iso, the live system for a DVD, a virtual machine or a stick
+    make desktop-iso   # the same with the Sway desktop on it
+
+## Desktop
+
+`bpk install bishop-sway firefox`, or the "Desktop" line of the installer: Sway with Bishop's login screen, lock screen,
+settings and wallpaper. It is compiled here from its sources, like everything it needs ([ports/](ports)); Firefox is
+Mozilla's own build. See [docs/desktop.md](docs/desktop.md).
 
 See [docs/install.md](docs/install.md) to install it, [docs/boot.md](docs/boot.md) for how it starts and
 [docs/packages.md](docs/packages.md) for `bpk`, its repositories and updates.
 
 ## Updates
 
-Installed systems update with `bpk update && bpk upgrade`, from the signed packages published in
+Installed systems update with `bpk upgrade`, from the signed packages published in
 [bishop-packages](https://github.com/ilyopp/bishop-packages).
 
 ## Licenses
@@ -28,5 +35,7 @@ Installed systems update with `bpk update && bpk upgrade`, from the signed packa
 - `tcc/`: the Tiny C Compiler, GNU LGPL 2.1, see [tcc/COPYING](tcc/COPYING).
 - The kernel is Linux, GNU GPL 2, taken unchanged from kernel.org (the version is `KVER` in the
   Makefile) and built with [kernel/bishop.config](kernel/bishop.config).
+- The desktop (Sway, Mesa, GTK, ffmpeg, mpv and what they need) is other people's free software under their own licenses;
+  each recipe in `ports/` names its source.
 - The `firmware` package carries files from linux-firmware under their makers' licenses, installed with
   them in `/usr/share/licenses/firmware`.
