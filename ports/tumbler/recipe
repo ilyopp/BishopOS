@@ -1,0 +1,11 @@
+. "$RECIPE/../common.sh"
+name=tumbler
+version=4.20.2
+desc="Pictures of the files in the file manager"
+depends="libxfce4util gdk-pixbuf freetype libjpeg-turbo libpng"
+makedepends="binutils gcc gnumake linux-headers glibc-dev pkgconf python gettext glib glib-dev libxfce4util-dev gdk-pixbuf-dev freetype-dev libjpeg-turbo-dev libpng-dev"
+devdepends="glib-dev"
+source="https://archive.xfce.org/src/xfce/tumbler/4.20/tumbler-$version.tar.bz2"
+sha256sums="aa77fd90a88b83467cd8d2b39d80e4518ba2903d2e4ca50d32d1b96996685015"
+options="--disable-gtk-doc"
+with=configure

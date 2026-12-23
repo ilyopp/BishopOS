@@ -1,7 +1,7 @@
 . "$RECIPE/../common.sh"
 name=dbus
 version=1.16.6
-release=2
+release=3
 desc="Message bus"
 depends="expat"
 makedepends="binutils gcc gnumake linux-headers glibc-dev meson ninja pkgconf expat-dev python"
@@ -11,6 +11,17 @@ options="-Dmodular_tests=disabled -Dmessage_bus=true -Dsystemd=disabled -Dx11_au
 package() {
 	top
 	DESTDIR="$PKG" ninja -C build install
-	mkdir -p "$PKG/usr/lib/bpk/post"
-	printf 'dbus-uuidgen --ensure=/etc/machine-id\nmkdir -p /var/lib/dbus\nln -sf /etc/machine-id /var/lib/dbus/machine-id\n' > "$PKG/usr/lib/bpk/post/dbus"
+	mkdir -p "$PKG/usr/lib/bpk/post" "$PKG/etc/svc"
+	printf 'command=/usr/bin/dbus-daemon\ncommand_args="--system --nofork --nopidfile"\nstart_pre() {\n\tmkdir -p /run/dbus\n}\n' > "$PKG/etc/svc/dbus"
+	cat > "$PKG/usr/lib/bpk/post/dbus" <<-'END'
+		dbus-uuidgen --ensure=/etc/machine-id
+		mkdir -p /var/lib/dbus
+		ln -sf /etc/machine-id /var/lib/dbus/machine-id
+		id messagebus > /dev/null 2>&1 || useradd -u 81 -d / -s /sbin/nologin messagebus
+		chown root:messagebus /usr/lib/dbus-daemon-launch-helper
+		chmod 4750 /usr/lib/dbus-daemon-launch-helper
+		service enable dbus > /dev/null
+		[ -p /run/svc/ctl ] && service start dbus > /dev/null
+		:
+	END
 }

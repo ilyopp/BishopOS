@@ -1,0 +1,8 @@
+polkit.addRule(function(action, subject) {
+	var allowed = ["filesystem-mount", "encrypted-unlock", "eject-media", "power-off-drive"];
+	var prefix = "org.freedesktop.udisks2.";
+	if (action.id.indexOf(prefix) !== 0 || !subject.isInGroup("video"))
+		return polkit.Result.NOT_HANDLED;
+	var name = action.id.slice(prefix.length).replace(/-other-seat$/, "");
+	return allowed.indexOf(name) < 0 ? polkit.Result.NOT_HANDLED : polkit.Result.YES;
+});

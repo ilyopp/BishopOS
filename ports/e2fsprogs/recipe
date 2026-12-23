@@ -1,0 +1,14 @@
+. "$RECIPE/../common.sh"
+name=e2fsprogs
+version=1.47.4
+desc="Tools and libraries of the ext4 filesystem"
+depends="util-linux"
+makedepends="binutils gcc gnumake linux-headers glibc-dev pkgconf util-linux-dev"
+devdepends="util-linux-dev"
+source="https://www.kernel.org/pub/linux/kernel/people/tytso/e2fsprogs/v$version/e2fsprogs-$version.tar.xz"
+sha256sums="fd5bf388cbdbe006a3d3b318d983b2948382440acc85a87f1e7d108653e8db0b"
+options="--sbindir=/usr/bin --enable-elf-shlibs --disable-libblkid --disable-libuuid --disable-uuidd --disable-fsck --disable-nls"
+package() {
+	top
+	make DESTDIR="$PKG" install install-libs
+}

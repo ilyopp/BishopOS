@@ -1,0 +1,25 @@
+. "$RECIPE/../common.sh"
+name=polkit
+version=128
+desc="Decides which programs may do what as root"
+depends="glib expat duktape dbus libxcrypt"
+makedepends="binutils gcc gnumake linux-headers glibc-dev meson ninja pkgconf perl python gettext glib glib-dev expat-dev duktape-dev libxcrypt-dev dbus-dev"
+devdepends="glib-dev"
+source="polkit-$version.tar.gz::https://github.com/polkit-org/polkit/archive/refs/tags/$version.tar.gz"
+sha256sums="6edb06bf1448e49e428f9597a97af6a05d62146dd0b58f86eeaebcee3f5ecfaa"
+options="-Dsession_tracking=ConsoleKit -Dauthfw=shadow -Dprivileged_group=wheel -Dos_type=lfs -Dintrospection=false -Dman=false -Dtests=false"
+package() {
+	top
+	DESTDIR="$PKG" ninja -C build install
+	chmod 755 "$PKG/etc/polkit-1/rules.d" "$PKG/usr/share/polkit-1/rules.d"
+	chmod 4755 "$PKG/usr/bin/pkexec" "$PKG/usr/lib/polkit-1/polkit-agent-helper-1"
+	mkdir -p "$PKG/usr/lib/bpk/post" "$PKG/etc/svc"
+	printf 'command=/usr/lib/polkit-1/polkitd\ncommand_args="--no-debug"\ndepend() {\n\tneed dbus\n}\n' > "$PKG/etc/svc/polkit"
+	cat > "$PKG/usr/lib/bpk/post/polkit" <<-'END'
+		id polkitd > /dev/null 2>&1 || useradd -u 87 -d / -s /sbin/nologin polkitd
+		dbus-send --system --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.ReloadConfig > /dev/null 2>&1
+		service enable polkit > /dev/null
+		[ -p /run/svc/ctl ] && service start polkit > /dev/null
+		:
+	END
+}

@@ -1,8 +1,9 @@
 . "$RECIPE/../common.sh"
 name=thunar
 version=4.20.8
+release=2
 desc="File manager"
-depends="exo libxfce4ui xfconf libgudev pcre2 shared-mime-info"
+depends="exo libxfce4ui xfconf libgudev pcre2 shared-mime-info gvfs tumbler"
 makedepends="binutils gcc gnumake linux-headers glibc-dev pkgconf gettext python glib exo-dev libxfce4ui-dev libgudev-dev pcre2-dev"
 devdepends="exo-dev"
 source="https://archive.xfce.org/src/xfce/thunar/4.20/thunar-$version.tar.bz2"

@@ -1,0 +1,10 @@
+. "$RECIPE/../common.sh"
+name=libbytesize
+version=2.12
+desc="Library for sizes in bytes"
+depends="gmp mpfr pcre2"
+makedepends="binutils gcc gnumake linux-headers glibc-dev pkgconf gettext python gmp-dev mpfr-dev pcre2-dev"
+source="https://github.com/storaged-project/libbytesize/releases/download/$version/libbytesize-$version.tar.gz"
+sha256sums="8356bac2cafd2f31f39bf1ad373cef8448cab08b817aeaee5c526d54e81c3c5a"
+options="--without-python3 --without-gtk-doc --without-tools"
+with=configure

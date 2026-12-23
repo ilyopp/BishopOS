@@ -1,0 +1,11 @@
+. "$RECIPE/../common.sh"
+name=libblockdev
+version=3.6.0
+desc="Block device library"
+depends="glib eudev kmod cryptsetup keyutils libbytesize libnvme e2fsprogs util-linux"
+makedepends="binutils gcc gnumake linux-headers glibc-dev pkgconf python gettext glib glib-dev eudev-dev kmod-dev cryptsetup-dev keyutils-dev libbytesize-dev libnvme-dev e2fsprogs-dev util-linux-dev"
+devdepends="glib-dev"
+source="https://github.com/storaged-project/libblockdev/releases/download/$version/libblockdev-$version.tar.gz"
+sha256sums="9c21338257746cd00c25fcf5975716d016b6d43bfde20ee21f254cbf7d0d2742"
+options="--disable-introspection --disable-tests --without-python3 --without-gtk-doc --without-tools --without-escrow --without-btrfs --without-dm --without-lvm --without-lvm_dbus --without-mpath --without-nvdimm --without-smart --without-smartmontools"
+prepare() { sed -i 's:^SHELL = /bin/bash:SHELL = /bin/sh:' $(find . -name Makefile.in); }

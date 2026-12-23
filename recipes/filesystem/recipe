@@ -1,7 +1,7 @@
 . "$RECIPE/../common.sh"
 name=filesystem
 desc="Base directory layout and system configuration"
-backup="etc/profile etc/bpk.conf etc/os-release etc/rc etc/hosts etc/passwd etc/group etc/shadow etc/doas.conf"
+backup="etc/profile etc/bpk.conf etc/os-release etc/rc etc/hosts etc/passwd etc/group etc/shadow etc/doas.conf etc/shells"
 build() { :; }
 package() {
 	for d in bin sbin dev proc sys run home mnt boot etc usr/bin usr/lib usr/include usr/src var/lib/bpk var/cache/bpk; do
@@ -50,6 +50,7 @@ GR
 		[ "$u" = root ] && echo "root::0:0:99999:7:::" || echo "$u:*:0:0:99999:7:::"
 	done < "$PKG/etc/passwd" > "$PKG/etc/shadow"
 	chmod 600 "$PKG/etc/shadow"
+	printf '/bin/sh\n/bin/bsh\n' > "$PKG/etc/shells"
 	echo 'permit persist :wheel' > "$PKG/etc/doas.conf"
 	mkdir -p "$PKG/usr/share/keymaps"
 	cp "$RECIPE/../../init/keymaps/"*.bmap "$PKG/usr/share/keymaps/"

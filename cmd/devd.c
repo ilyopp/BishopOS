@@ -580,7 +580,10 @@ int main(int argc, char **argv)
 	sock = socket(16, SOCK_RAW | SOCK_CLOEXEC, NETLINK_UEVENT);
 	if (sock >= 0) {
 		struct nl_addr any = { 16, 0, 0, 0 };
+		int ready = open("/run/udev/control", O_WRONLY | O_CREAT | O_CLOEXEC, 0600);
 		bind(sock, (struct sockaddr *)&any, sizeof any);
+		if (ready >= 0)
+			close(ready);
 	}
 	share("/sys/power/state", "video", 0664);
 	coldplug("/sys/devices", 0);

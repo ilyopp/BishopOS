@@ -1,0 +1,18 @@
+. "$RECIPE/../common.sh"
+name=lvm2
+version=2.03.44
+desc="Device mapper"
+depends="glibc"
+makedepends="binutils gcc gnumake linux-headers glibc-dev pkgconf"
+source="https://sourceware.org/ftp/lvm2/LVM2.$version.tgz"
+sha256sums="42f829927d2d459f5733fcdb38a5bf2455a8b84072193092450a9c69d6596eca"
+options="--sbindir=/usr/bin --enable-pkgconfig --disable-readline --disable-selinux --with-thin=none --with-cache=none"
+build() {
+	enter
+	conf $options
+	make device-mapper
+}
+package() {
+	top
+	make DESTDIR="$PKG" install_device-mapper
+}

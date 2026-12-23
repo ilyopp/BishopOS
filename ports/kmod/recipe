@@ -1,0 +1,10 @@
+. "$RECIPE/../common.sh"
+name=kmod
+version=34.4
+desc="Kernel module library"
+depends="zstd xz zlib"
+makedepends="binutils gcc gnumake linux-headers glibc-dev meson ninja pkgconf zstd-dev xz-dev zlib-dev"
+devdepends="zstd-dev xz-dev zlib-dev"
+source="https://www.kernel.org/pub/linux/utils/kernel/kmod/kmod-$version.tar.xz"
+sha256sums="4c7942dda4793d08f975270322db582c9701438afd4d76ed9e6e7cf4094cb967"
+options="-Dopenssl=disabled -Dtools=false -Dmanpages=false -Dbashcompletiondir=no -Dfishcompletiondir=no -Dzshcompletiondir=no"

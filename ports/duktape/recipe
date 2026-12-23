@@ -1,0 +1,17 @@
+. "$RECIPE/../common.sh"
+name=duktape
+version=2.7.0
+desc="Small JavaScript engine"
+depends="glibc"
+makedepends="binutils gcc gnumake linux-headers glibc-dev pkgconf"
+source="https://github.com/svaarala/duktape/releases/download/v$version/duktape-$version.tar.xz"
+sha256sums="90f8d2fa8b5567c6899830ddef2c03f3c27960b11aca222fa17aa7ac613c2890"
+build() {
+	enter
+	make -f Makefile.sharedlibrary INSTALL_PREFIX=/usr LIBDIR=/lib CC="gcc $CFLAGS"
+}
+package() {
+	top
+	mkdir -p "$PKG/usr/lib/pkgconfig" "$PKG/usr/include"
+	make -f Makefile.sharedlibrary INSTALL_PREFIX=/usr LIBDIR=/lib DESTDIR="$PKG" install
+}

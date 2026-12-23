@@ -1,0 +1,19 @@
+. "$RECIPE/../common.sh"
+name=udisks2
+version=2.12.1
+desc="Mounts USB sticks and disks for desktop programs"
+depends="libblockdev libgudev polkit dbus"
+makedepends="binutils gcc gnumake linux-headers glibc-dev pkgconf python gettext glib glib-dev libblockdev-dev libgudev-dev polkit-dev util-linux-dev eudev-dev"
+devdepends="glib-dev"
+source="https://github.com/storaged-project/udisks/releases/download/udisks-$version/udisks-$version.tar.bz2 bishop.rules"
+sha256sums="8ce6fec464c309d6413869b19bc7bc6e80491c36c9a7cb0bd03332712d5d2381 SKIP"
+options="--sbindir=/usr/bin --with-udevdir=/usr/lib/udev --disable-introspection --disable-man --disable-gtk-doc --disable-acl --disable-smart"
+export BASH=/bin/sh
+package() {
+	top
+	make DESTDIR="$PKG" install
+	install -Dm 644 "$SRC/bishop.rules" "$PKG/usr/share/polkit-1/rules.d/40-bishop-disks.rules"
+	mkdir -p "$PKG/usr/lib/bpk/post" "$PKG/etc/svc" "$PKG/var/lib/udisks2"
+	printf 'command=/usr/libexec/udisks2/udisksd\ndepend() {\n\tneed polkit\n}\n' > "$PKG/etc/svc/udisks2"
+	printf 'dbus-send --system --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.ReloadConfig > /dev/null 2>&1\nservice enable udisks2 > /dev/null\n[ -p /run/svc/ctl ] && service start udisks2 > /dev/null\n:\n' > "$PKG/usr/lib/bpk/post/udisks2"
+}

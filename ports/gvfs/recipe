@@ -1,0 +1,15 @@
+. "$RECIPE/../common.sh"
+name=gvfs
+version=1.62.0
+desc="Trash, USB sticks and disks in desktop programs"
+depends="glib libgudev udisks2 gsettings-desktop-schemas"
+makedepends="binutils gcc gnumake linux-headers glibc-dev meson ninja pkgconf python gettext glib glib-dev dbus-dev libgudev-dev udisks2-dev gsettings-desktop-schemas"
+source="https://download.gnome.org/sources/gvfs/1.62/gvfs-$version.tar.xz"
+sha256sums="dd8e6c255fd3bed5eeb190b59027c88b38e63c1be0932ddce9cfeb48f3c43d0f"
+options="-Dsystemduserunitdir=no -Dtmpfilesdir=no -Dprivileged_group=wheel -Dadmin=false -Dafc=false -Dcdda=false -Ddnssd=false -Dgoa=false -Dgphoto2=false -Dhttp=false -Dmtp=false -Dnfs=false -Donedrive=false -Dsftp=false -Dsmb=false -Dwsdd=false -Dbluray=false -Dfuse=false -Dgcr=false -Dgcrypt=false -Dkeyring=false -Dlogind=false -Dlibusb=false"
+package() {
+	top
+	DESTDIR="$PKG" ninja -C build install
+	mkdir -p "$PKG/usr/lib/bpk/post"
+	printf 'glib-compile-schemas /usr/share/glib-2.0/schemas\ngio-querymodules /usr/lib/gio/modules\n' > "$PKG/usr/lib/bpk/post/gvfs"
+}

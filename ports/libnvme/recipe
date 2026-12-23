@@ -1,0 +1,9 @@
+. "$RECIPE/../common.sh"
+name=libnvme
+version=1.17
+desc="NVMe disk library"
+depends="glibc"
+makedepends="binutils gcc gnumake linux-headers glibc-dev meson ninja pkgconf"
+source="libnvme-$version.tar.gz::https://github.com/linux-nvme/libnvme/archive/refs/tags/v$version.tar.gz"
+sha256sums="a73e9d3d14bbd7d9d5c79c6d470bf136e94c76d89ce2dfbc384945ad9467d8d0"
+options="-Dversion-tag=1.17 -Dpython=disabled -Dopenssl=disabled -Djson-c=disabled -Dkeyutils=disabled -Dtests=false -Dexamples=false -Ddocs=false"

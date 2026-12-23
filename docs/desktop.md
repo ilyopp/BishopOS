@@ -26,6 +26,23 @@ service, with KDE's own settings panel or `blueman-manager` under Hyprland.
 The desktop runs from the `alpine` source like any foreign program (see [packages](packages.md)):
 it sees Bishop's accounts, devices ([devices](devices.md)), `/run` and `/home`.
 
+## Bishop's own desktop
+
+    bpk install bishop-sway
+
+installs, from version 0.11, the desktop Bishop compiles itself: Sway, a terminal, a launcher, sound, the lock screen,
+notifications and a file manager. It opens after the [login screen](users.md). Super+F1 lists its
+shortcuts and `bishop-sway config` gives you your own copy of the settings.
+
+The file manager (Super+E) has a trash, shows a picture for each image, and lists USB sticks and
+external disks as soon as they are plugged in: click one to open it, and use the eject button before
+you unplug it. Members of the `video` group may open and eject removable disks without a password.
+The computer's own disks stay reserved to administrators (the `wheel` group), who open them from a
+terminal.
+
+From a terminal, `udisksctl mount -b /dev/sda1` and `udisksctl unmount -b /dev/sda1` do the same;
+the disk appears in `/run/media/NAME`.
+
 ## Sound
 
 `sound` sets the sound cards directly through the kernel:
