@@ -1,0 +1,73 @@
+--- a/password.c
++++ a/password.c
+@@ -65,7 +65,7 @@
+ 		loop_remove_timer(state->eventloop, state->input_idle_timer);
+ 	}
+ 	state->input_idle_timer = loop_add_timer(
+-		state->eventloop, 1500, set_input_idle, state);
++		state->eventloop, 8000, set_input_idle, state);
+ }
+ 
+ static void cancel_input_idle(struct swaylock_state *state) {
+@@ -108,7 +108,7 @@
+ }
+ 
+ static void submit_password(struct swaylock_state *state) {
+-	if (state->args.ignore_empty && state->password.len == 0) {
++	if (!account_open && state->password.len == 0) {
+ 		return;
+ 	}
+ 	if (state->auth_state == AUTH_STATE_VALIDATING) {
+@@ -137,6 +137,15 @@
+ void swaylock_handle_key(struct swaylock_state *state,
+ 		xkb_keysym_t keysym, uint32_t codepoint) {
+ 
++	if (state->password.len == 0 && state->input_state == INPUT_STATE_IDLE &&
++			state->auth_state == AUTH_STATE_IDLE && (keysym == XKB_KEY_Return ||
++			keysym == XKB_KEY_KP_Enter || keysym == XKB_KEY_space)) {
++		state->input_state = INPUT_STATE_NEUTRAL;
++		schedule_input_idle(state);
++		damage_state(state);
++		return;
++	}
++
+ 	switch (keysym) {
+ 	case XKB_KEY_KP_Enter: /* fallthrough */
+ 	case XKB_KEY_Return:
+--- a/shadow.c
++++ a/shadow.c
+@@ -17,6 +17,7 @@
+ #include "swaylock.h"
+ 
+ char *encpw = NULL;
++bool account_open;
+ 
+ void initialize_pw_backend(int argc, char **argv) {
+ 	/* This code runs as root */
+@@ -56,6 +57,7 @@
+ 		exit(EXIT_FAILURE);
+ 	}
+ 
++	account_open = !*encpw;
+ 	/* Buffer is only used by the child */
+ 	clear_buffer(encpw, strlen(encpw));
+ 	encpw = NULL;
+@@ -72,7 +74,7 @@
+ 			break;
+ 		}
+ 
+-		const char *c = crypt(buf, encpw);
++		const char *c = *encpw ? crypt(buf, encpw) : encpw;
+ 		password_buffer_destroy(buf, size);
+ 		buf = NULL;
+ 
+--- a/include/swaylock.h
++++ a/include/swaylock.h
+@@ -135,6 +135,7 @@
+ void swaylock_handle_key(struct swaylock_state *state,
+ 		xkb_keysym_t keysym, uint32_t codepoint);
+ 
++extern bool account_open;
+ void render(struct swaylock_surface *surface);
+ void damage_state(struct swaylock_state *state);
+ void clear_password_buffer(struct swaylock_password *pw);

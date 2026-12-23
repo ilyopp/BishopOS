@@ -45,8 +45,14 @@ namespace); installing or removing packages takes `doas bpk ...`.
 
 ## Login screen
 
-When a desktop is installed (`/etc/session` names its command), `login` draws a login screen on the console: users,
-password and session. Anywhere else, or when the screen cannot be drawn, it asks in text.
+When a desktop is installed (`/etc/session` names its command), `login` draws a login screen: the time, the user, the
+password and the session, with the state of the Wi-Fi and of the battery. It is part of `login` and draws straight on
+the screen (`init/ui.h` reads the font and draws the shapes, `init/greet.h` lays the page out), so it needs no graphics
+driver and works with every desktop. Its words follow `/etc/lang` (English and French so far). Anywhere else, without
+the `font-inter` package, or when the screen cannot be drawn, `login` asks in text.
+
+The mouse and the touchpad work too: click a user, the session to open the list, the arrow to log in, or the two
+buttons to restart and power off.
 
 | Key | Action |
 |---|---|

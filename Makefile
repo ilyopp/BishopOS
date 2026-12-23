@@ -138,7 +138,7 @@ build/rootfs/bin/more: build/rootfs/bin/less
 build/rootfs/bin/halt: build/rootfs/bin/shutdown
 	ln -sf shutdown $@
 
-build/rootfs/bin/login: init/screen.h
+build/rootfs/bin/login: init/screen.h init/ui.h init/greet.h
 
 build/rootfs/bin/%: cmd/%.c $(CRT0) out/libc.a $(LIBC_HDR)
 	$(LINK)

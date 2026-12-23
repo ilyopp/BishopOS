@@ -1,0 +1,17 @@
+. "$RECIPE/../common.sh"
+name=font-inter
+version=4.1
+desc="Inter, the font of the login screen"
+makedepends="python"
+source="https://github.com/rsms/inter/releases/download/v$version/Inter-$version.zip"
+sha256sums="9883fdd4a49d4fb66bd8177ba6625ef9a64aa45899767dde3d36aa425756b11e"
+split=
+build() { :; }
+package() {
+	mkdir -p "$PKG/usr/share/fonts/inter"
+	cd "$PKG/usr/share/fonts/inter"
+	for f in extras/ttf/InterDisplay-Light.ttf extras/ttf/Inter-Regular.ttf extras/ttf/Inter-SemiBold.ttf LICENSE.txt; do
+		python3 -c 'import sys, zipfile; sys.stdout.buffer.write(zipfile.ZipFile(sys.argv[1]).read(sys.argv[2]))' "$SRC/Inter-$version.zip" $f > "${f##*/}"
+	done
+}
+finish() { :; }

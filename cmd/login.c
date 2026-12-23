@@ -1,18 +1,10 @@
 #include <account.h>
-#include <dirent.h>
 #include <errno.h>
 #include <poll.h>
-#include <pwd.h>
 #include <signal.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include <sys/stat.h>
 #include <sys/wait.h>
 #include <termios.h>
-#include <time.h>
-#include <unistd.h>
-#include "../init/screen.h"
+#include "../init/greet.h"
 
 #define BACKDROP "/usr/share/backgrounds/bishop/backdrop"
 #define SESSIONS "/usr/share/wayland-sessions"
@@ -20,6 +12,9 @@
 #define USERS 32
 #define DESKTOPS 24
 #define TERMINAL "none"
+#define CURSOR 40
+
+enum { KEY_F1 = 256, KEY_F2, KEY_F3, KEY_UP, KEY_DOWN, KEY_NONE, KEY_LIST, KEY_USER, KEY_DESKTOP = KEY_USER + USERS };
 
 static char *env[16];
 
@@ -76,12 +71,16 @@ static void motd(void)
 static struct {
 	struct screen s;
 	struct picture im;
-	unsigned int *px;
-	unsigned char *glyphs;
-	long gw, gh, scale;
+	unsigned int *px, *base;
 	char fb[128];
-	int up, vt;
+	int up, vt, mouse, seen, held, list;
+	float x, y;
 } view;
+static struct {
+	float x, y, w, h;
+	int code;
+} spots[USERS + DESKTOPS + 8];
+static int nspots;
 static char users[USERS][64];
 static struct {
 	char name[48], exec[128];
@@ -162,16 +161,6 @@ static void find_desktops(void)
 	qsort(desktops, ndesktops, sizeof desktops[0], by_name);
 }
 
-static int first_line(const char *path, char *buf, size_t size)
-{
-	FILE *f = fopen(path, "r");
-	int ok = f && fgets(buf, size, f);
-	if (f)
-		fclose(f);
-	buf[ok ? strcspn(buf, "\n") : 0] = 0;
-	return *buf != 0;
-}
-
 static void pick(const char *who, const char *exec)
 {
 	int i;
@@ -199,101 +188,161 @@ static int current_vt(void)
 	return ioctl(0, 0x5603, st) == 0 ? st[0] : -1;
 }
 
-static int font(void)
-{
-	struct {
-		unsigned int op, flags, width, height, count;
-		unsigned char *data;
-	} f = { 1, 0, 32, 32, 512, NULL };
-	if (!(view.glyphs = calloc(512, 128)))
-		return -1;
-	f.data = view.glyphs;
-	if (ioctl(0, 0x4B72, &f) < 0 || f.width < 6 || f.width > 32 || f.height < 8 || f.height > 32)
-		return -1;
-	view.gw = f.width;
-	view.gh = f.height;
-	return 0;
-}
-
 static int look(void)
 {
-	first_line("/proc/fb", view.fb, sizeof view.fb);
+	long y, size;
+	greet_line("/proc/fb", view.fb, sizeof view.fb);
 	if (screen_open(&view.s) < 0)
 		return -1;
+	size = view.s.w * view.s.h;
 	free(view.px);
-	view.px = NULL;
-	if (!(view.px = malloc(view.s.w * view.s.h * 4))) {
+	free(view.base);
+	view.px = malloc(size * 4);
+	view.base = calloc(size, 4);
+	if (!view.px || !view.base) {
 		close(view.s.fd);
 		return -1;
 	}
-	view.scale = view.s.h / view.gh > 100 ? 2 : 1;
+	for (y = 0; view.im.w && y < view.s.h; y++)
+		picture_line(&view.im, &view.s, y, view.base + y * view.s.w);
+	greet_size(&view.s, view.px);
+	view.x = view.x < view.s.w ? view.x : view.s.w - 1;
+	view.y = view.y < view.s.h ? view.y : view.s.h - 1;
 	view.up = 1;
 	return 0;
 }
 
-static void text(long x, long y, const char *t, int light)
+static void show(float left, float top, float wide, float high)
 {
-	unsigned int ink = shade(&view.s, light);
-	long r, c, w = view.gw, z = view.scale, i, j;
-	if (x < 0)
-		return;
-	for (; *t && x + w * z <= view.s.w; t++, x += w * z)
-		for (r = 0; r < view.gh; r++)
-			for (c = 0; c < w; c++) {
-				const unsigned char *g = view.glyphs + (unsigned char)*t * 32 * ((w + 7) / 8);
-				if (!(g[r * ((w + 7) / 8) + c / 8] & 128 >> c % 8))
-					continue;
-				for (j = 0; j < z; j++)
-					for (i = 0; i < z; i++)
-						if (y + r * z + j >= 0 && y + r * z + j < view.s.h)
-							view.px[(y + r * z + j) * view.s.w + x + c * z + i] = ink;
-			}
+	static const float arrow[] = { 1, 1, 1, 18, 5, 14.2f, 7.8f, 20.6f, 10.6f, 19.4f, 7.9f, 13.2f, 13.4f, 13.2f, 1, 1 };
+	static unsigned int under[4 * CURSOR * CURSOR];
+	long x = left < 0 ? 0 : (long)left, y = top < 0 ? 0 : (long)top, w = (long)(left + wide) + 1, h = (long)(top + high) + 1;
+	long cx = (long)view.x, cy = (long)view.y, i, n = view.s.w - cx < 2 * CURSOR ? view.s.w - cx : 2 * CURSOR;
+	w = (w > view.s.w ? view.s.w : w) - x;
+	h = h > view.s.h ? view.s.h : h;
+	if (view.seen) {
+		float p[16], k = greet.k < 0.8f ? 0.8f : greet.k > 1.8f ? 1.8f : greet.k;
+		for (i = 0; i < 2 * CURSOR && cy + i < view.s.h; i++)
+			memcpy(under + 2 * CURSOR * i, view.px + (cy + i) * view.s.w + cx, n * 4);
+		for (i = 0; i < 16; i++)
+			p[i] = arrow[i] * k + (i & 1 ? view.y : view.x);
+		ui_stroke(&greet.c, p, 8, 2.6f * k, shade(&view.s, 12), 1);
+		for (i = 0; i < 7; i++) {
+			ui_shape.x[i] = p[2 * i];
+			ui_shape.y[i] = p[2 * i + 1];
+			ui_shape.on[i] = 1;
+			ui_shape.end[i] = i == 6;
+		}
+		ui_shape.n = 7;
+		ui_fill(&greet.c, shade(&view.s, 245), 1);
+	}
+	for (i = y; w > 0 && i < h; i++)
+		if (pwrite(view.s.fd, view.px + i * view.s.w + x, 4 * w, i * view.s.line + 4 * x) < 0)
+			break;
+	for (i = 0; view.seen && i < 2 * CURSOR && cy + i < view.s.h; i++)
+		memcpy(view.px + (cy + i) * view.s.w + cx, under + 2 * CURSOR * i, n * 4);
 }
 
-static void draw(int len, const char *note)
+static void spot(float x, float y, float w, float h, int code)
 {
-	long gw = view.gw * view.scale, row = view.gh * view.scale * 5 / 4, x = view.s.w / 9, y, i;
-	int from = user > 7 ? user - 7 : 0, shown = nusers - from > 8 ? 8 : nusers - from;
-	char line[128], host[65] = "bishop";
+	if (nspots == sizeof spots / sizeof *spots)
+		return;
+	spots[nspots].x = x * greet.k;
+	spots[nspots].y = y * greet.k;
+	spots[nspots].w = w * greet.k;
+	spots[nspots].h = h * greet.k;
+	spots[nspots++].code = code;
+}
+
+static void draw(int len, int note)
+{
+	static const float down[] = { -6, -3, 0, 3, 6, -3 }, tip[] = { 9, -11, 9, -4.5f, 2.5f, -4.5f }, stem[] = { 0, -11, 0, -2 };
+	float x = greet.wide * 0.103f, y = (greet.high - 1080) / 2, end = greet.high - 90, right = greet.wide - 94, w;
+	char map[32];
 	unsigned char leds = 0;
-	time_t now = time(NULL);
-	struct tm *tm = localtime(&now);
-	for (y = 0; y < view.s.h; y++)
-		if (view.im.w)
-			picture_line(&view.im, &view.s, y, view.px + y * view.s.w);
-		else
-			memset(view.px + y * view.s.w, 0, view.s.w * 4);
-	gethostname(host, sizeof host - 1);
-	y = (view.s.h - row * (shown + 8)) / 2;
-	if (y < 0)
-		y = 0;
-	text(x, y, host, 250);
-	if (tm && strftime(line, sizeof line, "%A %d %B, %H:%M", tm))
-		text(x, y + row, line, 150);
-	y += row * 3;
-	for (i = from; i < from + shown; i++, y += row) {
+	int i, open = account_open(users[user]);
+	memcpy(view.px, view.base, view.s.w * view.s.h * 4);
+	nspots = 0;
+	if (!note && ioctl(0, 0x4B64, &leds) == 0 && leds & 4)
+		note = NOTE_CAPS;
+	greet_status();
+	greet_clock(x, y + 330, 150, 30);
+	greet_who(x, y + 560, users[user], open, len, note);
+	spot(x + 360, y + 630, 60, 58, '\r');
+	for (i = 0, w = x + 26; nusers > 1 && i < nusers && w + 26 < greet.wide - 60; i++) {
 		if (i == user)
-			text(x - 2 * gw, y, ">", 250);
-		text(x, y, users[i], i == user ? 250 : 130);
+			continue;
+		greet_face(w, y + 778, 24, users[i], 105);
+		greet_text(&greet.text, 15, w - greet_wide(&greet.text, 15, users[i]) / 2, y + 826, users[i], 190);
+		spot(w - 26, y + 750, 52, 84, KEY_USER + i);
+		w += 92;
 	}
-	y += row;
-	if (len > 40)
-		len = 40;
-	memset(line, '*', len);
-	line[len] = '_';
-	line[len + 1] = 0;
-	text(x, y, "Password", 150);
-	text(x + 10 * gw, y, line, 250);
-	text(x, y + row, "Session", 150);
-	text(x + 10 * gw, y + row, desktops[desktop].name, 250);
-	if (!*note && ioctl(0, 0x4B64, &leds) == 0 && leds & 4)
-		note = "Caps Lock is on";
-	text(x, y + row * 3, note, 250);
-	text(gw, view.s.h - row, "Up/Down user   Tab session   Enter log in   F1 text   F2 restart   F3 power off", 120);
-	for (y = 0; y < view.s.h; y++)
-		if (pwrite(view.s.fd, view.px + y * view.s.w, 4 * view.s.w, y * view.s.line) < 0)
-			break;
+	w = greet_wide(&greet.text, 18, desktops[desktop].name) + 78;
+	greet_box(x, end, w, 44, 22, 0, 255, 0.09f);
+	greet_text(&greet.text, 18, x + 24, end + 28, desktops[desktop].name, 236);
+	greet_stroke(x + w - 27, end + 22, down, 3, 2.2f, 230);
+	spot(x, end, w, 44, KEY_LIST);
+	if (greet_line("/etc/keymap", map, sizeof map)) {
+		map[2] = 0;
+		for (i = 0; i < 2; i++)
+			map[i] -= map[i] >= 'a' && map[i] <= 'z' ? 32 : 0;
+		greet_text(&greet.text, 18, x + w + 24, end + 28, map, 190);
+	}
+	greet_box(right - 86, end - 2, 48, 48, 24, 0, 255, 0.09f);
+	greet_arc(right - 62, end + 22, 9.5f, 0.6f, 5.76f, 2.4f, 230);
+	greet_stroke(right - 62, end + 22, tip, 3, 2.4f, 230);
+	spot(right - 86, end - 2, 48, 48, KEY_F2);
+	greet_box(right - 24, end - 2, 48, 48, 24, 0, 255, 0.09f);
+	greet_arc(right, end + 23, 9.5f, -0.85f, 3.99f, 2.4f, 230);
+	greet_stroke(right, end + 22, stem, 2, 2.4f, 230);
+	spot(right - 24, end - 2, 48, 48, KEY_F3);
+	if (view.list) {
+		float most = 160, top = end - 20 - 44 * ndesktops;
+		for (i = 0; i < ndesktops; i++)
+			if ((w = greet_wide(&greet.text, 18, desktops[i].name) + 48) > most)
+				most = w;
+		greet_box(x, top, most, 44 * ndesktops + 10, 20, 0, 34, 0.97f);
+		for (i = 0; i < ndesktops; i++) {
+			if (i == desktop)
+				greet_box(x + 6, top + 6 + 44 * i, most - 12, 42, 15, 0, 255, 0.11f);
+			greet_text(&greet.text, 18, x + 24, top + 34 + 44 * i, desktops[i].name, i == desktop ? 245 : 200);
+			spot(x, top + 5 + 44 * i, most, 44, KEY_DESKTOP + i);
+		}
+	}
+	show(0, 0, view.s.w, view.s.h);
 	screen_show(&view.s);
+}
+
+static int moved(void)
+{
+	unsigned char b[3 * 64];
+	float x = view.x, y = view.y;
+	long n = read(view.mouse, b, sizeof b), i;
+	int code = KEY_NONE, active = current_vt() == view.vt, j;
+	for (i = 0; i + 2 < n; i += 3) {
+		long dx = b[i + 1] - ((b[i] << 4) & 256), dy = b[i + 2] - ((b[i] << 3) & 256);
+		if (!(b[i] & 8)) {
+			i -= 2;
+			continue;
+		}
+		if (active && b[i] & 1 && !view.held) {
+			code = view.list ? KEY_LIST : KEY_NONE;
+			for (j = 0; view.seen && j < nspots; j++)
+				if (view.x >= spots[j].x && view.x < spots[j].x + spots[j].w && view.y >= spots[j].y && view.y < spots[j].y + spots[j].h)
+					code = spots[j].code;
+		}
+		view.held = b[i] & 1;
+		view.x += dx * 1.4f;
+		view.y -= dy * 1.4f;
+		view.x = view.x < 0 ? 0 : view.x > view.s.w - 1 ? view.s.w - 1 : view.x;
+		view.y = view.y < 0 ? 0 : view.y > view.s.h - 1 ? view.s.h - 1 : view.y;
+	}
+	if (active && view.up && (x != view.x || y != view.y)) {
+		show(x, y, CURSOR, CURSOR);
+		view.seen = 1;
+		show(view.x, view.y, CURSOR, CURSOR);
+	}
+	return code;
 }
 
 static void leave(void)
@@ -301,6 +350,8 @@ static void leave(void)
 	memset(pass, 0, sizeof pass);
 	if (view.up)
 		close(view.s.fd);
+	if (view.mouse >= 0)
+		close(view.mouse);
 	view.up = 0;
 	ioctl(0, 0x4B3A, 0);
 	tcsetattr(0, TCSAFLUSH, &cooked);
@@ -340,40 +391,57 @@ static int special(void)
 {
 	int c = key(50);
 	if (c != '[')
-		return c ? 0 : 27;
+		return c ? KEY_NONE : 27;
 	c = key(50);
-	if (c == '[')
-		return 256 + key(50);
+	if (c == '[') {
+		c = key(50);
+		return c >= 'A' && c <= 'C' ? KEY_F1 + c - 'A' : KEY_NONE;
+	}
 	while (c >= '0' && c <= ';')
 		c = key(50);
-	return 512 + c;
+	return c == 'A' ? KEY_UP : c == 'B' ? KEY_DOWN : KEY_NONE;
+}
+
+static int event(void)
+{
+	struct pollfd p[2] = { { 0, POLLIN, 0 }, { view.mouse, POLLIN, 0 } };
+	int c;
+	if (poll(p, 2, 500) <= 0)
+		return KEY_NONE;
+	if (p[0].revents)
+		return (c = key(0)) == 27 ? special() : c ? c : KEY_NONE;
+	return moved();
 }
 
 static int graphical(char *name, size_t size)
 {
 	char last[256], *exec, want[128];
-	const char *note = "";
 	struct termios raw;
 	size_t len = 0;
 	static const int stops[] = { SIGTERM, SIGHUP, SIGINT, SIGQUIT, SIGPIPE, SIGSEGV, SIGBUS, SIGABRT, SIGFPE, SIGILL };
-	int mode, dirty = 1, here, c, dots = 0, i;
+	int mode, dirty = 1, here, c, dots = 0, i, note = NOTE_NONE;
 	long minute = -1;
 	if (!isatty(0) || ioctl(0, 0x4B3B, &mode) < 0 || access("/etc/session", R_OK) < 0)
 		return 0;
 	ioctl(0, 0x4B3A, 0);
 	find_users();
 	find_desktops();
-	first_line("/etc/session", want, sizeof want);
+	greet_line("/etc/session", want, sizeof want);
 	add_desktop(want, want);
 	add_desktop("Terminal", TERMINAL);
-	if (!nusers || tcgetattr(0, &cooked) < 0 || font() < 0 || look() < 0)
+	if (!nusers || tcgetattr(0, &cooked) < 0 || greet_open() < 0)
 		return 0;
 	pick(NULL, want);
-	if (first_line(LAST "/last", last, sizeof last) && (exec = strchr(last, ' '))) {
+	if (greet_line(LAST "/last", last, sizeof last) && (exec = strchr(last, ' '))) {
 		*exec++ = 0;
 		pick(last, exec);
 	}
 	picture_read(&view.im, BACKDROP);
+	if (look() < 0)
+		return 0;
+	view.x = view.s.w / 2;
+	view.y = view.s.h / 2;
+	view.mouse = open("/dev/input/mice", O_RDONLY | O_NONBLOCK | O_CLOEXEC);
 	for (i = 0; i < (int)(sizeof stops / sizeof *stops); i++)
 		signal(stops[i], quit);
 	raw = cooked;
@@ -388,7 +456,7 @@ static int graphical(char *name, size_t size)
 		char fb[128];
 		long now = time(NULL) / 60;
 		int vt = current_vt();
-		first_line("/proc/fb", fb, sizeof fb);
+		greet_line("/proc/fb", fb, sizeof fb);
 		if (strcmp(fb, view.fb) || !view.up) {
 			if (view.up)
 				close(view.s.fd);
@@ -403,35 +471,41 @@ static int graphical(char *name, size_t size)
 		if (dirty && view.up && vt == view.vt)
 			draw(dots, note);
 		dirty = 0;
-		if (!(c = key(500)))
+		if ((c = event()) == KEY_NONE)
 			continue;
 		if (c < 0) {
 			leave();
 			exit(1);
 		}
-		note = "";
+		note = NOTE_NONE;
 		dirty = 1;
-		if (c == 27 && (c = special()) != 27) {
-			if (c == 512 + 'A' && user > 0)
-				user--;
-			else if (c == 512 + 'B' && user + 1 < nusers)
-				user++;
-			else if (c == 256 + 'A') {
-				leave();
-				return 0;
-			} else if (c == 256 + 'B' || c == 256 + 'C') {
-				leave();
-				run(c == 256 + 'B' ? "/bin/reboot" : "/bin/poweroff");
-				sleep(60);
-				exit(1);
-			}
+		if (c == KEY_LIST) {
+			view.list = !view.list;
 			continue;
 		}
-		if (c == '\t')
-			desktop = (desktop + 1) % ndesktops;
-		else if (c == 27 || c == 21) {
+		view.list = 0;
+		if (c == KEY_UP)
+			user -= user > 0;
+		else if (c == KEY_DOWN)
+			user += user + 1 < nusers;
+		else if (c >= KEY_DESKTOP)
+			desktop = c - KEY_DESKTOP;
+		else if (c >= KEY_USER)
+			user = c - KEY_USER;
+		else if (c == KEY_F1) {
+			leave();
+			return 0;
+		} else if (c == KEY_F2 || c == KEY_F3) {
+			leave();
+			run(c == KEY_F2 ? "/bin/reboot" : "/bin/poweroff");
+			sleep(60);
+			exit(1);
+		}
+		if ((c >= KEY_USER && c < KEY_DESKTOP) || c == KEY_UP || c == KEY_DOWN || c == 27 || c == 21) {
 			memset(pass, 0, sizeof pass);
 			len = dots = 0;
+		} else if (c == '\t') {
+			desktop = (desktop + 1) % ndesktops;
 		} else if (c == 8 || c == 127) {
 			while (len && (pass[--len] & 0xc0) == 0x80)
 				;
@@ -451,11 +525,13 @@ static int graphical(char *name, size_t size)
 				return 1;
 			}
 			if (view.up)
-				draw(0, "Wrong password");
+				draw(0, NOTE_WRONG);
 			sleep(3);
 			tcsetattr(0, TCSAFLUSH, &raw);
-			note = "Wrong password";
-		} else if (c >= 32 && len + 1 < sizeof pass) {
+			while (view.mouse >= 0 && read(view.mouse, last, sizeof last) > 0)
+				;
+			note = NOTE_WRONG;
+		} else if (c >= 32 && c < 256 && len + 1 < sizeof pass) {
 			pass[len++] = c;
 			dots += (c & 0xc0) != 0x80;
 		}

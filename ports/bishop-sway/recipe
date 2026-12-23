@@ -1,8 +1,8 @@
 . "$RECIPE/../common.sh"
 name=bishop-sway
-version=0.6
+version=0.7
 desc="Bishop's Sway desktop: compositor, terminal, launcher, sound, lock and settings"
-depends="sway foot fuzzel swaybg swaylock swayidle mako grim slurp wl-clipboard seatd dbus pipewire wireplumber libx11 wallpaper font-dejavu xkeyboard-config thunar language"
+depends="sway foot fuzzel swaybg swaylock swayidle mako grim slurp wl-clipboard seatd dbus pipewire wireplumber libx11 wallpaper font-dejavu font-inter xkeyboard-config thunar language"
 source="config start status menu shot keys foot.ini fuzzel.ini mako.conf desktop.sh post bishop-sway.desktop gtk.ini"
 sha256sums="SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP"
 backup="etc/xdg/bishop/gtk-3.0/settings.ini etc/xdg/bishop/foot/foot.ini etc/xdg/bishop/fuzzel/fuzzel.ini etc/xdg/bishop/mako.conf etc/sway/bishop"

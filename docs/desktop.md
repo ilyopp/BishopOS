@@ -31,7 +31,8 @@ it sees Bishop's accounts, devices ([devices](devices.md)), `/run` and `/home`.
     bpk install bishop-sway
 
 installs, from version 0.11, the desktop Bishop compiles itself: Sway, a terminal, a launcher, sound, the lock screen,
-notifications and a file manager. It opens after the [login screen](users.md). Super+F1 lists its
+notifications and a file manager. It opens after the [login screen](users.md). The lock screen (Super+L) is swaylock with
+its drawing replaced by the page of the login screen: the time, then the password as soon as a key is pressed. Super+F1 lists its
 shortcuts and `bishop-sway config` gives you your own copy of the settings.
 
 The file manager (Super+E) has a trash, shows a picture for each image, and lists USB sticks and
