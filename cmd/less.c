@@ -109,7 +109,7 @@ static void draw(size_t top)
 {
 	char out[1 << 15];
 	size_t i, o = 0;
-	o += snprintf(out + o, sizeof out - o, "\033[H\033[2J");
+	o += snprintf(out + o, sizeof out - o, "\033[H");
 	for (i = top; i < top + rows - 1 && i < nlines; i++) {
 		size_t s = lines[i], e = line_end(i), k;
 		int col = 0, hl = matches(i);
@@ -139,11 +139,11 @@ static void draw(size_t top)
 		}
 		if (hl)
 			o += snprintf(out + o, sizeof out - o, "\033[0m");
-		o += snprintf(out + o, sizeof out - o, "\r\n");
+		o += snprintf(out + o, sizeof out - o, "%s\r\n", col < cols ? "\033[K" : "");
 	}
 	for (; i < top + rows - 1; i++)
-		o += snprintf(out + o, sizeof out - o, "~\r\n");
-	o += snprintf(out + o, sizeof out - o, "\033[7m %s %zu-%zu/%zu %s\033[0m", *name ? name : "(stdin)", nlines ? top + 1 : 0,
+		o += snprintf(out + o, sizeof out - o, "~\033[K\r\n");
+	o += snprintf(out + o, sizeof out - o, "\033[7m %s %zu-%zu/%zu %s\033[0m\033[K", *name ? name : "(stdin)", nlines ? top + 1 : 0,
 		      top + rows - 1 < nlines ? top + rows - 1 : nlines, nlines,
 		      top + rows - 1 >= nlines ? "(END) q: quit" : "space: next  b: back  /: search  q: quit");
 	write(1, out, o);

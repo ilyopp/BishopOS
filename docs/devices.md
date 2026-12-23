@@ -34,4 +34,4 @@ which is what `udisks2` needs to offer them in a file manager.
 | Sound | HD Audio and USB. Not yet: recent Intel laptops that need Sound Open Firmware |
 
 A driver in this list is built into the kernel; it does not mean that every model was tried on a real computer.
-When the screen stays black, choose `basic graphics` in the boot menu.
+When the screen stays black, choose `safe mode` in the boot menu.

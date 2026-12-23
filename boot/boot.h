@@ -2,7 +2,7 @@
 #define BOOT_H
 
 enum { KEY_NONE, KEY_UP, KEY_DOWN, KEY_ENTER, KEY_OTHER };
-enum { E_KERNEL, E_OTHER, E_REBOOT, E_POWEROFF, E_SETUP };
+enum { E_KERNEL, E_OTHER, E_SETUP };
 
 struct entry {
 	int kind, num;

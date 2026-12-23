@@ -165,29 +165,25 @@ static void message(const char *title, const char *fmt, ...)
 
 static int ask(const char *title, const char *question, char *buf, size_t size, int secret)
 {
-	char tmp[256];
+	char tmp[256], stars[61];
 	size_t n;
-	int k, row, ok;
+	int k, row = 4, ok, w = cols - 8 > 60 ? 60 : cols - 8;
 	snprintf(tmp, sizeof tmp, "%s", buf);
 	n = strlen(tmp);
-	for (;;) {
-		frame(title, "Enter: accept   Esc: cancel");
-		row = 4;
-		for (const char *q = question; *q && row < rows - 4; row++) {
-			size_t l = strcspn(q, "\n");
-			at(row, 3);
-			printf("%.*s", (int)(l < (size_t)cols - 4 ? l : (size_t)cols - 4), q);
-			q += l + (q[l] == '\n');
-		}
-		row++;
+	memset(stars, '*', 60);
+	stars[60] = 0;
+	frame(title, "Enter: accept   Esc: cancel");
+	for (const char *q = question; *q && row < rows - 4; row++) {
+		size_t l = strcspn(q, "\n");
 		at(row, 3);
-		printf("\033[7m %-*s \033[0m", cols - 8 > 60 ? 60 : cols - 8, "");
-		at(row, 4);
-		if (secret)
-			for (k = 0; k < (int)n && k < 60; k++)
-				putchar('*');
-		else
-			printf("%.60s", n > 60 ? tmp + n - 60 : tmp);
+		printf("%.*s", (int)(l < (size_t)cols - 4 ? l : (size_t)cols - 4), q);
+		q += l + (q[l] == '\n');
+	}
+	row++;
+	for (;;) {
+		k = n < (size_t)w ? (int)n : w;
+		at(row, 3);
+		printf("\033[7m %-*.*s \033[0m", w, k, secret ? stars : tmp + n - k);
 		k = key();
 		if (k == '\r' || k == '\n' || k == K_ESC || k == 3 || k < 0) {
 			if ((ok = k == '\r' || k == '\n'))
@@ -224,6 +220,7 @@ static int pick(const char *title, char **items, int n, int cur, int filter)
 	static int shown[4096];
 	char f[64] = "";
 	int top = 0, m, i, k, h = rows - 6, sel;
+	frame(title, filter ? "arrows: move   type: search   Enter: choose   Esc: back" : "arrows: move   Enter: choose   Esc: back");
 	for (;;) {
 		for (m = i = 0; i < n && m < 4096; i++)
 			if (has(items[i], f))
@@ -236,14 +233,15 @@ static int pick(const char *title, char **items, int n, int cur, int filter)
 			top = sel;
 		if (sel >= top + h)
 			top = sel - h + 1;
-		frame(title, filter ? "arrows: move   type: search   Enter: choose   Esc: back" : "arrows: move   Enter: choose   Esc: back");
 		if (filter) {
 			at(3, 3);
-			printf("search: %s_", f);
+			printf("search: %s_\033[K", f);
 		}
-		for (i = top; i < m && i < top + h; i++) {
+		for (i = top; i < top + h; i++) {
 			at(5 + i - top, 3);
-			printf("%s %.*s \033[0m", i == sel ? "\033[7m" : "", cols - 8, items[shown[i]]);
+			if (i < m)
+				printf("%s %.*s \033[0m", i == sel ? "\033[7m" : "", cols - 8, items[shown[i]]);
+			printf("\033[K");
 		}
 		k = key();
 		if (k == K_UP && sel > 0)
@@ -1323,10 +1321,8 @@ static int install(void)
 	step("Making the computer start Bishop");
 	mkdir(T "/boot/efi/EFI/BOOT", 0755);
 	if (put_file(T "/boot/efi/EFI/bishop/boot.cfg", 0644,
-		     "timeout 3\ntitle Bishop OS\noptions root=UUID=%s%s%s\ntitle Bishop OS (rescue)\noptions root=UUID=%s loglevel=7%s%s\n"
-		     "title Bishop OS (basic graphics)\noptions root=UUID=%s nomodeset%s%s\n",
-		     rootid, *c.kopts ? " " : "", c.kopts, rootid, *c.kopts ? " " : "", c.kopts,
-		     rootid, *c.kopts ? " " : "", c.kopts))
+		     "timeout 3\ntitle Bishop OS\noptions root=UUID=%s%s%s\ntitle Bishop OS (safe mode)\noptions root=UUID=%s loglevel=7 nomodeset%s%s\n",
+		     rootid, *c.kopts ? " " : "", c.kopts, rootid, *c.kopts ? " " : "", c.kopts))
 		return failed("Writing the boot menu failed");
 	copied = fresh_esp || access(T "/boot/efi/EFI/BOOT/BOOTX64.EFI", F_OK);
 	if (copied && sh("cp " T "/boot/efi/EFI/bishop/bishop-boot.efi " T "/boot/efi/EFI/BOOT/BOOTX64.EFI"))

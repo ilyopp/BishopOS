@@ -394,7 +394,7 @@ int add_platform_entries(struct entry *e, int n, int max)
 	u64 size, osize, *ind;
 	u16 *order = getvar("BootOrder", &size), *cur = getvar("BootCurrent", &osize);
 	unsigned i;
-	for (i = 0; order && i < size / 2 && n < max - 3; i++) {
+	for (i = 0; order && i < size / 2 && n < max - 1; i++) {
 		char name[12] = "Boot";
 		u64 len;
 		u8 *opt;
@@ -423,10 +423,6 @@ int add_platform_entries(struct entry *e, int n, int max)
 		}
 		st->bs->free(opt);
 	}
-	e[n].kind = E_REBOOT;
-	scopy(e[n++].title, "Restart", 64);
-	e[n].kind = E_POWEROFF;
-	scopy(e[n++].title, "Power off", 64);
 	if ((ind = (u64 *)getvar("OsIndicationsSupported", &size)) && (*ind & 1)) {
 		e[n].kind = E_SETUP;
 		scopy(e[n++].title, "UEFI firmware settings", 64);
@@ -490,7 +486,7 @@ const char *start(struct entry *e)
 		if (ERR(st->rt->setvar(w, &global, 7, 8, &v)))
 			return "The firmware refused the choice";
 	}
-	st->rt->reset(e->kind == E_POWEROFF ? 2 : 0, 0, 0, 0);
+	st->rt->reset(0, 0, 0, 0);
 	return "The computer did not restart";
 }
 

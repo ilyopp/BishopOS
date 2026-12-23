@@ -106,16 +106,14 @@ The menu reads `EFI/bishop/boot.cfg` on the EFI system partition:
     timeout 3
     title Bishop OS
     options root=UUID=...
-    title Bishop OS (rescue)
-    options root=UUID=... loglevel=7
-    title Bishop OS (basic graphics)
-    options root=UUID=... nomodeset
+    title Bishop OS (safe mode)
+    options root=UUID=... loglevel=7 nomodeset
 
 `kernel PATH` changes the kernel of an entry (default `\EFI\bishop\kernel.efi`). The bottom line says which
 firmware started the computer: UEFI or BIOS.
 
-`basic graphics` leaves the graphics card's own driver out and keeps the picture the firmware set up: for a screen
-that stays black.
+`safe mode` leaves the graphics card's own driver out, keeps the picture the firmware set up and shows the kernel's
+messages: for a screen that stays black or a start that stops.
 
 ## Kernel
 

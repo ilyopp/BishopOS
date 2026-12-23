@@ -308,38 +308,15 @@ int file_read(const char *path, char *buf, int size)
 
 int add_platform_entries(struct entry *e, int n, int max)
 {
-	if (n > max - 2)
-		n = max - 2;
-	e[n].kind = E_REBOOT;
-	scopy(e[n++].title, "Restart", 64);
-	e[n].kind = E_POWEROFF;
-	scopy(e[n++].title, "Power off", 64);
+	(void)e;
+	(void)max;
 	return n;
 }
 
 const char *start(struct entry *e)
 {
-	struct regs r = { 0 };
 	u32 size, setup, n;
 	u8 *h;
-	if (e->kind == E_REBOOT) {
-		__asm__ volatile("outb %%al, $0x64" : : "a"(0xfe));
-		return "The computer did not restart";
-	}
-	if (e->kind == E_POWEROFF) {
-		r.eax = 0x5301;
-		bios_int(0x15, &r);
-		memset(&r, 0, sizeof r);
-		r.eax = 0x530e;
-		r.ecx = 0x0102;
-		bios_int(0x15, &r);
-		memset(&r, 0, sizeof r);
-		r.eax = 0x5307;
-		r.ebx = 1;
-		r.ecx = 3;
-		bios_int(0x15, &r);
-		return "This computer cannot be powered off from here";
-	}
 	if (e->kind != E_KERNEL)
 		return "Not available with a BIOS";
 	con_clear();
