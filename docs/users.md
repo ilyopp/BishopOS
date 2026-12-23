@@ -57,7 +57,8 @@ buttons to restart and power off.
 The kernel tells when the charger, the battery or the Wi-Fi changes, and the icons follow at once; a bolt on the battery
 means that it is charging.
 
-Short movements follow what you do: the page fades in, a letter pops in, the field shakes on a wrong password. Nothing
+Short movements follow what you do: the page fades in, a letter pops in, the field shakes on a wrong password, the list
+of sessions slides open, and what is under the pointer lights up. Nothing
 moves at rest, so nothing is computed. An empty file `/etc/still` turns them off, here and on the lock screen.
 
 | Key | Action |

@@ -61,13 +61,68 @@
  		password_buffer_destroy(buf, size);
  		buf = NULL;
  
+--- a/seat.c
++++ a/seat.c
+@@ -150,22 +150,24 @@
+ static void wl_pointer_enter(void *data, struct wl_pointer *wl_pointer,
+ 		uint32_t serial, struct wl_surface *surface,
+ 		wl_fixed_t surface_x, wl_fixed_t surface_y) {
+-	wl_pointer_set_cursor(wl_pointer, serial, NULL, 0, 0);
++	pointer_enter(data, wl_pointer, serial, surface);
+ }
+ 
+ static void wl_pointer_leave(void *data, struct wl_pointer *wl_pointer,
+ 		uint32_t serial, struct wl_surface *surface) {
+-	// Who cares
++	pointer_leave();
+ }
+ 
+ static void wl_pointer_motion(void *data, struct wl_pointer *wl_pointer,
+ 		uint32_t time, wl_fixed_t surface_x, wl_fixed_t surface_y) {
+-	// Who cares
++	pointer_move(data, wl_fixed_to_double(surface_x), wl_fixed_to_double(surface_y));
+ }
+ 
+ static void wl_pointer_button(void *data, struct wl_pointer *wl_pointer,
+ 		uint32_t serial, uint32_t time, uint32_t button, uint32_t state) {
+-	// Who cares
++	if (button == 0x110 && state == WL_POINTER_BUTTON_STATE_PRESSED) {
++		pointer_press(data);
++	}
+ }
+ 
+ static void wl_pointer_axis(void *data, struct wl_pointer *wl_pointer,
+@@ -217,7 +219,7 @@
+ 	}
+ 	if ((caps & WL_SEAT_CAPABILITY_POINTER)) {
+ 		seat->pointer = wl_seat_get_pointer(wl_seat);
+-		wl_pointer_add_listener(seat->pointer, &pointer_listener, NULL);
++		wl_pointer_add_listener(seat->pointer, &pointer_listener, seat->state);
+ 	}
+ 	if ((caps & WL_SEAT_CAPABILITY_KEYBOARD)) {
+ 		seat->keyboard = wl_seat_get_keyboard(wl_seat);
+--- a/meson.build
++++ a/meson.build
+@@ -89,6 +89,7 @@
+ 	rt,
+ 	xkbcommon,
+ 	wayland_client,
++	dependency('wayland-cursor'),
+ ]
+ 
+ sources = [
 --- a/include/swaylock.h
 +++ a/include/swaylock.h
-@@ -135,6 +135,7 @@
+@@ -135,6 +135,12 @@
  void swaylock_handle_key(struct swaylock_state *state,
  		xkb_keysym_t keysym, uint32_t codepoint);
  
 +extern bool account_open;
++void pointer_enter(struct swaylock_state *state, struct wl_pointer *pointer,
++	uint32_t serial, struct wl_surface *surface);
++void pointer_move(struct swaylock_state *state, double x, double y);
++void pointer_leave(void);
++void pointer_press(struct swaylock_state *state);
  void render(struct swaylock_surface *surface);
  void damage_state(struct swaylock_state *state);
  void clear_password_buffer(struct swaylock_password *pw);

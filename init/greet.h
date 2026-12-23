@@ -20,14 +20,14 @@ static const struct words {
 };
 
 enum { NOTE_NONE, NOTE_WRONG, NOTE_CAPS };
-enum { MOVE_IN, MOVE_DOT, MOVE_SHAKE, MOVE_ASK, MOVES };
+enum { MOVE_IN, MOVE_DOT, MOVE_SHAKE, MOVE_ASK, MOVE_HOVER, MOVE_LIST, MOVE_USER, MOVES };
 
 static struct {
 	struct canvas c;
 	struct screen *s;
 	struct font light, text, bold;
 	const struct words *w;
-	float k, wide, high, fade;
+	float k, wide, high, fade, glow;
 	int still, level, charging, wifi;
 	long began[MOVES];
 } greet;
@@ -46,7 +46,7 @@ static void greet_move(int what)
 
 static float greet_step(int what)
 {
-	static const int lasts[MOVES] = { 280, 110, 360, 220 };
+	static const int lasts[MOVES] = { 280, 110, 360, 220, 130, 170, 180 };
 	long gone = greet_now() - greet.began[what];
 	if (!greet.began[what])
 		return 1;
@@ -64,13 +64,18 @@ static float greet_ease(int what)
 
 static int greet_busy(void)
 {
-	int i, busy = 0;
+	int i;
 	for (i = 0; i < MOVES; i++)
-		if (greet.began[i]) {
-			busy = 1;
-			greet_step(i);
-		}
-	return busy;
+		if (greet.began[i])
+			return 1;
+	return 0;
+}
+
+static void greet_settle(void)
+{
+	int i;
+	for (i = 0; i < MOVES; i++)
+		greet_step(i);
 }
 
 static int greet_line(const char *path, char *buf, size_t size)
@@ -299,7 +304,7 @@ static void greet_who(float x, float y, const char *user, int open, int dots, in
 		greet_box(x + 34 + 20 * i - r, y + 99 - r, 2 * r, 2 * r, r, 0, 242, 1);
 	}
 	greet_box(x + 29 + 20 * dots + (dots ? 6 : 0), y + 86, 2, 26, 1, 0, 242, 1);
-	greet_box(x + 368, y + 77, 44, 44, 22, 0, 208, 1);
+	greet_box(x + 368, y + 77, 44, 44, 22, 0, 200 + (int)(55 * greet.glow), 1);
 	greet_stroke(x + 390, y + 99, arrow, 5, 2.6f, 22);
 	if (note != NOTE_NONE)
 		greet_text(&greet.text, 18, x + 4, y + 160, note == NOTE_WRONG ? greet.w->wrong : greet.w->caps, 235);

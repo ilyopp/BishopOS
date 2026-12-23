@@ -1,5 +1,8 @@
 #include <poll.h>
 #include <wayland-client.h>
+#include <wayland-cursor.h>
+#include <xkbcommon/xkbcommon-keysyms.h>
+#include "seat.h"
 #include "log.h"
 #include "loop.h"
 #include "swaylock.h"
@@ -8,6 +11,8 @@
 #define BACKDROP "/usr/share/backgrounds/bishop/backdrop"
 #define SIZES 4
 
+static int over, faced;
+static struct swaylock_surface *under;
 static struct picture picture;
 static struct screen screen;
 static struct {
@@ -88,6 +93,78 @@ static void setup(struct swaylock_state *state)
 	loop_add_timer(state->eventloop, (30 - time(NULL) % 30) * 1000 + 50, tick, state);
 }
 
+static void wake(struct swaylock_state *state)
+{
+	if (!faced && state->input_state == INPUT_STATE_IDLE)
+		swaylock_handle_key(state, XKB_KEY_Shift_L, 0);
+}
+
+void pointer_leave(void)
+{
+	under = NULL;
+	over = 0;
+}
+
+void pointer_enter(struct swaylock_state *state, struct wl_pointer *pointer, uint32_t serial, struct wl_surface *wanted)
+{
+	static struct wl_cursor_theme *theme;
+	static struct wl_surface *face;
+	static int scale;
+	struct swaylock_surface *surface;
+	struct wl_cursor *cursor;
+	under = NULL;
+	wl_list_for_each(surface, &state->surfaces, link)
+		if (surface->surface == wanted)
+			under = surface;
+	if (!face)
+		face = wl_compositor_create_surface(state->compositor);
+	if (under && under->scale != scale) {
+		if (theme)
+			wl_cursor_theme_destroy(theme);
+		theme = wl_cursor_theme_load(NULL, 24 * under->scale, state->shm);
+		scale = under->scale;
+	}
+	if (theme && face && (cursor = wl_cursor_theme_get_cursor(theme, "left_ptr"))) {
+		struct wl_cursor_image *image = cursor->images[0];
+		wl_surface_set_buffer_scale(face, scale);
+		wl_surface_attach(face, wl_cursor_image_get_buffer(image), 0, 0);
+		wl_surface_damage_buffer(face, 0, 0, INT32_MAX, INT32_MAX);
+		wl_surface_commit(face);
+		wl_pointer_set_cursor(pointer, serial, face, image->hotspot_x / scale, image->hotspot_y / scale);
+	}
+}
+
+void pointer_move(struct swaylock_state *state, double x, double y)
+{
+	struct swaylock_surface *surface;
+	float k, wide, high;
+	int now = 0;
+	wl_list_for_each(surface, &state->surfaces, link)
+		now |= surface == under;
+	if (!now || !under->width || !under->height)
+		return;
+	wake(state);
+	k = under->height / 1080.0f < under->width / 1500.0f ? under->height / 1080.0f : under->width / 1500.0f;
+	wide = under->width / k;
+	high = under->height / k;
+	x = x / k - wide * 0.103f - 390;
+	y = y / k - (high - 1080) / 2 - 659;
+	now = faced && x * x + y * y < 26 * 26;
+	if (now == over)
+		return;
+	over = now;
+	greet_move(MOVE_HOVER);
+	damage_state(state);
+}
+
+void pointer_press(struct swaylock_state *state)
+{
+	if (over && faced)
+		swaylock_handle_key(state, XKB_KEY_Return, 0);
+	else
+		wake(state);
+}
+
 static void draw(struct swaylock_state *state, struct pool_buffer *buffer)
 {
 	long i, size = (long)buffer->width * buffer->height;
@@ -116,7 +193,8 @@ static void draw(struct swaylock_state *state, struct pool_buffer *buffer)
 		greet_move(MOVE_DOT);
 	if (bad && !wrong)
 		greet_move(MOVE_SHAKE);
-	asked = ask;
+	asked = faced = ask;
+	over = over && ask;
 	typed = dots;
 	wrong = bad;
 	p = ask ? greet_ease(MOVE_ASK) : 1 - greet_ease(MOVE_ASK);
@@ -127,11 +205,13 @@ static void draw(struct swaylock_state *state, struct pool_buffer *buffer)
 	if (p < 1)
 		greet_text(&greet.text, 18, x + 4, greet.high - 60, greet.w->unlock, 176);
 	greet.fade = in * p;
+	greet.glow = over ? greet_ease(MOVE_HOVER) : 1 - greet_ease(MOVE_HOVER);
 	if (p > 0) {
 		pw = getpwuid(getuid());
 		greet_who(x, y + 560 + 16 * (1 - p), pw ? pw->pw_name : "?", account_open, dots,
 			  bad ? NOTE_WRONG : state->xkb.caps_lock ? NOTE_CAPS : NOTE_NONE);
 	}
+	greet_settle();
 	for (i = 0; i < size; i++)
 		px[i] |= 0xff000000;
 }
@@ -151,13 +231,19 @@ static const struct wl_callback_listener frames = { .done = framed };
 void render(struct swaylock_surface *surface)
 {
 	struct swaylock_state *state = surface->state;
+	struct swaylock_surface *other;
 	struct pool_buffer *buffer;
+	int busy;
 	uint32_t w = surface->width * surface->scale, h = surface->height * surface->scale;
 	if (!w || !h || !surface->dirty || surface->frame)
 		return;
 	setup(state);
 	if ((buffer = get_next_buffer(state->shm, surface->indicator_buffers, w, h))) {
+		busy = greet_busy();
 		draw(state, buffer);
+		if (busy && !greet_busy())
+			wl_list_for_each(other, &state->surfaces, link)
+				other->dirty |= other->frame != NULL;
 		wl_surface_set_buffer_scale(surface->surface, surface->scale);
 		wl_surface_attach(surface->surface, buffer->buffer, 0, 0);
 		wl_surface_damage_buffer(surface->surface, 0, 0, INT32_MAX, INT32_MAX);

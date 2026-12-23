@@ -73,8 +73,8 @@ static struct {
 	struct picture im;
 	unsigned int *px, *base;
 	char fb[128];
-	int up, vt, mouse, power, links, seen, held, list, fading, news, fresh;
-	float x, y;
+	int up, vt, mouse, power, links, seen, held, list, fading, news, fresh, over, was;
+	float x, y, from, to;
 } view;
 static struct {
 	float x, y, w, h;
@@ -257,10 +257,53 @@ static void spot(float x, float y, float w, float h, int code)
 	spots[nspots++].code = code;
 }
 
+static void rows(float from, float to)
+{
+	view.from = from < view.from ? from : view.from;
+	view.to = to > view.to ? to : view.to;
+}
+
+static void moving(void)
+{
+	float y = (greet.high - 1080) / 2, k = greet.k;
+	int i;
+	view.from = 1e9f;
+	view.to = 0;
+	if (greet.began[MOVE_DOT] || greet.began[MOVE_SHAKE])
+		rows((y + 618) * k, (y + 700) * k);
+	if (greet.began[MOVE_USER])
+		rows((y + 515) * k, (y + 840) * k);
+	if (greet.began[MOVE_LIST])
+		rows((greet.high - 130 - 44 * ndesktops) * k, (greet.high - 40) * k);
+	for (i = 0; greet.began[MOVE_HOVER] && i < nspots; i++)
+		if (spots[i].code == view.over || spots[i].code == view.was)
+			rows(spots[i].y - 3 * k, spots[i].y + spots[i].h + 3 * k);
+}
+
+static int hover(void)
+{
+	int i, over = KEY_NONE, all;
+	for (i = 0; view.seen && i < nspots; i++)
+		if (view.x >= spots[i].x && view.x < spots[i].x + spots[i].w && view.y >= spots[i].y && view.y < spots[i].y + spots[i].h)
+			over = spots[i].code;
+	if (over == view.over)
+		return 0;
+	all = greet.began[MOVE_HOVER] != 0;
+	view.was = view.over;
+	view.over = over;
+	greet_move(MOVE_HOVER);
+	return all;
+}
+
+static float glow(int code)
+{
+	return code == view.over ? greet_ease(MOVE_HOVER) : code == view.was ? 1 - greet_ease(MOVE_HOVER) : 0;
+}
+
 static void draw(int len, int note, int full)
 {
-	static const float down[] = { -6, -3, 0, 3, 6, -3 }, tip[] = { 9, -11, 9, -4.5f, 2.5f, -4.5f }, stem[] = { 0, -11, 0, -2 };
-	float x = greet.wide * 0.103f, y = (greet.high - 1080) / 2, end = greet.high - 90, right = greet.wide - 94, w;
+	static const float tip[] = { 9, -11, 9, -4.5f, 2.5f, -4.5f }, stem[] = { 0, -11, 0, -2 };
+	float x = greet.wide * 0.103f, y = (greet.high - 1080) / 2, end = greet.high - 90, right = greet.wide - 94, w, p, g;
 	char map[32];
 	unsigned char leds = 0;
 	int i, open = account_open(users[user]);
@@ -268,28 +311,42 @@ static void draw(int len, int note, int full)
 	greet.fade = greet_ease(MOVE_IN);
 	view.fading = greet.fade < 1;
 	full |= view.fading;
-	greet.c.from = full ? 0 : (long)((y + 618) * greet.k);
-	greet.c.to = full ? view.s.h : (long)((y + 700) * greet.k);
+	greet.c.from = full || view.from < 0 ? 0 : (long)view.from;
+	greet.c.to = full || view.to > view.s.h ? view.s.h : (long)view.to;
+	if (greet.c.from >= greet.c.to) {
+		greet.c.from = 0;
+		greet.c.to = view.s.h;
+		return;
+	}
 	memcpy(view.px + greet.c.from * view.s.w, view.base + greet.c.from * view.s.w, view.s.w * (greet.c.to - greet.c.from) * 4);
 	nspots = 0;
 	if (!note && ioctl(0, 0x4B64, &leds) == 0 && leds & 4)
 		note = NOTE_CAPS;
 	greet_status();
 	greet_clock(x, y + 330, 150, 30);
-	greet_who(x, y + 560, users[user], open, len, note);
+	p = greet_ease(MOVE_USER);
+	g = greet.fade;
+	greet.fade = g * p;
+	greet.glow = glow('\r');
+	greet_who(x + 14 * (1 - p), y + 560, users[user], open, len, note);
+	greet.fade = g;
 	spot(x + 360, y + 630, 60, 58, '\r');
 	for (i = 0, w = x + 26; nusers > 1 && i < nusers && w + 26 < greet.wide - 60; i++) {
 		if (i == user)
 			continue;
-		greet_face(w, y + 778, 24, users[i], 105);
-		greet_text(&greet.text, 15, w - greet_wide(&greet.text, 15, users[i]) / 2, y + 826, users[i], 190);
+		greet_face(w, y + 778, 24, users[i], 105 + (int)(75 * glow(KEY_USER + i)));
+		greet_text(&greet.text, 15, w - greet_wide(&greet.text, 15, users[i]) / 2, y + 826, users[i], 190 + (int)(55 * glow(KEY_USER + i)));
 		spot(w - 26, y + 750, 52, 84, KEY_USER + i);
 		w += 92;
 	}
 	w = greet_wide(&greet.text, 18, desktops[desktop].name) + 78;
-	greet_box(x, end, w, 44, 22, 0, 255, 0.09f);
+	p = view.list ? greet_ease(MOVE_LIST) : 1 - greet_ease(MOVE_LIST);
+	greet_box(x, end, w, 44, 22, 0, 255, 0.09f + 0.10f * glow(KEY_LIST));
 	greet_text(&greet.text, 18, x + 24, end + 28, desktops[desktop].name, 236);
-	greet_stroke(x + w - 27, end + 22, down, 3, 2.2f, 230);
+	{
+		float turn = 1 - 2 * p, down[] = { -6, -3 * turn, 0, 3 * turn, 6, -3 * turn };
+		greet_stroke(x + w - 27, end + 22, down, 3, 2.2f, 230);
+	}
 	spot(x, end, w, 44, KEY_LIST);
 	if (greet_line("/etc/keymap", map, sizeof map)) {
 		map[2] = 0;
@@ -297,16 +354,17 @@ static void draw(int len, int note, int full)
 			map[i] -= map[i] >= 'a' && map[i] <= 'z' ? 32 : 0;
 		greet_text(&greet.text, 18, x + w + 24, end + 28, map, 190);
 	}
-	greet_box(right - 86, end - 2, 48, 48, 24, 0, 255, 0.09f);
+	greet_box(right - 86, end - 2, 48, 48, 24, 0, 255, 0.09f + 0.13f * glow(KEY_F2));
 	greet_arc(right - 62, end + 22, 9.5f, 0.6f, 5.76f, 2.4f, 230);
 	greet_stroke(right - 62, end + 22, tip, 3, 2.4f, 230);
 	spot(right - 86, end - 2, 48, 48, KEY_F2);
-	greet_box(right - 24, end - 2, 48, 48, 24, 0, 255, 0.09f);
+	greet_box(right - 24, end - 2, 48, 48, 24, 0, 255, 0.09f + 0.13f * glow(KEY_F3));
 	greet_arc(right, end + 23, 9.5f, -0.85f, 3.99f, 2.4f, 230);
 	greet_stroke(right, end + 22, stem, 2, 2.4f, 230);
 	spot(right - 24, end - 2, 48, 48, KEY_F3);
-	if (view.list) {
-		float most = 160, top = end - 20 - 44 * ndesktops;
+	if (p > 0) {
+		float most = 160, top = end - 20 - 44 * ndesktops + 12 * (1 - p);
+		greet.fade = g * p;
 		for (i = 0; i < ndesktops; i++)
 			if ((w = greet_wide(&greet.text, 18, desktops[i].name) + 48) > most)
 				most = w;
@@ -314,14 +372,15 @@ static void draw(int len, int note, int full)
 		for (i = 0; i < ndesktops; i++) {
 			if (i == desktop)
 				greet_box(x + 6, top + 6 + 44 * i, most - 12, 42, 15, 0, 255, 0.11f);
+			else if (glow(KEY_DESKTOP + i) > 0)
+				greet_box(x + 6, top + 6 + 44 * i, most - 12, 42, 15, 0, 255, 0.07f * glow(KEY_DESKTOP + i));
 			greet_text(&greet.text, 18, x + 24, top + 34 + 44 * i, desktops[i].name, i == desktop ? 245 : 200);
-			spot(x, top + 5 + 44 * i, most, 44, KEY_DESKTOP + i);
+			if (view.list)
+				spot(x, top + 5 + 44 * i, most, 44, KEY_DESKTOP + i);
 		}
+		greet.fade = g;
 	}
-	if (full)
-		show(0, 0, view.s.w, view.s.h);
-	else
-		show((x - 20) * greet.k, (y + 620) * greet.k, 470 * greet.k, 78 * greet.k);
+	show(0, greet.c.from, view.s.w, greet.c.to - greet.c.from);
 	greet.c.from = 0;
 	greet.c.to = view.s.h;
 	if (view.fresh) {
@@ -337,7 +396,7 @@ static int moved(void)
 	unsigned char b[3 * 64];
 	float x = view.x, y = view.y;
 	long n = read(view.mouse, b, sizeof b), i;
-	int code = KEY_NONE, active = current_vt() == view.vt, j;
+	int code = KEY_NONE, active = current_vt() == view.vt;
 	for (i = 0; i + 2 < n; i += 3) {
 		long dx = b[i + 1] - ((b[i] << 4) & 256), dy = b[i + 2] - ((b[i] << 3) & 256);
 		if (!(b[i] & 8)) {
@@ -345,10 +404,8 @@ static int moved(void)
 			continue;
 		}
 		if (active && b[i] & 1 && !view.held) {
-			code = view.list ? KEY_LIST : KEY_NONE;
-			for (j = 0; view.seen && j < nspots; j++)
-				if (view.x >= spots[j].x && view.x < spots[j].x + spots[j].w && view.y >= spots[j].y && view.y < spots[j].y + spots[j].h)
-					code = spots[j].code;
+			view.news |= 2 * hover();
+			code = view.over != KEY_NONE ? view.over : view.list ? KEY_LIST : KEY_NONE;
 		}
 		view.held = b[i] & 1;
 		view.x += dx * 1.4f;
@@ -360,6 +417,7 @@ static int moved(void)
 		show(x, y, CURSOR, CURSOR);
 		view.seen = 1;
 		show(view.x, view.y, CURSOR, CURSOR);
+		view.news |= 2 * hover();
 	}
 	return code;
 }
@@ -434,10 +492,15 @@ static int event(int wait)
 	for (i = 2; i < 4; i++)
 		if (p[i].revents) {
 			greet_drain(p[i].fd);
-			view.news = 1;
+			view.news |= 1;
 		}
 	if (p[0].revents)
 		return (c = key(0)) == 27 ? special() : c ? c : KEY_NONE;
+	if (p[1].revents & (POLLERR | POLLHUP | POLLNVAL)) {
+		close(view.mouse);
+		view.mouse = -1;
+		return KEY_NONE;
+	}
 	return p[1].revents ? moved() : KEY_NONE;
 }
 
@@ -482,6 +545,7 @@ static int graphical(char *name, size_t size)
 	tcsetattr(0, TCSAFLUSH, &raw);
 	ioctl(0, 0x4B3A, 1);
 	here = view.vt = current_vt();
+	view.over = view.was = KEY_NONE;
 	greet_move(MOVE_IN);
 	for (;;) {
 		char fb[128];
@@ -500,16 +564,19 @@ static int graphical(char *name, size_t size)
 		view.fresh |= vt != here;
 		here = vt;
 		minute = now;
-		if (view.news)
+		dirty |= view.news & 2;
+		if (view.news & 1)
 			busy = greet_now() + 5000;
-		if (view.news || greet_now() > sensed) {
+		if (view.news & 1 || greet_now() > sensed) {
 			dirty |= greet_sense();
 			sensed = greet_now() + (greet_now() < busy ? 1000 : 30000);
 		}
 		view.news = 0;
-		if ((dirty || greet_busy()) && view.up && vt == view.vt)
+		moving();
+		if ((greet_busy() || dirty) && view.up && vt == view.vt)
 			draw(dots, note, dirty);
-		dirty = 0;
+		greet_settle();
+		dirty = hover();
 		if ((c = event(greet_busy() ? 12 : 500)) == KEY_NONE)
 			continue;
 		if (c < 0) {
@@ -520,9 +587,13 @@ static int graphical(char *name, size_t size)
 		dirty = 1;
 		if (c == KEY_LIST) {
 			view.list = !view.list;
+			greet_move(MOVE_LIST);
 			continue;
 		}
+		if (view.list)
+			greet_move(MOVE_LIST);
 		view.list = 0;
+		i = user;
 		if (c == KEY_UP)
 			user -= user > 0;
 		else if (c == KEY_DOWN)
@@ -540,6 +611,8 @@ static int graphical(char *name, size_t size)
 			sleep(60);
 			exit(1);
 		}
+		if (user != i)
+			greet_move(MOVE_USER);
 		if ((c >= KEY_USER && c < KEY_DESKTOP) || c == KEY_UP || c == KEY_DOWN || c == 27 || c == 21) {
 			memset(pass, 0, sizeof pass);
 			len = dots = 0;
@@ -565,8 +638,10 @@ static int graphical(char *name, size_t size)
 			}
 			greet_move(MOVE_SHAKE);
 			for (i = 1, until = greet_now() + 3000; greet_now() < until; i = 0) {
-				if (view.up && (i || greet_busy()) && current_vt() == view.vt)
+				moving();
+				if ((greet_busy() || i) && view.up && current_vt() == view.vt)
 					draw(0, NOTE_WRONG, i);
+				greet_settle();
 				poll(NULL, 0, greet_busy() ? 12 : 100);
 			}
 			tcsetattr(0, TCSAFLUSH, &raw);
