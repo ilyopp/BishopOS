@@ -4,7 +4,7 @@ top=$(cd "$(dirname "$0")/.." && pwd)
 work=${BISHOP_WORK:-$HOME/.cache/bishop}
 stage=$work/stage
 cd "$top"
-make -s out/initramfs.cpio sysroot build/usr/bin/tcc
+make -s commands sysroot build/usr/bin/tcc
 mkdir -p "$stage/bin" "$stage/sbin" "$stage/usr/bin" "$stage/usr/lib" "$work/repo"
 cp -a build/rootfs/bin/. "$stage/bin/"
 ln -sfn bsh "$stage/bin/sh"

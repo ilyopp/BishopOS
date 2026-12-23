@@ -30,9 +30,11 @@ TCCDEFS  := -DONE_SOURCE=1 -w -fno-strict-aliasing
 TCC_RT   := libtcc1 alloca va_list builtin atomic stdatomic dsohandle runmain
 LINK      = mkdir -p $(dir $@) && $(CC) $(CFLAGS) $(LDFLAGS) $(CRT0) $< out/libc.a -lgcc -o $@
 
-.PHONY: all kernel run test clean distclean disk disk-update disk-reset sysroot test-tcc packages usb release iso
+.PHONY: all commands kernel run test clean distclean disk disk-update disk-reset sysroot test-tcc packages usb release iso
 
 all: out/bzImage out/initramfs.cpio
+
+commands: $(BINS)
 
 kernel: out/bzImage
 
