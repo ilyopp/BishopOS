@@ -43,6 +43,20 @@ terminal.
 From a terminal, `udisksctl mount -b /dev/sda1` and `udisksctl unmount -b /dev/sda1` do the same;
 the disk appears in `/run/media/NAME`.
 
+## Language
+
+Desktop programs follow `/etc/lang`. It is chosen from the keyboard layout when the desktop is
+installed (a French keyboard gives French), and changed with `language`:
+
+| Command | What it does |
+|---|---|
+| `language` | the language in use |
+| `language list` | every language available |
+| `language fr_FR` | sets it, from the next login (root) |
+
+Bishop's own commands, menus and login screen are in English. Firefox has its own setting: Settings,
+General, Language.
+
 ## Sound
 
 `sound` sets the sound cards directly through the kernel:

@@ -1,0 +1,16 @@
+. "$RECIPE/../common.sh"
+name=language
+version=1.0
+desc="Chooses the language of desktop programs"
+depends="glibc glibc-locales"
+source="language post profile.sh"
+sha256sums="SKIP SKIP SKIP"
+split=
+build() { :; }
+package() {
+	cd "$SRC"
+	install -Dm 755 language "$PKG/usr/bin/language"
+	install -Dm 644 profile.sh "$PKG/etc/profile.d/00-language.sh"
+	install -Dm 644 post "$PKG/usr/lib/bpk/post/language"
+}
+finish() { :; }
