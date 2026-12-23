@@ -66,8 +66,9 @@ firmware complaints off the screen; `dmesg` still has them). The console takes t
 something is written to it, so the picture drawn by the boot menu stays up. `/init` draws the same one, the dark
 wallpaper of `branding/wallpaper.c` in grey levels (`/backdrop`, `EFI/bishop/backdrop` for the menu), scaled to
 the screen, and `init` clears the screen before the first login. The stick's root is labelled
-`bishop-usb` and a disk installed by `bishop-install` is labelled `bishop`, so the stick always starts its own
-system, and the same kernel copied to an installed disk finds that disk. The image has a GPT
+`bishop-usb` and a disk installed by `bishop-install` is labelled `bishop`. The menu entries of the stick and the
+ISO (`boot/live.cfg`) name only their own labels: an inside disk answers before a USB stick, so the kernel's
+default would start the installed system instead. The image has a GPT
 partition table, an EFI system partition holding that kernel as
 `EFI/BOOT/BOOTX64.EFI` (written by `tools/mkfat.py`, no root rights needed),
 and the root partition copied from `out/disk.img`. Write it to a USB stick:
