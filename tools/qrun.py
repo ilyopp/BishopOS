@@ -1,12 +1,4 @@
 #!/usr/bin/env python3
-"""Boot the Bishop image in QEMU and type the commands of a script into its shell.
-
-Each line of the script is sent once the shell prompt is back. A line "@N"
-lets the next command run for up to N seconds instead of the default 60.
-A line starting with "?" answers a question: the next line is sent as soon
-as a prompt ending in ": " shows up. The boot logs in as root, with the
-password QRUN_PASSWORD if one is asked.
-"""
 import os
 import shlex
 import re

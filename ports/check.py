@@ -1,9 +1,4 @@
 #!/usr/bin/env python3
-"""List the ports with a newer version, and those whose version has known flaws.
-
-Alpine's build files ($APORTS, a git clone of aports) give the current versions
-and, in their secfixes notes, the version that fixed each CVE.
-"""
 import glob
 import os
 import re

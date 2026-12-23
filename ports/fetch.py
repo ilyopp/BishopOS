@@ -1,12 +1,4 @@
 #!/usr/bin/env python3
-"""Find the current version of a program and check its source archive.
-
-usage: fetch.py NAME...
-
-The version, address and SHA-512 come from Alpine's build files (a git clone of
-aports, $APORTS or ~/.cache/bishop/aports), read as text and never run. The archive is downloaded into bpk's source cache, compared with
-that SHA-512, and the three lines a Bishop recipe needs are printed.
-"""
 import hashlib
 import os
 import re
