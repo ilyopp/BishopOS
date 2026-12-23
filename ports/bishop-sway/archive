@@ -1,0 +1,61 @@
+#!/bin/sh
+fail() {
+	printf '\n  %s\n  Press Enter to close. ' "$1"
+	read -r _
+	exit 1
+}
+if [ "$1" != in ]; then
+	exec foot -T "Archive" -W 62x8 "$0" in "$@"
+fi
+shift
+what=$1
+shift
+case $what in
+extract)
+	for f; do
+		at=$(dirname -- "$f") name=$(basename -- "$f")
+		printf '\n  Extracting %s\n' "$name"
+		case $name in
+		*.tar.*) name=${name%.tar.*} ;;
+		*.*) name=${name%.*} ;;
+		*) name=$name-files ;;
+		esac
+		out=$at/$name n=1
+		while [ -e "$out" ]; do
+			n=$((n + 1))
+			out="$at/$name ($n)"
+		done
+		mkdir -- "$out" || fail "Nothing can be written in $at"
+		if ! bsdtar -xf "$f" -C "$out"; then
+			rmdir -- "$out" 2> /dev/null
+			fail "This archive could not be read to the end"
+		fi
+		set -- "$out"/* "$out"/.[!.]*
+		one=
+		for g; do
+			[ -e "$g" ] || continue
+			[ -z "$one" ] && one=$g || one=/
+		done
+		if [ "$one" != / ] && [ -d "$one" ] && [ ! -L "$one" ] && [ "$(basename -- "$one")" = "$name" ]; then
+			mv -- "$one" "$out.part" && rmdir -- "$out" && mv -- "$out.part" "$out"
+		fi
+	done
+	;;
+compress)
+	cd -- "$1" || fail "$1 cannot be opened"
+	shift
+	[ $# = 1 ] && base=${1%.*} || base=archive
+	[ -n "$base" ] || base=archive
+	out=$base.zip n=1
+	while [ -e "$out" ]; do
+		n=$((n + 1))
+		out="$base ($n).zip"
+	done
+	printf '\n  Writing %s\n' "$out"
+	for f; do
+		shift
+		set -- "$@" "./$f"
+	done
+	bsdtar -a -s ',^\./,,' -cf "$out" "$@" || { rm -f -- "$out"; fail "The archive could not be written"; }
+	;;
+esac

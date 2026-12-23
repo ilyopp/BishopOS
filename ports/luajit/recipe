@@ -1,0 +1,18 @@
+. "$RECIPE/../common.sh"
+name=luajit
+version=2.1.20261128
+commit=b82d612fe6d4d9901e63cb9fb9d7ddd201b03180
+desc="Fast Lua, for the scripts of mpv and swayimg"
+depends="glibc"
+makedepends="binutils gcc gnumake linux-headers glibc-dev"
+source="https://github.com/LuaJIT/LuaJIT/archive/$commit/LuaJIT-$commit.tar.gz"
+sha256sums="f3d3ac2702e8fac5e7db30d8ac8092e5180113f769d6f5ae0ac88d1f79c2ae9e"
+build() {
+	enter
+	make amalg PREFIX=/usr
+}
+package() {
+	top
+	make install PREFIX=/usr DESTDIR="$PKG"
+	rm -f "$PKG"/usr/lib/*.a
+}

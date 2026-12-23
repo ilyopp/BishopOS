@@ -1,0 +1,10 @@
+. "$RECIPE/../common.sh"
+name=libarchive
+version=3.8.12
+desc="Reads and writes archives: zip, 7z, tar, rar, iso"
+depends="glibc zlib xz zstd openssl"
+makedepends="binutils gcc gnumake linux-headers glibc-dev pkgconf zlib-dev xz-dev zstd-dev openssl-dev"
+devdepends="zlib-dev xz-dev zstd-dev openssl-dev"
+source="https://github.com/libarchive/libarchive/releases/download/v$version/libarchive-$version.tar.xz"
+sha256sums="eee4c0cd98fd69ca77fa1d8aaca8fc5ecbb93551f3f577ab4fa81cee86faa950"
+options="--without-xml2 --without-expat --disable-bsdcpio --disable-bsdcat"

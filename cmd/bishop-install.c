@@ -869,16 +869,16 @@ static void choose_packages(void)
 
 static void choose_desktop(void)
 {
-	static const int order[] = { D_NONE, D_SWAY, D_KDE, D_HYPRLAND };
-	char *items[4];
+	static const int order[] = { D_NONE, D_SWAY };
+	char *items[2];
 	int i, r, cur = 0;
-	for (i = 0; i < 4; i++) {
+	for (i = 0; i < 2; i++) {
 		items[i] = (char *)desks[order[i]].what;
 		if (order[i] == c.desktop)
 			cur = i;
 	}
 	r = pick(access(DESKTOP "/INDEX", F_OK) ? "Desktop  (downloaded during the installation, needs a network)" :
-		 "Desktop  (Sway is on this stick)", items, 4, cur, 0);
+		 "Desktop  (Sway is on this stick)", items, 2, cur, 0);
 	if (r >= 0)
 		c.desktop = order[r];
 }

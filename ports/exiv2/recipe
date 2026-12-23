@@ -1,0 +1,9 @@
+. "$RECIPE/../common.sh"
+name=exiv2
+version=0.28.9
+desc="Details stored in photos, such as their orientation"
+depends="glibc gcc-libs expat zlib"
+makedepends="binutils gcc gnumake linux-headers glibc-dev cmake ninja pkgconf expat-dev zlib-dev"
+source="https://github.com/Exiv2/exiv2/archive/v$version/exiv2-$version.tar.gz"
+sha256sums="700b76b97695b2fab4ef8c79619c68ae57d09e0c130724791cafbd39e0eb4aef"
+cmake_options="-DEXIV2_BUILD_SAMPLES=OFF -DEXIV2_BUILD_EXIV2_COMMAND=OFF -DEXIV2_ENABLE_NLS=OFF -DEXIV2_ENABLE_BROTLI=OFF -DEXIV2_ENABLE_INIH=OFF -DEXIV2_BUILD_UNIT_TESTS=OFF"

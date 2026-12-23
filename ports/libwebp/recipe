@@ -1,0 +1,9 @@
+. "$RECIPE/../common.sh"
+name=libwebp
+version=1.6.0
+desc="WebP pictures"
+depends="glibc"
+makedepends="binutils gcc gnumake linux-headers glibc-dev"
+source="https://storage.googleapis.com/downloads.webmproject.org/releases/webp/libwebp-$version.tar.gz"
+sha256sums="e4ab7009bf0629fd11982d4c2aa83964cf244cffba7347ecd39019a9e38c4564"
+options="--enable-libwebpmux --enable-libwebpdemux --disable-gl --disable-sdl --disable-png --disable-jpeg --disable-tiff --disable-gif"

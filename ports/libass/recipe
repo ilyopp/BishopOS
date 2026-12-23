@@ -1,0 +1,10 @@
+. "$RECIPE/../common.sh"
+name=libass
+version=0.17.5
+desc="Subtitles"
+depends="freetype fribidi harfbuzz fontconfig"
+makedepends="binutils gcc gnumake linux-headers glibc-dev pkgconf nasm freetype-dev fribidi-dev harfbuzz-dev fontconfig-dev"
+devdepends="freetype-dev fribidi-dev harfbuzz-dev fontconfig-dev"
+source="https://github.com/libass/libass/releases/download/$version/libass-$version.tar.xz"
+sha256sums="2dca25c0e0c837ddf00b52011b3f82cac1e4ddd3ad018227806b0c2288864acc"
+with=configure

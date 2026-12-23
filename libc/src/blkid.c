@@ -94,5 +94,16 @@ int blk_probe(const char *dev, char type[8], char label[64], char uuid[40])
 		trim(uuid, b + 168, 36);
 		return 0;
 	}
+	fd = open(dev, O_RDONLY | O_CLOEXEC);
+	n = fd < 0 ? -1 : pread(fd, b, 1024, 32768);
+	if (fd >= 0)
+		close(fd);
+	if (n == 1024 && !memcmp(b, "\1CD001", 6)) {
+		const unsigned char *t = b + (b[830] > '0' ? 830 : 813);
+		strcpy(type, "iso9660");
+		trim(label, b + 40, 32);
+		sprintf(uuid, "%.4s-%.2s-%.2s-%.2s-%.2s-%.2s-%.2s", t, t + 4, t + 6, t + 8, t + 10, t + 12, t + 14);
+		return 0;
+	}
 	return -1;
 }

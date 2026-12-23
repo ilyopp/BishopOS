@@ -1,0 +1,18 @@
+. "$RECIPE/../common.sh"
+name=mpv
+version=0.42.0
+desc="Video and music player"
+depends="ffmpeg libass libplacebo luajit wayland libxkbcommon libdrm libva mesa pipewire alsa-lib libarchive zlib libdisplay-info hicolor-icon-theme"
+makedepends="binutils gcc gnumake linux-headers glibc-dev meson ninja pkgconf python wayland wayland-dev wayland-protocols ffmpeg-dev libass-dev libplacebo-dev luajit-dev libxkbcommon-dev libdrm-dev libva-dev mesa-dev pipewire-dev alsa-lib-dev libarchive-dev zlib-dev libdisplay-info-dev"
+source="https://github.com/mpv-player/mpv/archive/v$version/mpv-$version.tar.gz mpv.conf"
+sha256sums="bcfebbfa2b65a6d88dc97ea18117831072373e38b5785a2afb874ed4df5070dd SKIP"
+dir=mpv-$version
+split=
+options="-Dlua=luajit -Dbuild-date=false -Djavascript=disabled -Dlcms2=disabled -Dvulkan=disabled -Dx11=disabled -Dmanpage-build=disabled -Dlibarchive=enabled -Dwayland=enabled -Dvaapi=enabled -Dpipewire=enabled -Dalsa=enabled -Dgbm=disabled"
+package() {
+	top
+	DESTDIR="$PKG" ninja -C build install
+	install -Dm 644 "$SRC/mpv.conf" "$PKG/etc/mpv/mpv.conf"
+	rm -rf "$PKG/usr/share/bash-completion" "$PKG/usr/share/zsh"
+}
+backup="etc/mpv/mpv.conf"

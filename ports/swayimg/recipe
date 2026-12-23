@@ -1,0 +1,10 @@
+. "$RECIPE/../common.sh"
+name=swayimg
+version=5.7
+desc="Picture viewer"
+depends="glibc gcc-libs wayland libxkbcommon fontconfig freetype luajit libjpeg-turbo libpng libwebp exiv2 hicolor-icon-theme"
+makedepends="binutils gcc gnumake linux-headers glibc-dev meson ninja pkgconf wayland wayland-dev wayland-protocols libxkbcommon-dev fontconfig-dev freetype-dev luajit-dev libjpeg-turbo-dev libpng-dev libwebp-dev exiv2-dev"
+source="https://github.com/artemsen/swayimg/archive/v$version/swayimg-$version.tar.gz"
+sha256sums="22e602cba022972ccc6e9701827135282679a5a8efc818132fdf56ce40a7d6fa"
+split=
+options="-Dversion=$version -Dwayland=enabled -Ddrm=disabled -Djpeg=enabled -Dpng=enabled -Dwebp=enabled -Dgif=disabled -Dexif=enabled -Dexr=disabled -Dheif=disabled -Davif=disabled -Djp2=disabled -Djxl=disabled -Dkrita=disabled -Dsvg=disabled -Dtiff=disabled -Dsixel=disabled -Draw=disabled -Dvideo=disabled -Dbash=disabled -Dzsh=disabled -Dtests=disabled"

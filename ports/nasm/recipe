@@ -1,0 +1,9 @@
+. "$RECIPE/../common.sh"
+name=nasm
+version=3.02
+desc="Assembler for x86"
+depends="glibc"
+makedepends="binutils gcc gnumake linux-headers glibc-dev"
+source="https://www.nasm.us/pub/nasm/releasebuilds/$version/nasm-$version.tar.xz"
+sha256sums="87336eba53b4acfe917424ab5d500d2b0054d9f5148d35c2273ccf2cfb712f0d"
+split=

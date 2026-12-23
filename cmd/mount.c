@@ -51,14 +51,68 @@ static const char *resolve(const char *spec)
 
 static int do_mount(const char *spec, const char *dir, const char *type, unsigned long flags, const char *data)
 {
-	const char *dev = resolve(spec);
+	static const char *const known[] = { "ext4", "iso9660", "vfat", "exfat", "ntfs3", "btrfs", "xfs", "udf", "f2fs", NULL };
+	const char *dev = resolve(spec), *one[] = { type, NULL }, *const *t = type && strcmp(type, "auto") ? one : known;
+	int err = 0;
 	if (!dev) {
 		dprintf(2, "mount: %s: no such disk\n", spec);
 		return 1;
 	}
-	if (mount(dev, dir, type, flags, data && *data ? data : NULL) < 0) {
-		dprintf(2, "mount: %s: %s\n", dir, strerror(errno));
-		return 1;
+	if (flags & (MS_BIND | MS_REMOUNT))
+		t = one;
+	do {
+		if (mount(dev, dir, *t, flags | (t == one ? 0 : MS_SILENT), data && *data ? data : NULL) == 0)
+			return 0;
+		if (errno != EINVAL && errno != ENODEV)
+			err = errno;
+		if ((errno == EACCES || errno == EROFS) && !(flags & MS_RDONLY) &&
+		    mount(dev, dir, *t, flags | MS_RDONLY, data && *data ? data : NULL) == 0) {
+			dprintf(2, "mount: %s is mounted read only\n", dir);
+			return 0;
+		}
+	} while (*t && *++t && err != EBUSY && err != ENOENT && err != EPERM && err != ENOTBLK);
+	if (!err && t != one && t != one + 1)
+		dprintf(2, "mount: %s: no file system Bishop knows\n", dev);
+	else
+		dprintf(2, "mount: %s: %s\n", err == ENOTBLK || err == EBUSY || (err == ENOENT && access(dev, F_OK) < 0) ? dev : dir, strerror(err ? err : errno));
+	return 1;
+}
+
+static unsigned long options(char *list, char *data, size_t size)
+{
+	static const struct {
+		const char *name;
+		unsigned long flag;
+	} names[] = {
+		{ "ro", MS_RDONLY }, { "nosuid", MS_NOSUID }, { "nodev", MS_NODEV }, { "noexec", MS_NOEXEC },
+		{ "noatime", MS_NOATIME }, { "nodiratime", MS_NODIRATIME }, { "relatime", MS_RELATIME }, { "sync", MS_SYNCHRONOUS },
+		{ "bind", MS_BIND }, { "remount", MS_REMOUNT }, { "nofail", 0 }, { "suid", 0 }, { "exec", 0 }, { "dev", 0 },
+		{ "auto", 0 }, { "noauto", 0 }, { "user", 0 }, { "nouser", 0 }, { "defaults", 0 }, { "rw", 0 },
+	};
+	unsigned long flags = 0;
+	char *o, *save;
+	size_t i;
+	*data = 0;
+	for (o = list ? strtok_r(list, ",", &save) : NULL; o; o = strtok_r(NULL, ",", &save)) {
+		for (i = 0; i < sizeof names / sizeof *names && strcmp(o, names[i].name); i++)
+			;
+		if (i < sizeof names / sizeof *names)
+			flags |= names[i].flag;
+		else if (strncmp(o, "x-", 2) && strlen(data) + strlen(o) + 2 < size)
+			snprintf(data + strlen(data), size - strlen(data), "%s%s", *data ? "," : "", o);
+	}
+	return flags;
+}
+
+static int listed(const char *list, const char *name)
+{
+	size_t n = strlen(name);
+	const char *p = list;
+	while (p && *p) {
+		if (!strncmp(p, name, n) && (!p[n] || p[n] == ','))
+			return 1;
+		p = strchr(p, ',');
+		p += p != NULL;
 	}
 	return 0;
 }
@@ -93,9 +147,8 @@ static int all(void)
 	if (!f)
 		return 0;
 	while (fgets(line, sizeof line, f)) {
-		char *w[4] = { 0 }, *p, data[512] = "", *o, *save;
-		unsigned long flags = 0;
-		int n = 0, skip = 0;
+		char *w[4] = { 0 }, *p, data[512], *save;
+		int n = 0;
 		line[strcspn(line, "#\n")] = 0;
 		for (p = strtok_r(line, " \t", &save); p && n < 4; p = strtok_r(NULL, " \t", &save))
 			w[n++] = p;
@@ -107,39 +160,12 @@ static int all(void)
 			}
 			continue;
 		}
-		if (n < 3 || !strcmp(w[1], "/") || mounted(w[1]))
+		if (n < 3 || !strcmp(w[1], "/") || listed(w[3], "noauto") || mounted(w[1]))
 			continue;
-		for (o = n > 3 ? strtok_r(w[3], ",", &save) : NULL; o; o = strtok_r(NULL, ",", &save))
-			if (!strcmp(o, "noauto"))
-				skip = 1;
-			else if (!strcmp(o, "ro"))
-				flags |= MS_RDONLY;
-			else if (!strcmp(o, "nosuid"))
-				flags |= MS_NOSUID;
-			else if (!strcmp(o, "nodev"))
-				flags |= MS_NODEV;
-			else if (!strcmp(o, "noexec"))
-				flags |= MS_NOEXEC;
-			else if (!strcmp(o, "noatime"))
-				flags |= MS_NOATIME;
-			else if (!strcmp(o, "nodiratime"))
-				flags |= MS_NODIRATIME;
-			else if (!strcmp(o, "relatime"))
-				flags |= MS_RELATIME;
-			else if (!strcmp(o, "sync"))
-				flags |= MS_SYNCHRONOUS;
-			else if (!strcmp(o, "nofail") || !strncmp(o, "x-", 2) || !strcmp(o, "suid") || !strcmp(o, "exec") ||
-				 !strcmp(o, "dev") || !strcmp(o, "auto") || !strcmp(o, "user") || !strcmp(o, "nouser"))
-				;
-			else if (strcmp(o, "defaults") && strcmp(o, "rw") && strlen(data) + strlen(o) + 2 < sizeof data)
-				snprintf(data + strlen(data), sizeof data - strlen(data), "%s%s", *data ? "," : "", o);
-		if (skip)
-			;
-		else if (!strcmp(w[2], "auto"))
-			bad |= do_mount(w[0], w[1], "ext4", flags | MS_SILENT, data) &&
-			       do_mount(w[0], w[1], "vfat", flags, data);
-		else
+		{
+			unsigned long flags = options(w[3], data, sizeof data);
 			bad |= do_mount(w[0], w[1], w[2], flags, data);
+		}
 	}
 	fclose(f);
 	return bad;
@@ -147,7 +173,8 @@ static int all(void)
 
 int main(int argc, char **argv)
 {
-	const char *type = NULL, *data = NULL;
+	const char *type = NULL;
+	char data[512] = "";
 	unsigned long flags = 0;
 	int i;
 
@@ -159,14 +186,16 @@ int main(int argc, char **argv)
 		if (!strcmp(argv[i], "-t") && i + 1 < argc)
 			type = argv[++i];
 		else if (!strcmp(argv[i], "-o") && i + 1 < argc)
-			data = argv[++i];
+			flags |= options(argv[++i], data, sizeof data);
 		else if (!strcmp(argv[i], "-r"))
 			flags |= MS_RDONLY;
 		else
 			break;
 	}
-	if (!type || argc - i != 2) {
-		dprintf(2, "usage: mount [-r] [-o options] -t TYPE SOURCE|UUID=..|LABEL=.. DIR\n"
+	if (argc - i == 1 && flags & MS_REMOUNT)
+		return do_mount("none", argv[i], NULL, flags, data);
+	if (argc - i != 2) {
+		dprintf(2, "usage: mount [-r] [-o options] [-t TYPE] SOURCE|UUID=..|LABEL=.. DIR\n"
 			   "       mount -a                 mount what /etc/fstab lists\n");
 		return 2;
 	}

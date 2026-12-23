@@ -1,0 +1,16 @@
+. "$RECIPE/../common.sh"
+name=libplacebo
+version=7.387.0
+desc="Video drawing on the graphics card"
+depends="glibc gcc-libs"
+makedepends="binutils gcc gnumake linux-headers glibc-dev meson ninja pkgconf python vulkan-headers"
+source="https://github.com/haasn/libplacebo/archive/v$version/libplacebo-$version.tar.gz https://files.pythonhosted.org/packages/df/bf/f7da0350254c0ed7c72f3e33cef02e048281fec7ecec5f032d4aac52226b/jinja2-3.1.6.tar.gz https://files.pythonhosted.org/packages/source/M/MarkupSafe/markupsafe-3.0.3.tar.gz https://files.pythonhosted.org/packages/6e/5a/d62b24fe1c7c2f34e15c2aa4418a5327a8550fdc272999a59e0dddebc3ee/glad2-2.0.8.tar.gz https://github.com/fastfloat/fast_float/archive/v9.0.2/fast_float-9.0.2.tar.gz"
+sha256sums="f9e62d3774a9c4cfd198ec3abaa88294aaade2e31c04d5ab02bcf4abc98b1df5 0137fb05990d35f1275a587e9aee6d56da821fc83491a0fb838183be43f66d6d 722695808f4b6457b320fdc131280796bdceb04ab50fe1795cd540799ebe1698 b84079b9fa404f37171b961bdd1d8da21370e6c818defb8481c5b3fe3d6436da 9626c2e310e0ae2f96efb971ccfa612c92fe9a3a4b13620098bf95feaf9b25a6"
+dir=libplacebo-$version
+options="-Dvulkan=disabled -Dopengl=enabled -Dshaderc=disabled -Dglslang=disabled -Dlcms=disabled -Dd3d11=disabled -Dlibdovi=disabled -Dunwind=disabled -Dxxhash=disabled -Ddemos=false"
+prepare() {
+	for p in jinja:jinja2-3.1.6 markupsafe:markupsafe-3.0.3 glad:glad2-2.0.8 fast_float:fast_float-9.0.2; do
+		rm -rf "3rdparty/${p%%:*}"
+		cp -r "$SRC/${p#*:}" "3rdparty/${p%%:*}"
+	done
+}

@@ -95,6 +95,7 @@ the keyboard and the saved networks stay; `bishop-reset --all` erases them too.
 | `mkfs -t ext4\|vfat [-L label] DEV` | formats a partition and prints its UUID |
 | `efiboot` | lists the EFI boot entries in the order the firmware tries them |
 | `efiboot add DISK PART PATH LABEL [ARGS]` | makes PATH of partition PART start first, with ARGS for the kernel |
+| `mount SOURCE DIR` | mounts a disk or a stick; the file system is found by itself (`-t` names it), and what cannot be written is mounted read only |
 | `mount -a` | mounts what `/etc/fstab` lists (`/etc/rc` runs it at boot); sources may be `UUID=` or `LABEL=` |
 | `chroot DIR [command]` | runs a command with DIR as `/` |
 | `keymap [name]` | lists the keyboard layouts, or switches the console to one (`/etc/rc` reads `/etc/keymap`) |

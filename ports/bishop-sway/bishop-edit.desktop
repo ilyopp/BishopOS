@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Text editor
+Name[fr]=Éditeur de texte
+Comment=Edit a text file
+Exec=foot -T bedit bedit %f
+Icon=accessories-text-editor
+Categories=Utility;TextEditor;
+MimeType=text/plain;
