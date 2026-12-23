@@ -10,9 +10,9 @@ options="--sbindir=/usr/bin --enable-pkgconfig --disable-readline --disable-seli
 build() {
 	enter
 	conf $options
-	make device-mapper
+	make -j1 device-mapper
 }
 package() {
 	top
-	make DESTDIR="$PKG" install_device-mapper
+	make -j1 DESTDIR="$PKG" install_device-mapper
 }
