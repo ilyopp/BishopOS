@@ -1,7 +1,7 @@
 . "$RECIPE/../common.sh"
 name=dbus
 version=1.16.6
-release=3
+release=4
 desc="Message bus"
 depends="expat"
 makedepends="binutils gcc gnumake linux-headers glibc-dev meson ninja pkgconf expat-dev python"
@@ -11,6 +11,7 @@ options="-Dmodular_tests=disabled -Dmessage_bus=true -Dsystemd=disabled -Dx11_au
 package() {
 	top
 	DESTDIR="$PKG" ninja -C build install
+	chmod 4750 "$PKG/usr/lib/dbus-daemon-launch-helper"
 	mkdir -p "$PKG/usr/lib/bpk/post" "$PKG/etc/svc"
 	printf 'command=/usr/bin/dbus-daemon\ncommand_args="--system --nofork --nopidfile"\nstart_pre() {\n\tmkdir -p /run/dbus\n}\n' > "$PKG/etc/svc/dbus"
 	cat > "$PKG/usr/lib/bpk/post/dbus" <<-'END'
