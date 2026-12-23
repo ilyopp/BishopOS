@@ -20,6 +20,7 @@ BOOTBIN := $(BOOT)/bishop-boot.efi $(BOOT)/mbr.bin $(BOOT)/bios.bin
 BOOTCC  := gcc -Os -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-asynchronous-unwind-tables -fno-ident \
 	-fcf-protection=none -mgeneral-regs-only -Wall -Wextra
 BIOSCC  := $(BOOTCC) -m16 -march=i386 -mstringop-strategy=loop -fno-tree-loop-distribute-patterns
+FIRMWARE ?= /usr/lib/firmware
 LIVEESP  = EFI/BOOT/BOOTX64.EFI $(BOOT)/bishop-boot.efi EFI/BISHOP/KERNEL.EFI $(UKDIR)/arch/x86/boot/bzImage EFI/BISHOP/BOOT.CFG boot/live.cfg EFI/BISHOP/BACKDROP build/backdrop
 
 BINS     := build/rootfs/init build/rootfs/sbin/init build/rootfs/bin/bsh build/rootfs/bin/bpk $(CMDS:%=build/rootfs/bin/%) build/rootfs/bin/gunzip build/rootfs/bin/zcat build/rootfs/bin/unxz build/rootfs/bin/xzcat build/rootfs/bin/bunzip2 build/rootfs/bin/bzcat build/rootfs/bin/unzstd build/rootfs/bin/zstdcat build/rootfs/bin/sha384sum build/rootfs/bin/sha512sum build/rootfs/bin/sha1sum build/rootfs/bin/md5sum build/rootfs/bin/userdel build/rootfs/bin/usermod build/rootfs/bin/groupadd build/rootfs/bin/groupdel build/rootfs/bin/whoami build/rootfs/bin/swapoff build/rootfs/bin/pkill build/rootfs/bin/pidof build/rootfs/bin/killall build/rootfs/bin/chgrp build/rootfs/bin/mknod build/rootfs/bin/unlink build/rootfs/bin/base32 build/rootfs/bin/unexpand build/rootfs/bin/more build/rootfs/bin/egrep build/rootfs/bin/fgrep build/rootfs/bin/halt
@@ -228,11 +229,18 @@ build/backdrop: branding/wallpaper.c
 	build/wallpaper gray 1920 1080 > $@.new
 	mv $@.new $@
 
-out/initramfs.cpio: $(BINS) build/backdrop
+out/initramfs.cpio: $(BINS) build/backdrop out/bzImage
 	mkdir -p build/rootfs/dev build/rootfs/proc build/rootfs/sys build/rootfs/tmp build/rootfs/newroot out
 	rm -f build/rootfs/logo
 	cp build/backdrop build/rootfs/backdrop
 	ln -sf bsh build/rootfs/bin/sh
+	rm -rf build/rootfs/lib/firmware
+	mkdir -p build/rootfs/lib/firmware/i915
+	tr '\0' '\n' < $(KDIR)/modules.builtin.modinfo | sed -n 's/^[^=]*\.firmware=i915/i915/p' | sort -u | while read -r f; do \
+		for e in "" .zst .xz; do \
+			[ ! -e "$(FIRMWARE)/$$f$$e" ] || cp -L "$(FIRMWARE)/$$f$$e" "build/rootfs/lib/firmware/$$f$$e"; \
+		done; \
+	done
 	cd build/rootfs && find . | cpio -o -H newc --owner=0:0 --quiet > ../../$@
 	printf '070701%08X%08X%08X%08X%08X%08X%08X%08X%08X%08X%08X%08X%08Xdev/console\0\0\0' 1 8576 0 0 1 0 0 0 0 5 1 12 0 >> $@
 	printf '070701%08X%08X%08X%08X%08X%08X%08X%08X%08X%08X%08X%08X%08XTRAILER!!!\0\0\0' 0 0 0 0 1 0 0 0 0 0 0 11 0 >> $@

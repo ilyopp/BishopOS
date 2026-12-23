@@ -1,6 +1,6 @@
 . "$RECIPE/../common.sh"
 name=bishop-sway
-version=0.2
+version=0.3
 desc="Bishop's Sway desktop: compositor, terminal, launcher, sound, lock and settings"
 depends="sway foot fuzzel swaybg swaylock swayidle mako grim slurp wl-clipboard seatd dbus pipewire wireplumber compose wallpaper font-dejavu xkeyboard-config"
 source="config start status menu shot keys foot.ini fuzzel.ini mako.conf desktop.sh post"

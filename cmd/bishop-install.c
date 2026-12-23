@@ -1323,8 +1323,10 @@ static int install(void)
 	step("Making the computer start Bishop");
 	mkdir(T "/boot/efi/EFI/BOOT", 0755);
 	if (put_file(T "/boot/efi/EFI/bishop/boot.cfg", 0644,
-		     "timeout 3\ntitle Bishop OS\noptions root=UUID=%s%s%s\ntitle Bishop OS (rescue)\noptions root=UUID=%s loglevel=7%s%s\n",
-		     rootid, *c.kopts ? " " : "", c.kopts, rootid, *c.kopts ? " " : "", c.kopts))
+		     "timeout 3\ntitle Bishop OS\noptions root=UUID=%s%s%s\ntitle Bishop OS (rescue)\noptions root=UUID=%s loglevel=7%s%s\n"
+		     "title Bishop OS (basic graphics)\noptions root=UUID=%s nomodeset%s%s\n",
+		     rootid, *c.kopts ? " " : "", c.kopts, rootid, *c.kopts ? " " : "", c.kopts,
+		     rootid, *c.kopts ? " " : "", c.kopts))
 		return failed("Writing the boot menu failed");
 	copied = fresh_esp || access(T "/boot/efi/EFI/BOOT/BOOTX64.EFI", F_OK);
 	if (copied && sh("cp " T "/boot/efi/EFI/bishop/bishop-boot.efi " T "/boot/efi/EFI/BOOT/BOOTX64.EFI"))

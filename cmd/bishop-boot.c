@@ -310,7 +310,8 @@ static int setup(void)
 		}
 		if (!(f = fopen(CFG ".new", "w")))
 			die(CFG ": %s", strerror(errno));
-		fprintf(f, "timeout 3\ntitle Bishop OS\noptions %s\ntitle Bishop OS (rescue)\noptions %s loglevel=7\n", opts, opts);
+		fprintf(f, "timeout 3\ntitle Bishop OS\noptions %s\ntitle Bishop OS (rescue)\noptions %s loglevel=7\n"
+			   "title Bishop OS (basic graphics)\noptions %s nomodeset\n", opts, opts, opts);
 		if (fflush(f) || fsync(fileno(f)) < 0 || fclose(f) || rename(CFG ".new", CFG) < 0)
 			die(CFG ": %s", strerror(errno));
 		sync();
