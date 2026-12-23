@@ -98,12 +98,17 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: last
         with:
           path: /home/runner/bishop/repo
           key: ports-${{ needs.seed.outputs.key }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: |
-            ports-${{ needs.seed.outputs.key }}-
-            ${{ needs.seed.outputs.key }}
+          restore-keys: ports-${{ needs.seed.outputs.key }}-
+      - if: steps.last.outputs.cache-matched-key == ''
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /home/runner/bishop/repo
+          key: ${{ needs.seed.outputs.key }}
+          fail-on-cache-miss: true
       - name: Build
         env:
           WANTED: ${{ inputs.ports }}
