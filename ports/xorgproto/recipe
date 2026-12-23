@@ -1,0 +1,8 @@
+. "$RECIPE/../common.sh"
+name=xorgproto
+version=2026.1
+desc="Headers of the X11 protocol"
+makedepends="binutils gcc gnumake linux-headers glibc-dev meson ninja pkgconf"
+source="https://xorg.freedesktop.org/archive/individual/proto/xorgproto-$version.tar.gz"
+sha256sums="7fa90e48cbaca6bc4c99d176e88c5c147ab0ed42358e14a0869ee9c8a610ae7e"
+split=

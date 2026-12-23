@@ -1,0 +1,11 @@
+. "$RECIPE/../common.sh"
+name=exo
+version=4.20.0
+desc="Extra widgets of Xfce"
+depends="libxfce4ui"
+makedepends="binutils gcc gnumake linux-headers glibc-dev pkgconf gettext python glib libxfce4ui-dev gtk3-dev"
+devdepends="libxfce4ui-dev"
+source="https://archive.xfce.org/src/xfce/exo/4.20/exo-$version.tar.bz2"
+sha256sums="4277f799245f1efde01cd917fd538ba6b12cf91c9f8a73fe2035fd5456ec078d"
+options="--disable-gtk-doc"
+with=configure

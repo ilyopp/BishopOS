@@ -1,0 +1,11 @@
+. "$RECIPE/../common.sh"
+name=libx11
+version=1.8.14
+desc="X11 client library"
+depends="libxcb"
+makedepends="binutils gcc gnumake linux-headers glibc-dev pkgconf xorgproto xtrans libxcb-dev"
+devdepends="libxcb-dev xorgproto"
+source="https://www.x.org/releases/individual/lib/libX11-$version.tar.xz"
+sha256sums="bbc78c46217174655c2b32b138ad119f3ac15f50808b4d0b3a2677a4b1afc950"
+dir=libX11-$version
+options="--without-xmlto --without-fop --disable-specs --disable-docs --disable-devel-docs --disable-xf86bigfont"

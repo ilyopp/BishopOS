@@ -1,0 +1,10 @@
+. "$RECIPE/../common.sh"
+name=gdk-pixbuf
+version=2.44.8
+desc="Pictures for GTK"
+depends="glib libpng libjpeg-turbo shared-mime-info"
+makedepends="binutils gcc gnumake linux-headers glibc-dev meson ninja pkgconf glib-dev libpng-dev libjpeg-turbo-dev shared-mime-info-dev python"
+devdepends="glib-dev libpng-dev libjpeg-turbo-dev shared-mime-info-dev"
+source="https://download.gnome.org/sources/gdk-pixbuf/2.44/gdk-pixbuf-$version.tar.xz"
+sha256sums="919f529512961a12e81cd4b4b466a48c3933469e7f9a310c6513cd4fb252ba3c"
+options="-Dglycin=disabled -Dpng=enabled -Djpeg=enabled -Dgif=enabled -Dtiff=disabled -Dothers=enabled -Dbuiltin_loaders=all -Dintrospection=disabled -Dman=false -Dtests=false -Dinstalled_tests=false -Dgtk_doc=false -Ddocumentation=false"

@@ -1,0 +1,10 @@
+. "$RECIPE/../common.sh"
+name=libxrandr
+version=1.5.5
+desc="X11 screen settings extension"
+depends="libxext libxrender"
+makedepends="binutils gcc gnumake linux-headers glibc-dev meson ninja pkgconf xorgproto libxext-dev libxrender-dev"
+devdepends="libxext-dev libxrender-dev"
+source="https://www.x.org/releases/individual/lib/libXrandr-$version.tar.xz"
+sha256sums="72b922c2e765434e9e9f0960148070bd4504b288263e2868a4ccce1b7cf2767a"
+dir=libXrandr-$version

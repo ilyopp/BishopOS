@@ -11,11 +11,17 @@ case $1 in
 lock) exec swaylock -f -i /usr/share/backgrounds/bishop/dark.png ;;
 light+) light + ;;
 light-) light - ;;
+web)
+	command -v firefox > /dev/null && exec firefox
+	exec foot -T "Web browser" -W 62x4 sh -c 'echo "  No browser yet. To install one: doas bpk install firefox"; read -r _'
+	;;
 help)
-	exec foot -T "Shortcuts" -W 62x26 sh -c 'cat << KEYS
+	exec foot -T "Shortcuts" -W 62x28 sh -c 'cat << KEYS
 
   Super+Return           terminal
   Super+D                applications
+  Super+E                files
+  Super+B                web browser
   Super+L                lock
   Super+Escape           lock, suspend, restart, power off
   Super+Shift+Q          close the window

@@ -1,0 +1,10 @@
+. "$RECIPE/../common.sh"
+name=libxfixes
+version=6.0.2
+desc="X11 fixes extension"
+depends="libx11"
+makedepends="binutils gcc gnumake linux-headers glibc-dev meson ninja pkgconf xorgproto libx11-dev"
+devdepends="libx11-dev"
+source="https://www.x.org/releases/individual/lib/libXfixes-$version.tar.xz"
+sha256sums="39f115d72d9c5f8111e4684164d3d68cc1fd21f9b27ff2401b08fddfc0f409ba"
+dir=libXfixes-$version

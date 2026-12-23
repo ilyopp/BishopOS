@@ -1,0 +1,11 @@
+. "$RECIPE/../common.sh"
+name=thunar
+version=4.20.8
+desc="File manager"
+depends="exo libxfce4ui xfconf libgudev pcre2 shared-mime-info"
+makedepends="binutils gcc gnumake linux-headers glibc-dev pkgconf gettext python glib exo-dev libxfce4ui-dev libgudev-dev pcre2-dev"
+devdepends="exo-dev"
+source="https://archive.xfce.org/src/xfce/thunar/4.20/thunar-$version.tar.bz2"
+sha256sums="cc735954d948a88eba2e40016a94c598f876309b736686c9f4d0273a05870c69"
+options="--enable-introspection=no --disable-exif --disable-notifications --disable-tpa-plugin --disable-wallpaper-plugin --disable-gtk-doc"
+with=configure

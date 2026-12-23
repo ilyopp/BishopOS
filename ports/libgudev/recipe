@@ -1,0 +1,10 @@
+. "$RECIPE/../common.sh"
+name=libgudev
+version=238
+desc="Device events for GLib programs"
+depends="glib eudev"
+makedepends="binutils gcc gnumake linux-headers glibc-dev meson ninja pkgconf glib-dev eudev-dev glib python"
+devdepends="glib-dev eudev-dev"
+source="https://download.gnome.org/sources/libgudev/$version/libgudev-$version.tar.xz"
+sha256sums="61266ab1afc9d73dbc60a8b2af73e99d2fdff47d99544d085760e4fa667b5dd1"
+options="-Dintrospection=disabled -Dvapi=disabled -Dtests=disabled"

@@ -1,0 +1,17 @@
+. "$RECIPE/../common.sh"
+name=gtk3
+version=3.24.52
+desc="Toolkit of many desktop programs"
+depends="pango gdk-pixbuf at-spi2-core libepoxy libxkbcommon wayland libxi libxrandr libxcursor libxcomposite libxdamage libxinerama hicolor-icon-theme shared-mime-info"
+makedepends="binutils gcc gnumake linux-headers glibc-dev meson ninja pkgconf python gettext wayland-protocols glib pango-dev gdk-pixbuf-dev at-spi2-core-dev libepoxy-dev libxkbcommon-dev wayland-dev libxi-dev libxrandr-dev libxcursor-dev libxcomposite-dev libxdamage-dev libxinerama-dev"
+devdepends="pango-dev gdk-pixbuf-dev at-spi2-core-dev libepoxy-dev libxkbcommon-dev wayland-dev libxi-dev libxrandr-dev libxcursor-dev libxcomposite-dev libxdamage-dev libxinerama-dev"
+source="https://download.gnome.org/sources/gtk/3.24/gtk-$version.tar.xz"
+sha256sums="80931fa472a77b9a164f6740e3c0b444fac6770054632d35a7ff9d679e5e7b9f"
+dir=gtk-$version
+options="-Dx11_backend=true -Dwayland_backend=true -Dxinerama=yes -Dcloudproviders=false -Dprofiler=false -Dtracker3=false -Dprint_backends=file -Dcolord=no -Dgtk_doc=false -Dman=false -Dintrospection=false -Ddemos=false -Dexamples=false -Dtests=false -Dinstalled_tests=false -Dbuiltin_immodules=yes"
+package() {
+	top
+	DESTDIR="$PKG" ninja -C build install
+	mkdir -p "$PKG/usr/lib/bpk/post"
+	printf 'glib-compile-schemas /usr/share/glib-2.0/schemas\n' > "$PKG/usr/lib/bpk/post/gtk3"
+}

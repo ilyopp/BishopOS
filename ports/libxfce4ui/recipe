@@ -1,0 +1,11 @@
+. "$RECIPE/../common.sh"
+name=libxfce4ui
+version=4.20.1
+desc="Windows and dialogs of Xfce"
+depends="gtk3 xfconf libxfce4util libgudev"
+makedepends="binutils gcc gnumake linux-headers glibc-dev pkgconf gettext python glib gtk3-dev xfconf-dev libxfce4util-dev libgudev-dev"
+devdepends="gtk3-dev xfconf-dev libxfce4util-dev"
+source="https://archive.xfce.org/src/xfce/libxfce4ui/4.20/libxfce4ui-$version.tar.bz2"
+sha256sums="ec99f0b8f6d7cd4222c8f8e3bca51d144fb240d719829344b354900eb3a07100"
+options="--enable-introspection=no --enable-vala=no --disable-gladeui2 --disable-glibtop --disable-startup-notification --disable-libsm --disable-gtk-doc"
+with=configure

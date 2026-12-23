@@ -1,11 +1,11 @@
 . "$RECIPE/../common.sh"
 name=bishop-sway
-version=0.3
+version=0.4
 desc="Bishop's Sway desktop: compositor, terminal, launcher, sound, lock and settings"
-depends="sway foot fuzzel swaybg swaylock swayidle mako grim slurp wl-clipboard seatd dbus pipewire wireplumber compose wallpaper font-dejavu xkeyboard-config"
-source="config start status menu shot keys foot.ini fuzzel.ini mako.conf desktop.sh post"
-sha256sums="SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP"
-backup="etc/xdg/bishop/foot/foot.ini etc/xdg/bishop/fuzzel/fuzzel.ini etc/xdg/bishop/mako.conf etc/sway/bishop"
+depends="sway foot fuzzel swaybg swaylock swayidle mako grim slurp wl-clipboard seatd dbus pipewire wireplumber libx11 wallpaper font-dejavu xkeyboard-config thunar"
+source="config start status menu shot keys foot.ini fuzzel.ini mako.conf desktop.sh post bishop-sway.desktop gtk.ini"
+sha256sums="SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP"
+backup="etc/xdg/bishop/gtk-3.0/settings.ini etc/xdg/bishop/foot/foot.ini etc/xdg/bishop/fuzzel/fuzzel.ini etc/xdg/bishop/mako.conf etc/sway/bishop"
 split=
 build() { :; }
 package() {
@@ -17,8 +17,10 @@ package() {
 	done
 	install -Dm 644 foot.ini "$PKG/etc/xdg/bishop/foot/foot.ini"
 	install -Dm 644 fuzzel.ini "$PKG/etc/xdg/bishop/fuzzel/fuzzel.ini"
+	install -Dm 644 gtk.ini "$PKG/etc/xdg/bishop/gtk-3.0/settings.ini"
 	install -Dm 644 mako.conf "$PKG/etc/xdg/bishop/mako.conf"
 	install -Dm 644 desktop.sh "$PKG/etc/profile.d/desktop.sh"
+	install -Dm 644 bishop-sway.desktop "$PKG/usr/share/wayland-sessions/bishop-sway.desktop"
 	install -Dm 644 post "$PKG/usr/lib/bpk/post/bishop-sway"
 }
 finish() { :; }

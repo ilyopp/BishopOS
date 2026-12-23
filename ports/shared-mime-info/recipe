@@ -1,0 +1,15 @@
+. "$RECIPE/../common.sh"
+name=shared-mime-info
+version=2.4
+desc="List of the file types"
+depends="glib libxml2"
+makedepends="binutils gcc gnumake linux-headers glibc-dev meson ninja pkgconf glib-dev libxml2-dev libxml2 gettext"
+source="https://distfiles.alpinelinux.org/distfiles/edge/shared-mime-info-$version.tar.gz"
+sha256sums="531291d0387eb94e16e775d7e73788d06d2b2fdd8cd2ac6b6b15287593b6a2de"
+options="-Dupdate-mimedb=false -Dbuild-translations=false -Dbuild-tests=false"
+package() {
+	top
+	DESTDIR="$PKG" ninja -C build install
+	mkdir -p "$PKG/usr/lib/bpk/post"
+	printf 'update-mime-database /usr/share/mime\n' > "$PKG/usr/lib/bpk/post/shared-mime-info"
+}

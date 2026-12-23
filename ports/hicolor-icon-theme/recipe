@@ -1,0 +1,7 @@
+. "$RECIPE/../common.sh"
+name=hicolor-icon-theme
+version=0.18
+desc="Base folders of the icon themes"
+makedepends="binutils gcc gnumake linux-headers glibc-dev meson ninja pkgconf"
+source="https://icon-theme.freedesktop.org/releases/hicolor-icon-theme-$version.tar.xz"
+sha256sums="db0e50a80aa3bf64bb45cbca5cf9f75efd9348cf2ac690b907435238c3cf81d7"

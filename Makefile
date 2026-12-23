@@ -68,7 +68,7 @@ out/libc.a: $(LIBC_OBJ)
 	mkdir -p out
 	ar rcs $@ $^
 
-build/rootfs/init: init/boot.c $(CRT0) out/libc.a $(LIBC_HDR)
+build/rootfs/init: init/boot.c init/screen.h $(CRT0) out/libc.a $(LIBC_HDR)
 	$(LINK)
 
 build/rootfs/sbin/init: init/init.c $(CRT0) out/libc.a $(LIBC_HDR)
@@ -137,6 +137,8 @@ build/rootfs/bin/more: build/rootfs/bin/less
 
 build/rootfs/bin/halt: build/rootfs/bin/shutdown
 	ln -sf shutdown $@
+
+build/rootfs/bin/login: init/screen.h
 
 build/rootfs/bin/%: cmd/%.c $(CRT0) out/libc.a $(LIBC_HDR)
 	$(LINK)

@@ -1,0 +1,10 @@
+. "$RECIPE/../common.sh"
+name=libxcomposite
+version=0.4.7
+desc="X11 composite extension"
+depends="libxfixes"
+makedepends="binutils gcc gnumake linux-headers glibc-dev meson ninja pkgconf xorgproto libxfixes-dev"
+devdepends="libxfixes-dev"
+source="https://www.x.org/releases/individual/lib/libXcomposite-$version.tar.xz"
+sha256sums="8bdf310967f484503fa51714cf97bff0723d9b673e0eecbf92b3f97c060c8ccb"
+dir=libXcomposite-$version

@@ -1,10 +1,11 @@
 . "$RECIPE/../common.sh"
 name=cairo
 version=1.18.4
+release=2
 desc="Vector drawing"
-depends="pixman freetype fontconfig libpng glib"
-makedepends="binutils gcc gnumake linux-headers glibc-dev meson ninja pkgconf pixman-dev freetype-dev fontconfig-dev libpng-dev glib-dev"
-devdepends="pixman-dev freetype-dev fontconfig-dev libpng-dev glib-dev"
+depends="pixman freetype fontconfig libpng glib libxext libxrender"
+makedepends="binutils gcc gnumake linux-headers glibc-dev meson ninja pkgconf pixman-dev freetype-dev fontconfig-dev libpng-dev glib-dev libxext-dev libxrender-dev"
+devdepends="pixman-dev freetype-dev fontconfig-dev libpng-dev glib-dev libxext-dev libxrender-dev"
 source="https://distfiles.alpinelinux.org/distfiles/v3.24/cairo-$version.tar.bz2"
 sha256sums="6d9281e786fd289d382324d4588d59973a36911e1865b40e64f9ec39936ceba8"
-options="-Dxlib=disabled -Dxcb=disabled -Dtests=disabled -Dspectre=disabled -Dzlib=enabled"
+options="-Dxlib=enabled -Dxcb=enabled -Dtests=disabled -Dspectre=disabled -Dzlib=enabled"

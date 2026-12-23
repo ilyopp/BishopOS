@@ -1,0 +1,8 @@
+. "$RECIPE/../common.sh"
+name=xtrans
+version=1.6.0
+desc="X11 transport code"
+makedepends="binutils gcc gnumake linux-headers glibc-dev"
+source="https://www.x.org/releases/individual/lib/xtrans-$version.tar.xz"
+sha256sums="faafea166bf2451a173d9d593352940ec6404145c5d1da5c213423ce4d359e92"
+split=

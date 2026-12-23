@@ -1,0 +1,11 @@
+. "$RECIPE/../common.sh"
+name=libxfce4util
+version=4.20.1
+desc="Base library of Xfce"
+depends="glib"
+makedepends="binutils gcc gnumake linux-headers glibc-dev pkgconf gettext python glib glib-dev"
+devdepends="glib-dev"
+source="https://archive.xfce.org/src/xfce/libxfce4util/4.20/libxfce4util-$version.tar.bz2"
+sha256sums="84bfc4daab9e466193540c3665eee42b2cf4d24e3f38fc3e8d1e0a2bebe3b8f1"
+options="--enable-introspection=no --enable-vala=no --disable-gtk-doc"
+with=configure

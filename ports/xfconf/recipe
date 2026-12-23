@@ -1,0 +1,11 @@
+. "$RECIPE/../common.sh"
+name=xfconf
+version=4.20.0
+desc="Settings of the Xfce programs"
+depends="libxfce4util dbus"
+makedepends="binutils gcc gnumake linux-headers glibc-dev pkgconf gettext python glib libxfce4util-dev"
+devdepends="libxfce4util-dev"
+source="https://archive.xfce.org/src/xfce/xfconf/4.20/xfconf-$version.tar.bz2"
+sha256sums="8bc43c60f1716b13cf35fc899e2a36ea9c6cdc3478a8f051220eef0f53567efd"
+options="--enable-introspection=no --enable-vala=no --disable-gtk-doc"
+with=configure

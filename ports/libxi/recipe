@@ -1,0 +1,11 @@
+. "$RECIPE/../common.sh"
+name=libxi
+version=1.8.4
+desc="X11 input extension"
+depends="libxext libxfixes"
+makedepends="binutils gcc gnumake linux-headers glibc-dev pkgconf xorgproto libxext-dev libxfixes-dev"
+devdepends="libxext-dev libxfixes-dev"
+source="https://www.x.org/releases/individual/lib/libXi-$version.tar.xz"
+sha256sums="ddd6057b89a91903bc2f884d55c8467440906945e482c36547260dff28661afc"
+dir=libXi-$version
+options="--without-xmlto --without-fop --disable-specs --disable-docs --disable-devel-docs"

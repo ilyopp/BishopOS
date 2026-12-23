@@ -1,0 +1,10 @@
+. "$RECIPE/../common.sh"
+name=libepoxy
+version=1.5.10
+desc="OpenGL function loader"
+depends="mesa"
+makedepends="binutils gcc gnumake linux-headers glibc-dev meson ninja pkgconf python mesa-dev libx11-dev"
+devdepends="mesa-dev libx11-dev"
+source="libepoxy-$version.tar.gz::https://github.com/anholt/libepoxy/archive/refs/tags/$version.tar.gz"
+sha256sums="a7ced37f4102b745ac86d6a70a9da399cc139ff168ba6b8002b4d8d43c900c15"
+options="-Dglx=yes -Dx11=true -Degl=yes -Dtests=false -Ddocs=false"

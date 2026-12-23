@@ -21,6 +21,8 @@ input type:touchpad {
 floating_modifier $mod normal
 bindsym $mod+Return exec $term
 bindsym $mod+d exec $menu
+bindsym $mod+e exec thunar
+bindsym $mod+b exec /usr/lib/bishop-sway/keys web
 bindsym $mod+Shift+q kill
 bindsym $mod+Shift+c reload
 bindsym $mod+Shift+e exit

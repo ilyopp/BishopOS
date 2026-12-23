@@ -42,3 +42,21 @@ the `PATH` `/bin:/sbin:/usr/bin:/usr/sbin:/var/lib/bpk/bin` and `DOAS_USER` set 
 
 Any user can run programs, Bishop's and those of the foreign sources (`bpk run` uses a user
 namespace); installing or removing packages takes `doas bpk ...`.
+
+## Login screen
+
+When a desktop is installed (`/etc/session` names its command), `login` draws a login screen on the console: users,
+password and session. Anywhere else, or when the screen cannot be drawn, it asks in text.
+
+| Key | Action |
+|---|---|
+| Up, Down | Choose the user |
+| Tab | Choose the session: every `/usr/share/wayland-sessions/*.desktop`, then `Terminal` |
+| Enter | Log in |
+| Esc | Empty the password |
+| F1 | Text login, also for `root` |
+| F2, F3 | Restart, power off |
+
+Accounts from 1000 up whose shell is not `nologin` or `false` are listed. The last user and session are kept in
+`/var/lib/login/last`. With `/etc/autologin`, the desktop opens by itself once per start; logging out shows the login
+screen. The picture is `/usr/share/backgrounds/bishop/backdrop`.

@@ -10,6 +10,7 @@
 #include <sys/mount.h>
 #include <sys/stat.h>
 #include <sys/statfs.h>
+#include "screen.h"
 
 #define NEWROOT "/newroot"
 #define LIVE "/live"
@@ -30,51 +31,19 @@ static void hang(void)
 
 static void splash(void)
 {
-	static unsigned char im[4 + 1920 * 1080], line[4 * 8192];
-	unsigned int var[40], ll, px;
-	unsigned char fix[80];
-	long w, h, iw, ih, x, y, n = 0, r, step, x0, y0;
-	int fd, lf = open("/backdrop", O_RDONLY);
-	while (lf >= 0 && n < (long)sizeof im && (r = read(lf, im + n, sizeof im - n)) > 0)
-		n += r;
-	if (lf >= 0)
-		close(lf);
-	iw = im[0] | im[1] << 8;
-	ih = im[2] | im[3] << 8;
-	if (iw < 2 || ih < 2 || n != 4 + iw * ih || (fd = open("/dev/fb0", O_RDWR)) < 0)
+	static struct picture im;
+	static unsigned int line[8192];
+	struct screen s;
+	long y;
+	if (picture_read(&im, "/backdrop") < 0 || screen_open(&s) < 0)
 		return;
-	if (ioctl(fd, 0x4600, var) < 0 || ioctl(fd, 0x4602, fix) < 0 || var[6] != 32 || var[0] > 8192 || !var[0] || !var[1]) {
-		close(fd);
-		return;
-	}
-	w = var[0];
-	h = var[1];
-	memcpy(&ll, fix + 48, 4);
-	if (ll < 4 * w) {
-		close(fd);
-		return;
-	}
-	step = (iw << 16) / w;
-	if ((ih << 16) / h < step)
-		step = (ih << 16) / h;
-	x0 = ((iw << 16) - step * w) / 2;
-	y0 = ((ih << 16) - step * h) / 2;
-	for (y = 0; y < h; y++) {
-		long sy = y0 + step * y, py = sy >> 16, fy = sy >> 8 & 255, d = py + 1 < ih ? iw : 0;
-		for (x = 0; x < w; x++) {
-			long sx = x0 + step * x, a = sx >> 16, fx = sx >> 8 & 255, k = a + 1 < iw, g, b;
-			unsigned char *p = im + 4 + py * iw + a;
-			g = ((p[0] * (256 - fx) + p[k] * fx) * (256 - fy) + (p[d] * (256 - fx) + p[d + k] * fx) * fy) >> 16;
-			b = g * 274 >> 8;
-			px = (unsigned int)(g * 246 >> 8) << var[8] | (unsigned int)g << var[11] | (unsigned int)(b > 255 ? 255 : b) << var[14];
-			memcpy(line + 4 * x, &px, 4);
-		}
-		if (pwrite(fd, line, 4 * w, y * (long)ll) < 0)
+	for (y = 0; y < s.h; y++) {
+		picture_line(&im, &s, y, line);
+		if (pwrite(s.fd, line, 4 * s.w, y * s.line) < 0)
 			break;
 	}
-	var[21] = 128;
-	ioctl(fd, 0x4601, var);
-	close(fd);
+	screen_show(&s);
+	close(s.fd);
 }
 
 static void console(void)

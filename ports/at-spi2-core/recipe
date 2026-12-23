@@ -1,0 +1,10 @@
+. "$RECIPE/../common.sh"
+name=at-spi2-core
+version=2.62.2
+desc="Accessibility for desktop programs"
+depends="glib dbus"
+makedepends="binutils gcc gnumake linux-headers glibc-dev meson ninja pkgconf glib-dev dbus-dev libxml2-dev python"
+devdepends="glib-dev dbus-dev"
+source="https://download.gnome.org/sources/at-spi2-core/2.62/at-spi2-core-$version.tar.xz"
+sha256sums="7ce81820ddf873b8d930177e0790f730f60d22d8e0acee9ba8f75d8202598de3"
+options="-Dintrospection=disabled -Dx11=disabled -Dgtk2_atk_adaptor=false -Duse_systemd=false -Ddocs=false -Ddbus_daemon=/usr/bin/dbus-daemon"

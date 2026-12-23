@@ -1,0 +1,10 @@
+. "$RECIPE/../common.sh"
+name=libxdamage
+version=1.1.7
+desc="X11 damage extension"
+depends="libxfixes"
+makedepends="binutils gcc gnumake linux-headers glibc-dev meson ninja pkgconf xorgproto libxfixes-dev"
+devdepends="libxfixes-dev"
+source="https://www.x.org/releases/individual/lib/libXdamage-$version.tar.xz"
+sha256sums="127067f521d3ee467b97bcb145aeba1078e2454d448e8748eb984d5b397bde24"
+dir=libXdamage-$version
