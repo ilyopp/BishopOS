@@ -21,3 +21,17 @@ cameras, the game controllers and the brightness of the backlight; `dialout` has
 
 Disks carry their model, serial number and file system (`ID_FS_TYPE`, `ID_FS_LABEL`, `ID_FS_UUID`),
 which is what `udisks2` needs to offer them in a file manager.
+
+## Hardware the kernel knows
+
+| Part | Drivers |
+|---|---|
+| Disks | NVMe, SATA, USB sticks and disks, eMMC, SD card readers (SDHCI and Realtek), Intel VMD |
+| Graphics | AMD (`amdgpu`, `radeon`), Intel (`i915`, `xe`), NVIDIA (`nouveau` only), virtual machines |
+| Wi-Fi | Intel, Realtek (`rtw88`, `rtw89`), MediaTek, Qualcomm Atheros, Broadcom |
+| Ethernet | Intel (`e1000e`, `igc`), Realtek, Broadcom |
+| Input | USB, PS/2, Bluetooth, laptop touchpads on I2C (AMD and Intel) |
+| Sound | HD Audio and USB. Not yet: recent Intel laptops that need Sound Open Firmware |
+
+A driver in this list is built into the kernel; it does not mean that every model was tried on a real computer.
+When the screen stays black, choose `basic graphics` in the boot menu.
