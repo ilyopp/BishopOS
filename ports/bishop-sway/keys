@@ -7,7 +7,14 @@ light() {
 	[ $next -gt 100 ] && next=100
 	power brightness $next
 }
+volume() {
+	wpctl "$@"
+	[ -p "$XDG_RUNTIME_DIR/bishop-bar" ] && echo 1<> "$XDG_RUNTIME_DIR/bishop-bar"
+}
 case $1 in
+sound+) volume set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 5%+ ;;
+sound-) volume set-volume @DEFAULT_AUDIO_SINK@ 5%- ;;
+mute) volume set-mute @DEFAULT_AUDIO_SINK@ toggle ;;
 lock) exec swaylock -f -i /usr/share/backgrounds/bishop/dark.png ;;
 light+) light + ;;
 light-) light - ;;

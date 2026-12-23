@@ -1,4 +1,7 @@
 #!/bin/sh
+wake=$XDG_RUNTIME_DIR/bishop-bar
+[ -p "$wake" ] || mkfifo -m 600 "$wake"
+exec 3<> "$wake"
 while :; do
 	text=
 	for b in /sys/class/power_supply/*; do
@@ -7,5 +10,5 @@ while :; do
 	vol=$(wpctl get-volume @DEFAULT_AUDIO_SINK@ 2> /dev/null)
 	case $vol in *MUTED*) text="${text}muted   " ;; *.*) v=${vol#*.}; case $vol in *1.*) v=100 ;; esac; text="${text}sound ${v#0} %%   " ;; esac
 	date "+$text%d/%m   %H:%M"
-	sleep 5
+	read -t 5 -r _ <&3
 done
