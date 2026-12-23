@@ -2,8 +2,10 @@
 name=libdrm
 version=2.4.134
 desc="Kernel graphics interface"
-depends="glibc"
-makedepends="binutils gcc gnumake linux-headers glibc-dev meson ninja pkgconf"
+depends="glibc libpciaccess"
+makedepends="binutils gcc gnumake linux-headers glibc-dev meson ninja pkgconf libpciaccess-dev"
 source="https://distfiles.alpinelinux.org/distfiles/edge/libdrm-libdrm-$version.tar.gz"
 sha256sums="28af861f62e7a2c3a48c5ff2ad4d01cf440a419f7f877de5caa7f73d3afa5367"
-options="-Dintel=disabled -Dman-pages=disabled -Dvalgrind=disabled -Dcairo-tests=disabled -Dtests=false"
+release=2
+devdepends="libpciaccess-dev"
+options="-Dintel=enabled -Dman-pages=disabled -Dvalgrind=disabled -Dcairo-tests=disabled -Dtests=false"

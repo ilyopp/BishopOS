@@ -1,0 +1,9 @@
+. "$RECIPE/../common.sh"
+name=libpciaccess
+version=0.19.1
+desc="Access to PCI devices"
+depends="glibc hwdata"
+makedepends="binutils gcc gnumake linux-headers glibc-dev meson ninja pkgconf"
+source="https://www.x.org/releases/individual/lib/libpciaccess-0.19.1.tar.xz"
+sha256sums="4fe577ca49bc019a6a7d2250ce17c1b9be50d8e3035959dd51f8c2cf900ebe49"
+options="-Dzlib=disabled -Dpci-ids=/usr/share/hwdata"

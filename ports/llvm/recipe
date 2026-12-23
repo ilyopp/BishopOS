@@ -28,6 +28,7 @@ finish() {
 	mkdir -p "$PKG.libs/usr/lib"
 	mv usr/lib/libLLVM*.so.* "$PKG.libs/usr/lib/"
 	rm -rf usr/share/man usr/share/doc usr/lib/libLLVM[A-Z]*.a usr/lib/libclang[A-Z]*.a
+	sed -i '/_cmake_import_check_files_for_.*\.a"/d' usr/lib/cmake/llvm/LLVMExports*.cmake usr/lib/cmake/clang/ClangTargets*.cmake
 	find . "$PKG.libs" -type f | while read -r f; do
 		[ "$(head -c 4 "$f" | od -An -tx1)" = ' 7f 45 4c 46' ] || continue
 		case $f in *.o) ;; *.so*) strip --strip-unneeded "$f" ;; *) strip "$f" ;; esac

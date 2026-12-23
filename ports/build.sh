@@ -1,4 +1,5 @@
 #!/bin/sh
+{
 set -e
 umask 022
 ports=$(cd "$(dirname "$0")" && pwd)
@@ -71,3 +72,5 @@ for port; do
 	fi
 	rm -rf "$root"
 done
+exit
+}

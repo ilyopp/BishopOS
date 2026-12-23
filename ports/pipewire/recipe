@@ -4,6 +4,6 @@ version=1.6.12
 desc="Sound and screen sharing server"
 depends="alsa-lib dbus glib eudev ncurses"
 makedepends="binutils gcc gnumake linux-headers glibc-dev meson ninja pkgconf alsa-lib-dev dbus-dev glib-dev eudev-dev ncurses-dev python"
-source="https://gitlab.freedesktop.org/PipeWire/pipewire/-/archive/$version/pipewire-$version.tar.gz"
+source="https://distfiles.alpinelinux.org/distfiles/edge/pipewire-$version.tar.gz"
 sha256sums="73dd5d5c7e67993d33de0930df5189bd5cb8883d8e3c81ab7866b1370f029eb3"
 options="-Dtests=disabled -Dexamples=disabled -Dman=disabled -Ddocs=disabled -Dgstreamer=disabled -Dlibsystemd=disabled -Dlogind=disabled -Dselinux=disabled -Dpipewire-alsa=enabled -Dpipewire-jack=disabled -Djack=disabled -Dalsa=enabled -Dbluez5=disabled -Dv4l2=enabled -Dlibcamera=disabled -Dsndfile=disabled -Dlibpulse=disabled -Dvulkan=disabled -Dsdl2=disabled -Dreadline=disabled -Davahi=disabled -Dx11=disabled -Dlibusb=disabled -Droc=disabled -Dlv2=disabled -Decho-cancel-webrtc=disabled -Draop=disabled -Dopus=disabled -Dflatpak=disabled -Dsession-managers=[] -Dudevrulesdir=/usr/lib/udev/rules.d -Dgsettings=disabled -Drlimits-install=false -Dffmpeg=disabled -Dpw-cat=disabled"

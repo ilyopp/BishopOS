@@ -1,4 +1,5 @@
 #!/bin/sh
+{
 set -e
 ports=$(cd "$(dirname "$0")" && pwd)
 repo=${BISHOP_WORK:-$HOME/.cache/bishop}/repo
@@ -29,3 +30,5 @@ need() {
 }
 
 need "$@"
+exit
+}

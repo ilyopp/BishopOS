@@ -10,7 +10,7 @@ split=
 build() {
 	enter
 	export CFLAGS= CXXFLAGS= LDFLAGS=
-	for target in spirv-mesa3d- spirv64-mesa3d-; do
+	for target in spirv32-unknown-unknown spirv64-unknown-unknown spirv32-unknown-vulkan spirv64-unknown-vulkan; do
 		CC=clang CXX=clang++ cmake -S libclc -B build-$target -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr \
 			-DLLVM_DEFAULT_TARGET_TRIPLE=$target -DLLVM_CONFIG=/usr/bin/llvm-config -DLLVM_SPIRV=/usr/bin/llvm-spirv \
 			-DLLVM_INCLUDE_TESTS=OFF
@@ -19,7 +19,7 @@ build() {
 }
 package() {
 	top
-	for target in spirv-mesa3d- spirv64-mesa3d-; do
+	for target in spirv32-unknown-unknown spirv64-unknown-unknown spirv32-unknown-vulkan spirv64-unknown-vulkan; do
 		DESTDIR="$PKG" cmake --install build-$target
 	done
 }
