@@ -438,6 +438,8 @@ static int graphical(char *name, size_t size)
 			dots -= dots > 0;
 		} else if (c == '\r' || c == '\n') {
 			int ok;
+			if (!len && !account_open(users[user]))
+				continue;
 			pass[len] = 0;
 			ok = getpwnam(users[user]) && (account_open(users[user]) || account_check(users[user], pass));
 			memset(pass, 0, sizeof pass);

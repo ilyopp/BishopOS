@@ -160,7 +160,10 @@ void menu(void)
 		}
 go:
 		{
-			const char *err = start(&entries[sel]);
+			const char *err;
+			con_at(con_rows - 1, 1);
+			con_text("Starting, please wait                         ", 1);
+			err = start(&entries[sel]);
 			con_clear();
 			center(con_rows / 2 - 1, entries[sel].title, 1);
 			center(con_rows / 2, err ? err : "It did not start", 0);
