@@ -9,7 +9,7 @@
 
 struct canvas {
 	unsigned int *px;
-	long w, h;
+	long w, h, from, to;
 };
 
 struct font {
@@ -227,7 +227,7 @@ static void ui_fill(struct canvas *c, unsigned int ink, float alpha)
 		y0 = ui_shape.y[i] < y0 ? ui_shape.y[i] : y0;
 		y1 = ui_shape.y[i] > y1 ? ui_shape.y[i] : y1;
 	}
-	if (!ui_shape.n || x0 < -4096 || y0 < -4096 || x1 > 12288 || y1 > 12288 || x1 - x0 > 2048 || y1 - y0 > 2048)
+	if (!ui_shape.n || y1 < c->from || y0 > c->to || x0 < -4096 || y0 < -4096 || x1 > 12288 || y1 > 12288 || x1 - x0 > 2048 || y1 - y0 > 2048)
 		return;
 	left = (long)x0 - 1;
 	top = (long)y0 - 1;
@@ -280,7 +280,7 @@ static void ui_fill(struct canvas *c, unsigned int ink, float alpha)
 		float sum = 0;
 		for (x = 0; x < w; x++) {
 			sum += acc[y * w + x];
-			if (left + x >= 0 && left + x < c->w && top + y >= 0 && top + y < c->h)
+			if (left + x >= 0 && left + x < c->w && top + y >= c->from && top + y < c->to)
 				ui_blend(c->px + (top + y) * c->w + left + x, ink, (sum < 0 ? -sum : sum) * alpha);
 		}
 	}
@@ -311,8 +311,8 @@ static void ui_box(struct canvas *c, float x, float y, float w, float h, float r
 {
 	long i, j, x0 = (long)x - 2, x1 = (long)(x + w) + 3, y0 = (long)y - 2, y1 = (long)(y + h) + 3;
 	x0 = x0 < 0 ? 0 : x0;
-	y0 = y0 < 0 ? 0 : y0;
-	for (j = y0; j < y1 && j < c->h; j++)
+	y0 = y0 < c->from ? c->from : y0;
+	for (j = y0; j < y1 && j < c->to; j++)
 		for (i = x0; i < x1 && i < c->w; i++) {
 			float dx = fabsf(i + 0.5f - x - w / 2) - w / 2 + r, dy = fabsf(j + 0.5f - y - h / 2) - h / 2 + r, d;
 			if (dx > 0 && dy > 0)
@@ -337,8 +337,8 @@ static void ui_stroke(struct canvas *c, const float *p, int n, float width, unsi
 		y1 = p[2 * k + 1] > y1 ? p[2 * k + 1] : y1;
 	}
 	x0 = x0 - width - 1 < 0 ? 0 : x0 - width - 1;
-	y0 = y0 - width - 1 < 0 ? 0 : y0 - width - 1;
-	for (j = (long)y0; j < c->h && j <= y1 + width + 1; j++)
+	y0 = y0 - width - 1 < c->from ? c->from : y0 - width - 1;
+	for (j = (long)y0; j < c->to && j <= y1 + width + 1; j++)
 		for (i = (long)x0; i < c->w && i <= x1 + width + 1; i++) {
 			best = 1e9f;
 			for (k = 0; k + 1 < n; k++) {
@@ -356,7 +356,7 @@ static void ui_stroke(struct canvas *c, const float *p, int n, float width, unsi
 		}
 }
 
-static void ui_arc(struct canvas *c, float x, float y, float r, float from, float to, float width, unsigned int ink)
+static void ui_arc(struct canvas *c, float x, float y, float r, float from, float to, float width, unsigned int ink, float alpha)
 {
 	float p[34];
 	int i;
@@ -364,5 +364,5 @@ static void ui_arc(struct canvas *c, float x, float y, float r, float from, floa
 		p[2 * i] = x + r * cosf(from + (to - from) * i / 16);
 		p[2 * i + 1] = y + r * sinf(from + (to - from) * i / 16);
 	}
-	ui_stroke(c, p, 17, width, ink, 1);
+	ui_stroke(c, p, 17, width, ink, alpha);
 }

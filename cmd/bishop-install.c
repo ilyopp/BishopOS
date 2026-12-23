@@ -46,7 +46,7 @@ static const struct desk {
 	{ "none", "None: the text console", "", 4096 },
 	{ "KDE Plasma", "KDE Plasma: windows, menus and a settings panel (from Alpine, needs a network)", "bishop-desktop kde", 12288 },
 	{ "Hyprland", "Hyprland: tiling windows with animations (from Alpine, needs a network)", "bishop-desktop hyprland", 12288 },
-	{ "Sway", "Sway: made by Bishop, light, tiling windows, with Firefox", "bpk -y install bishop-sway mesa firefox", 8192 },
+	{ "Sway", "Sway: light, tiling windows, set up by Bishop, with Firefox", "bpk -y install bishop-sway mesa firefox", 8192 },
 };
 #define NEXTRA (int)(sizeof extras / sizeof *extras)
 

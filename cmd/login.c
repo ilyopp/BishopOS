@@ -73,7 +73,7 @@ static struct {
 	struct picture im;
 	unsigned int *px, *base;
 	char fb[128];
-	int up, vt, mouse, seen, held, list;
+	int up, vt, mouse, power, links, seen, held, list, fading, news, fresh;
 	float x, y;
 } view;
 static struct {
@@ -208,7 +208,7 @@ static int look(void)
 	greet_size(&view.s, view.px);
 	view.x = view.x < view.s.w ? view.x : view.s.w - 1;
 	view.y = view.y < view.s.h ? view.y : view.s.h - 1;
-	view.up = 1;
+	view.up = view.fresh = 1;
 	return 0;
 }
 
@@ -236,9 +236,12 @@ static void show(float left, float top, float wide, float high)
 		ui_shape.n = 7;
 		ui_fill(&greet.c, shade(&view.s, 245), 1);
 	}
-	for (i = y; w > 0 && i < h; i++)
-		if (pwrite(view.s.fd, view.px + i * view.s.w + x, 4 * w, i * view.s.line + 4 * x) < 0)
-			break;
+	if (4 * (x + w) == view.s.line && h - y > 1)
+		pwrite(view.s.fd, view.px + y * view.s.w, (h - y) * view.s.line, y * view.s.line);
+	else
+		for (i = y; w > 0 && i < h; i++)
+			if (pwrite(view.s.fd, view.px + i * view.s.w + x, 4 * w, i * view.s.line + 4 * x) < 0)
+				break;
 	for (i = 0; view.seen && i < 2 * CURSOR && cy + i < view.s.h; i++)
 		memcpy(view.px + (cy + i) * view.s.w + cx, under + 2 * CURSOR * i, n * 4);
 }
@@ -254,14 +257,20 @@ static void spot(float x, float y, float w, float h, int code)
 	spots[nspots++].code = code;
 }
 
-static void draw(int len, int note)
+static void draw(int len, int note, int full)
 {
 	static const float down[] = { -6, -3, 0, 3, 6, -3 }, tip[] = { 9, -11, 9, -4.5f, 2.5f, -4.5f }, stem[] = { 0, -11, 0, -2 };
 	float x = greet.wide * 0.103f, y = (greet.high - 1080) / 2, end = greet.high - 90, right = greet.wide - 94, w;
 	char map[32];
 	unsigned char leds = 0;
 	int i, open = account_open(users[user]);
-	memcpy(view.px, view.base, view.s.w * view.s.h * 4);
+	full |= view.fading;
+	greet.fade = greet_ease(MOVE_IN);
+	view.fading = greet.fade < 1;
+	full |= view.fading;
+	greet.c.from = full ? 0 : (long)((y + 618) * greet.k);
+	greet.c.to = full ? view.s.h : (long)((y + 700) * greet.k);
+	memcpy(view.px + greet.c.from * view.s.w, view.base + greet.c.from * view.s.w, view.s.w * (greet.c.to - greet.c.from) * 4);
 	nspots = 0;
 	if (!note && ioctl(0, 0x4B64, &leds) == 0 && leds & 4)
 		note = NOTE_CAPS;
@@ -309,8 +318,18 @@ static void draw(int len, int note)
 			spot(x, top + 5 + 44 * i, most, 44, KEY_DESKTOP + i);
 		}
 	}
-	show(0, 0, view.s.w, view.s.h);
-	screen_show(&view.s);
+	if (full)
+		show(0, 0, view.s.w, view.s.h);
+	else
+		show((x - 20) * greet.k, (y + 620) * greet.k, 470 * greet.k, 78 * greet.k);
+	greet.c.from = 0;
+	greet.c.to = view.s.h;
+	if (view.fresh) {
+		screen_show(&view.s);
+		if (view.fading)
+			greet_move(MOVE_IN);
+	}
+	view.fresh = 0;
 }
 
 static int moved(void)
@@ -352,6 +371,10 @@ static void leave(void)
 		close(view.s.fd);
 	if (view.mouse >= 0)
 		close(view.mouse);
+	if (view.power >= 0)
+		close(view.power);
+	if (view.links >= 0)
+		close(view.links);
 	view.up = 0;
 	ioctl(0, 0x4B3A, 0);
 	tcsetattr(0, TCSAFLUSH, &cooked);
@@ -402,15 +425,20 @@ static int special(void)
 	return c == 'A' ? KEY_UP : c == 'B' ? KEY_DOWN : KEY_NONE;
 }
 
-static int event(void)
+static int event(int wait)
 {
-	struct pollfd p[2] = { { 0, POLLIN, 0 }, { view.mouse, POLLIN, 0 } };
-	int c;
-	if (poll(p, 2, 500) <= 0)
+	struct pollfd p[4] = { { 0, POLLIN, 0 }, { view.mouse, POLLIN, 0 }, { view.power, POLLIN, 0 }, { view.links, POLLIN, 0 } };
+	int c, i;
+	if (poll(p, 4, wait) <= 0)
 		return KEY_NONE;
+	for (i = 2; i < 4; i++)
+		if (p[i].revents) {
+			greet_drain(p[i].fd);
+			view.news = 1;
+		}
 	if (p[0].revents)
 		return (c = key(0)) == 27 ? special() : c ? c : KEY_NONE;
-	return moved();
+	return p[1].revents ? moved() : KEY_NONE;
 }
 
 static int graphical(char *name, size_t size)
@@ -420,7 +448,7 @@ static int graphical(char *name, size_t size)
 	size_t len = 0;
 	static const int stops[] = { SIGTERM, SIGHUP, SIGINT, SIGQUIT, SIGPIPE, SIGSEGV, SIGBUS, SIGABRT, SIGFPE, SIGILL };
 	int mode, dirty = 1, here, c, dots = 0, i, note = NOTE_NONE;
-	long minute = -1;
+	long minute = -1, sensed = 0, busy = 0, until;
 	if (!isatty(0) || ioctl(0, 0x4B3B, &mode) < 0 || access("/etc/session", R_OK) < 0)
 		return 0;
 	ioctl(0, 0x4B3A, 0);
@@ -442,6 +470,8 @@ static int graphical(char *name, size_t size)
 	view.x = view.s.w / 2;
 	view.y = view.s.h / 2;
 	view.mouse = open("/dev/input/mice", O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+	view.power = greet_power();
+	view.links = greet_links();
 	for (i = 0; i < (int)(sizeof stops / sizeof *stops); i++)
 		signal(stops[i], quit);
 	raw = cooked;
@@ -452,6 +482,7 @@ static int graphical(char *name, size_t size)
 	tcsetattr(0, TCSAFLUSH, &raw);
 	ioctl(0, 0x4B3A, 1);
 	here = view.vt = current_vt();
+	greet_move(MOVE_IN);
 	for (;;) {
 		char fb[128];
 		long now = time(NULL) / 60;
@@ -466,12 +497,20 @@ static int graphical(char *name, size_t size)
 		}
 		if (vt == view.vt && (vt != here || now != minute))
 			dirty = 1;
+		view.fresh |= vt != here;
 		here = vt;
 		minute = now;
-		if (dirty && view.up && vt == view.vt)
-			draw(dots, note);
+		if (view.news)
+			busy = greet_now() + 5000;
+		if (view.news || greet_now() > sensed) {
+			dirty |= greet_sense();
+			sensed = greet_now() + (greet_now() < busy ? 1000 : 30000);
+		}
+		view.news = 0;
+		if ((dirty || greet_busy()) && view.up && vt == view.vt)
+			draw(dots, note, dirty);
 		dirty = 0;
-		if ((c = event()) == KEY_NONE)
+		if ((c = event(greet_busy() ? 12 : 500)) == KEY_NONE)
 			continue;
 		if (c < 0) {
 			leave();
@@ -524,16 +563,22 @@ static int graphical(char *name, size_t size)
 				leave();
 				return 1;
 			}
-			if (view.up)
-				draw(0, NOTE_WRONG);
-			sleep(3);
+			greet_move(MOVE_SHAKE);
+			for (i = 1, until = greet_now() + 3000; greet_now() < until; i = 0) {
+				if (view.up && (i || greet_busy()) && current_vt() == view.vt)
+					draw(0, NOTE_WRONG, i);
+				poll(NULL, 0, greet_busy() ? 12 : 100);
+			}
 			tcsetattr(0, TCSAFLUSH, &raw);
 			while (view.mouse >= 0 && read(view.mouse, last, sizeof last) > 0)
 				;
 			note = NOTE_WRONG;
 		} else if (c >= 32 && c < 256 && len + 1 < sizeof pass) {
 			pass[len++] = c;
-			dots += (c & 0xc0) != 0x80;
+			if ((c & 0xc0) != 0x80) {
+				dots++;
+				greet_move(MOVE_DOT);
+			}
 		}
 	}
 }

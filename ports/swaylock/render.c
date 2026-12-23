@@ -1,3 +1,4 @@
+#include <poll.h>
 #include <wayland-client.h>
 #include "log.h"
 #include "loop.h"
@@ -33,16 +34,43 @@ static const unsigned int *back(long w, long h)
 	return backs[i].px;
 }
 
-static void tick(void *data)
+static int late;
+
+static void check(void *data)
+{
+	late--;
+	if (greet_sense())
+		damage_state(data);
+}
+
+static void news(int fd, short mask, void *data)
 {
 	struct swaylock_state *state = data;
-	loop_add_timer(state->eventloop, (60 - time(NULL) % 60) * 1000 + 50, tick, state);
-	damage_state(state);
+	(void)mask;
+	greet_drain(fd);
+	if (greet_sense())
+		damage_state(state);
+	if (late <= 0) {
+		late = 2;
+		loop_add_timer(state->eventloop, 1000, check, state);
+		loop_add_timer(state->eventloop, 4000, check, state);
+	}
+}
+
+static void tick(void *data)
+{
+	static long minute;
+	struct swaylock_state *state = data;
+	loop_add_timer(state->eventloop, (30 - time(NULL) % 30) * 1000 + 50, tick, state);
+	if (greet_sense() || time(NULL) / 60 != minute)
+		damage_state(state);
+	minute = time(NULL) / 60;
 }
 
 static void setup(struct swaylock_state *state)
 {
 	static int ready;
+	int fd;
 	if (ready++)
 		return;
 	screen.var[8] = 16;
@@ -51,7 +79,13 @@ static void setup(struct swaylock_state *state)
 	picture_read(&picture, BACKDROP);
 	if (greet_open() < 0)
 		swaylock_log(LOG_ERROR, "The font of the lock screen is missing");
-	loop_add_timer(state->eventloop, (60 - time(NULL) % 60) * 1000 + 50, tick, state);
+	greet_sense();
+	greet_move(MOVE_IN);
+	if ((fd = greet_power()) >= 0)
+		loop_add_fd(state->eventloop, fd, POLLIN, news, state);
+	if ((fd = greet_links()) >= 0)
+		loop_add_fd(state->eventloop, fd, POLLIN, news, state);
+	loop_add_timer(state->eventloop, (30 - time(NULL) % 30) * 1000 + 50, tick, state);
 }
 
 static void draw(struct swaylock_state *state, struct pool_buffer *buffer)
@@ -61,8 +95,9 @@ static void draw(struct swaylock_state *state, struct pool_buffer *buffer)
 	const unsigned int *base;
 	const char *c;
 	struct passwd *pw;
-	float x, y;
-	int dots = 0;
+	static int asked, typed, wrong;
+	float x, y, p, in;
+	int dots = 0, ask, bad = state->auth_state == AUTH_STATE_INVALID;
 	screen.w = buffer->width;
 	screen.h = buffer->height;
 	if ((base = back(screen.w, screen.h)))
@@ -72,17 +107,30 @@ static void draw(struct swaylock_state *state, struct pool_buffer *buffer)
 	greet_size(&screen, px);
 	x = greet.wide * 0.103f;
 	y = (greet.high - 1080) / 2;
-	greet_status();
 	for (c = state->password.buffer; c < state->password.buffer + state->password.len; c++)
 		dots += (*c & 0xc0) != 0x80;
-	if (!dots && state->input_state == INPUT_STATE_IDLE && state->auth_state == AUTH_STATE_IDLE) {
-		greet_clock(x, y + 560, 190, 34);
+	ask = dots || state->input_state != INPUT_STATE_IDLE || state->auth_state != AUTH_STATE_IDLE;
+	if (ask != asked)
+		greet_move(MOVE_ASK);
+	if (dots > typed)
+		greet_move(MOVE_DOT);
+	if (bad && !wrong)
+		greet_move(MOVE_SHAKE);
+	asked = ask;
+	typed = dots;
+	wrong = bad;
+	p = ask ? greet_ease(MOVE_ASK) : 1 - greet_ease(MOVE_ASK);
+	greet.fade = in = greet_ease(MOVE_IN);
+	greet_status();
+	greet_clock(x, y + 560 - 230 * p, 190 - 40 * p, 34 - 4 * p);
+	greet.fade = in * (1 - p);
+	if (p < 1)
 		greet_text(&greet.text, 18, x + 4, greet.high - 60, greet.w->unlock, 176);
-	} else {
+	greet.fade = in * p;
+	if (p > 0) {
 		pw = getpwuid(getuid());
-		greet_clock(x, y + 330, 150, 30);
-		greet_who(x, y + 560, pw ? pw->pw_name : "?", account_open, dots,
-			  state->auth_state == AUTH_STATE_INVALID ? NOTE_WRONG : state->xkb.caps_lock ? NOTE_CAPS : NOTE_NONE);
+		greet_who(x, y + 560 + 16 * (1 - p), pw ? pw->pw_name : "?", account_open, dots,
+			  bad ? NOTE_WRONG : state->xkb.caps_lock ? NOTE_CAPS : NOTE_NONE);
 	}
 	for (i = 0; i < size; i++)
 		px[i] |= 0xff000000;
@@ -94,6 +142,7 @@ static void framed(void *data, struct wl_callback *callback, uint32_t when)
 	(void)when;
 	wl_callback_destroy(callback);
 	surface->frame = NULL;
+	surface->dirty |= greet_busy();
 	render(surface);
 }
 
