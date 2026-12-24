@@ -303,9 +303,8 @@ dist: $(PKGDIR)/INDEX
 	@git diff --quiet HEAD && git fetch -q && [ "$$(git rev-parse HEAD)" = "$$(git rev-parse @{u})" ] || { echo "commit and push first"; exit 1; }
 	$(MAKE) test
 	rm -f build/release-root.img
-	$(MAKE) usb iso desktop-iso DISK=build/release-root.img
+	$(MAKE) usb iso DISK=build/release-root.img
 	$(call bootcheck,-drive file=$(ISO)$(comma)media=cdrom,the ISO)
-	$(call bootcheck,-drive file=$(DISO)$(comma)media=cdrom,the ISO with the desktop)
 	cp $(USB) out/usb-check.img
 	$(call bootcheck,-drive file=out/usb-check.img$(comma)format=raw,the USB image)
 	rm -f out/usb-check.img out/vars.fd
@@ -317,14 +316,13 @@ dist: $(PKGDIR)/INDEX
 	for p in $(UNPUBLISHED); do rm -f out/release/$$p-[0-9]*.bpk; done
 	build/rootfs/bin/bpk index out/release
 	build/rootfs/bin/bpk sign $(KEY) out/release
-	v=$$(cat recipes/VERSION); cp $(ISO) $(DIST)/bishop-$$v-x86_64.iso && cp $(DISO) $(DIST)/bishop-$$v-desktop-x86_64.iso && \
+	v=$$(cat recipes/VERSION); cp $(ISO) $(DIST)/bishop-$$v-x86_64.iso && \
 		xz -T0 -6 -c $(USB) > $(DIST)/bishop-$$v-x86_64.img.xz && \
 		git archive --prefix=bishop-$$v/ HEAD | xz -T0 -6 > $(DIST)/bishop-$$v-src.tar.xz && \
 		(cd $(DIST) && sha256sum bishop-* > SHA256SUMS)
 	build/rootfs/bin/bpk sign $(KEY) $(DIST)/SHA256SUMS
 	v=$$(cat recipes/VERSION); git fetch -q --tags; prev=$$(git tag --sort=-v:refname | head -1); \
 		{ echo "Bishop OS $$v."; echo; echo "- \`bishop-$$v-x86_64.iso\`: start it from a DVD, a virtual machine or a USB stick (dd), try Bishop, then install it with \`bishop-install\`."; \
-		  echo "- \`bishop-$$v-desktop-x86_64.iso\`: the same with the Sway desktop and Firefox on it, to install them without a network."; \
 		  echo "- \`bishop-$$v-x86_64.img.xz\`: the USB stick image (\`xz -d\`, then dd)."; \
 		  echo "- \`SHA256SUMS\` and its signature: \`sha256sum -c SHA256SUMS\`, and on Bishop \`bpk verify SHA256SUMS\`."; \
 		  echo "- Installed systems update with \`bpk upgrade\`."; echo; echo "Changes:"; \
