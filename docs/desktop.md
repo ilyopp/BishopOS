@@ -46,11 +46,16 @@ the disk appears in `/run/media/NAME`.
 
 ### Files
 
-A double click opens a picture in swayimg, a film or a song in mpv, a PDF in Firefox, a text in `bedit`, and extracts
+A double click opens a picture in swayimg, a film or a song in mpv, a PDF in Firefox, a text in [`bedit`](bedit.md), and extracts
 an archive (zip, 7z, rar, tar, iso) next to it. A right click on files offers "Extract here", "Compress" (a zip) and, on
 a folder, "Open a terminal here". ffmpeg decodes H.264 and most other formats, for Firefox too, with the graphics card
 when it can. The list is `/etc/xdg/bishop/mimeapps.list`; Thunar's "Open with" keeps your own choice in
 `~/.config/mimeapps.list`.
+
+### The system at a glance
+
+From the version after 0.11, `bpk install fastfetch`, then `fastfetch`: the Bishop logo in characters, the computer, and the number of packages `bpk`
+installed.
 
 ## Language
 
