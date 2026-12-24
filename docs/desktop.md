@@ -54,7 +54,7 @@ when it can. The list is `/etc/xdg/bishop/mimeapps.list`; Thunar's "Open with" k
 
 ### The system at a glance
 
-From the version after 0.11, `bpk install fastfetch`, then `fastfetch`: the Bishop logo in characters, the computer, and the number of packages `bpk`
+From version 0.11.1, `bpk install fastfetch`, then `fastfetch`: the Bishop logo in characters, the computer, and the number of packages `bpk`
 installed.
 
 ## Language
