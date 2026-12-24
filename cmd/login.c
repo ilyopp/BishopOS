@@ -161,6 +161,27 @@ static void find_desktops(void)
 	qsort(desktops, ndesktops, sizeof desktops[0], by_name);
 }
 
+static int runs(const char *command)
+{
+	static const char *const dirs[] = { "", "/bin/", "/usr/bin/", "/var/lib/bpk/bin/" };
+	char path[192];
+	int i, n = strcspn(command, " ");
+	for (i = *command != '/'; n && i < (*command == '/' ? 1 : 4); i++) {
+		snprintf(path, sizeof path, "%s%.*s", dirs[i], n, command);
+		if (access(path, X_OK) == 0)
+			return 1;
+	}
+	return 0;
+}
+
+static void usual(char *want, size_t size)
+{
+	find_desktops();
+	if (greet_line("/etc/session", want, size) && (!strcmp(want, TERMINAL) || runs(want)))
+		return;
+	snprintf(want, size, "%s", ndesktops ? desktops[0].exec : TERMINAL);
+}
+
 static void pick(const char *who, const char *exec)
 {
 	int i;
@@ -516,9 +537,9 @@ static int graphical(char *name, size_t size)
 		return 0;
 	ioctl(0, 0x4B3A, 0);
 	find_users();
-	find_desktops();
-	greet_line("/etc/session", want, sizeof want);
-	add_desktop(want, want);
+	usual(want, sizeof want);
+	if (strcmp(want, TERMINAL))
+		add_desktop(want, want);
 	add_desktop("Terminal", TERMINAL);
 	if (!nusers || tcgetattr(0, &cooked) < 0 || greet_open() < 0)
 		return 0;
@@ -661,7 +682,7 @@ static int graphical(char *name, size_t size)
 int main(void)
 {
 	struct timespec pause = { 3, 0 };
-	char name[64], arg0[64], rundir[32], *term = getenv("TERM"), *shell, *base;
+	char name[64], arg0[64], rundir[32], want[128], *term = getenv("TERM"), *shell, *base;
 	struct passwd *pw = NULL;
 	struct stat st;
 	int tries, n = 0, automatic, seen = 0;
@@ -731,6 +752,10 @@ int main(void)
 	put(&n, "LANG", "C.UTF-8");
 	if (seen)
 		put(&n, "BISHOP_SESSION", desktops[desktop].exec);
+	else if (automatic && access("/etc/session", R_OK) == 0) {
+		usual(want, sizeof want);
+		put(&n, "BISHOP_SESSION", want);
+	}
 	env[n] = NULL;
 	if (!seen || !strcmp(desktops[desktop].exec, TERMINAL))
 		motd();
