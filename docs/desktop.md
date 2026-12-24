@@ -30,7 +30,7 @@ it sees Bishop's accounts, devices ([devices](devices.md)), `/run` and `/home`.
     bpk install sway firefox           Sway as its makers ship it
     bpk install bishop-sway firefox    the same, plus Bishop's look and shortcuts
 
-`bishop-install` offers both on its "Desktop" line, without a network when the stick carries them (`make desktop-iso`).
+`bishop-install` offers both on its "Desktop" line.
 Bishop compiles them from their sources.
 
 Every desktop comes first as its makers ship it. What makes it work here is always added, in the package `desktop-base`:

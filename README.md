@@ -13,7 +13,6 @@ stable, light, and free to customize. `tcc` compiles C on the system itself.
     make run        # starts Bishop in QEMU
     make usb        # out/bishop-usb.img, to write to a USB stick and install on a PC
     make iso        # out/bishop.iso, the live system for a DVD, a virtual machine or a stick
-    make desktop-iso   # the same with the Sway desktop on it
 
 ## Desktop
 
