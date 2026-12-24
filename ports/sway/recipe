@@ -1,13 +1,23 @@
 . "$RECIPE/../common.sh"
 name=sway
 version=1.12
-release=2
+release=3
 desc="Tiling Wayland compositor"
-depends="wlroots pango cairo json-c pcre2 libinput"
+depends="wlroots pango cairo json-c pcre2 libinput desktop-base swaybg wmenu grim playerctl"
 makedepends="binutils gcc gnumake linux-headers glibc-dev meson ninja pkgconf wlroots-dev pango-dev cairo-dev json-c-dev pcre2-dev libinput-dev libevdev-dev wayland wayland-protocols eudev-dev libdrm-dev"
-source="https://github.com/swaywm/sway/archive/$version/sway-$version.tar.gz"
-sha256sums="29ca7caac960d13e02d8213418d91a5422c7c23102a283ceab944c57c5e1efcf"
+source="https://github.com/swaywm/sway/archive/$version/sway-$version.tar.gz bishop.conf digits sway-session post"
+sha256sums="29ca7caac960d13e02d8213418d91a5422c7c23102a283ceab944c57c5e1efcf SKIP SKIP SKIP SKIP"
 options="-Dman-pages=disabled -Dtray=disabled -Dgdk-pixbuf=disabled -Dsd-bus-provider=auto"
 prepare() {
-	sed -i 's/^Name=.*/Name=Sway (original settings)/' sway.desktop
+	sed -i 's/^Exec=.*/Exec=sway-session/' sway.desktop
+}
+package() {
+	top
+	DESTDIR="$PKG" ninja -C build install
+	install -Dm 644 "$SRC/bishop.conf" "$PKG/etc/sway/config.d/50-bishop.conf"
+	install -Dm 755 "$SRC/sway-session" "$PKG/usr/bin/sway-session"
+	install -Dm 644 "$SRC/post" "$PKG/usr/lib/bpk/post/sway"
+	for layout in fr be cz sk; do
+		install -Dm 644 "$SRC/digits" "$PKG/usr/share/sway/digits/$layout"
+	done
 }

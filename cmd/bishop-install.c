@@ -27,7 +27,7 @@
 enum { K_UP = 1000, K_DOWN, K_PGUP, K_PGDN, K_HOME, K_END, K_ESC };
 enum { L_WHOLE, L_HOME, L_CUSTOM, L_FREE };
 enum { S_NONE, S_FILE, S_PART };
-enum { D_NONE, D_KDE, D_HYPRLAND, D_SWAY };
+enum { D_NONE, D_KDE, D_HYPRLAND, D_SWAY_BISHOP, D_SWAY };
 
 static const char *const base_pkgs = "filesystem libc bsh utils bpk init ca-certificates bpk-keys tzdata linux";
 static const struct extra {
@@ -46,7 +46,8 @@ static const struct desk {
 	{ "none", "None: the text console", "", 4096 },
 	{ "KDE Plasma", "KDE Plasma: windows, menus and a settings panel (from Alpine, needs a network)", "bishop-desktop kde", 12288 },
 	{ "Hyprland", "Hyprland: tiling windows with animations (from Alpine, needs a network)", "bishop-desktop hyprland", 12288 },
-	{ "Sway", "Sway: light, tiling windows, set up by Bishop, with Firefox", "bpk -y install bishop-sway mesa firefox", 8192 },
+	{ "Sway, Bishop style", "Sway, Bishop style: the same with Bishop's look, shortcuts and lock screen", "bpk -y install bishop-sway firefox", 8192 },
+	{ "Sway", "Sway: light, tiling windows, as its makers ship it, with Firefox", "bpk -y install sway firefox", 8192 },
 };
 #define NEXTRA (int)(sizeof extras / sizeof *extras)
 
@@ -869,16 +870,16 @@ static void choose_packages(void)
 
 static void choose_desktop(void)
 {
-	static const int order[] = { D_NONE, D_SWAY };
-	char *items[2];
+	static const int order[] = { D_NONE, D_SWAY, D_SWAY_BISHOP };
+	char *items[3];
 	int i, r, cur = 0;
-	for (i = 0; i < 2; i++) {
+	for (i = 0; i < 3; i++) {
 		items[i] = (char *)desks[order[i]].what;
 		if (order[i] == c.desktop)
 			cur = i;
 	}
 	r = pick(access(DESKTOP "/INDEX", F_OK) ? "Desktop  (downloaded during the installation, needs a network)" :
-		 "Desktop  (Sway is on this stick)", items, 2, cur, 0);
+		 "Desktop  (Sway is on this stick)", items, 3, cur, 0);
 	if (r >= 0)
 		c.desktop = order[r];
 }
@@ -1318,7 +1319,7 @@ static int install(void)
 			return failed("Setting a password failed");
 	}
 	if (c.desktop) {
-		int bad, here = c.desktop == D_SWAY && access(DESKTOP "/INDEX", F_OK) == 0;
+		int bad, here = c.desktop >= D_SWAY_BISHOP && access(DESKTOP "/INDEX", F_OK) == 0;
 		step(here ? "Installing the desktop (a few minutes)" : "Downloading and installing the desktop (several minutes)");
 		mkdir(T "/proc", 0755);
 		mkdir(T "/sys", 0755);
@@ -1327,7 +1328,7 @@ static int install(void)
 		      mount("tmpfs", T "/run", "tmpfs", 0, "mode=755") < 0 ||
 		      (c.net != 1 && access("/etc/resolv.conf", F_OK) == 0 && sh("cp /etc/resolv.conf " T "/etc/resolv.conf")) ||
 		      (here && (mkdir(T "/run/desktop", 0755) < 0 || mount(DESKTOP, T "/run/desktop", NULL, MS_BIND, NULL) < 0));
-		snprintf(cmd, sizeof cmd, "chroot " T " %s", here ? "bpk -R /run/desktop -y install bishop-sway mesa firefox" : desks[c.desktop].add);
+		snprintf(cmd, sizeof cmd, "chroot " T " %s%s", here ? "bpk -R /run/desktop" : "", desks[c.desktop].add + (here ? 3 : 0));
 		bad = bad || sh(cmd);
 		if (here)
 			umount2(T "/run/desktop", MNT_DETACH);

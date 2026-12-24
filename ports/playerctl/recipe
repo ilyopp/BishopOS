@@ -1,0 +1,10 @@
+. "$RECIPE/../common.sh"
+name=playerctl
+version=2.4.1
+desc="Play, pause and next for media keys"
+depends="glib"
+makedepends="binutils gcc gnumake linux-headers glibc-dev meson ninja pkgconf glib glib-dev python gettext"
+source="https://github.com/altdesktop/playerctl/archive/v$version/playerctl-$version.tar.gz"
+sha256sums="75957ad5071956f563542c7557af16a57e40b4a7f66bc9b6373d022ec5eef548"
+options="-Dgtk-doc=false -Dintrospection=false"
+split=

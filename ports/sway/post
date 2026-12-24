@@ -1,0 +1,3 @@
+[ -s /etc/session ] || echo sway-session > /etc/session
+[ -e /var/lib/login/last ] && sed -i 's/ sway$/ sway-session/' /var/lib/login/last
+:

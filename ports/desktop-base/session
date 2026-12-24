@@ -1,0 +1,43 @@
+#!/bin/sh
+if [ "$1" != in ]; then
+	exec dbus-run-session -- "$0" in "$@"
+fi
+export XDG_CURRENT_DESKTOP=$2
+shift 2
+read -r map < /etc/keymap 2> /dev/null || map=us
+variant=
+case $map in
+be-latin1) layout=be ;;
+colemak | dvorak) layout=us variant=$map ;;
+de_CH-latin1) layout=ch ;;
+de-latin1) layout=de ;;
+fr_CH-latin1) layout=ch variant=fr ;;
+uk) layout=gb ;;
+*) layout=$map ;;
+esac
+export XKB_DEFAULT_LAYOUT=$layout XKB_DEFAULT_VARIANT=$variant
+export XDG_CONFIG_DIRS=${XDG_CONFIG_DIRS:-/etc/xdg} XDG_SESSION_TYPE=wayland
+export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
+tries=0
+grep -qw nomodeset /proc/cmdline && tries=80
+for card in /sys/bus/pci/devices/*; do
+	read -r class < "$card/class" && read -r vendor < "$card/vendor" || continue
+	case $class-$vendor in
+	0x03*-0x1002 | 0x03*-0x8086 | 0x03*-0x10de)
+		while [ ! -e /dev/dri/renderD128 ] && [ $tries -lt 80 ]; do
+			sleep 0.1
+			tries=$((tries + 1))
+		done ;;
+	esac
+done
+[ -e /dev/dri/renderD128 ] || export WLR_RENDERER=pixman
+began=$(date +%s)
+"$@" && exit
+code=$?
+if [ "$WLR_RENDERER" != pixman ] && [ $(($(date +%s) - began)) -lt 10 ]; then
+	echo "The graphics card's driver failed, drawing with the processor"
+	export WLR_RENDERER=pixman
+	"$@"
+	exit
+fi
+exit $code

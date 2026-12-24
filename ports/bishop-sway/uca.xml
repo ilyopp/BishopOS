@@ -14,7 +14,7 @@
 	<name>Extract here</name>
 	<name xml:lang="fr">Extraire ici</name>
 	<unique-id>bishop-2</unique-id>
-	<command>/usr/lib/bishop-sway/archive extract %F</command>
+	<command>/usr/lib/desktop-base/archive extract %F</command>
 	<patterns>*.zip;*.7z;*.rar;*.tar;*.tar.*;*.tgz;*.txz;*.tbz2;*.tzst;*.iso;*.jar;*.cab;*.ZIP;*.RAR</patterns>
 	<other-files/>
 </action>
@@ -23,7 +23,7 @@
 	<name>Compress</name>
 	<name xml:lang="fr">Compresser</name>
 	<unique-id>bishop-3</unique-id>
-	<command>/usr/lib/bishop-sway/archive compress %d %N</command>
+	<command>/usr/lib/desktop-base/archive compress %d %N</command>
 	<patterns>*</patterns>
 	<directories/>
 	<audio-files/>

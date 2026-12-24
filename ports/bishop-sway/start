@@ -1,55 +1,12 @@
 #!/bin/sh
-own=${XDG_CONFIG_HOME:-$HOME/.config}/sway/config
+dir=${XDG_CONFIG_HOME:-$HOME/.config}/sway
+config=/etc/sway/bishop
+grep -qs /usr/lib/bishop-sway/ "$dir/config" && config=$dir/config
+[ -e "$dir/bishop" ] && config=$dir/bishop
 if [ "$1" = config ]; then
-	[ -e "$own" ] && { echo "$own already exists"; exit 1; }
-	mkdir -p "${own%/*}" && cp /etc/sway/bishop "$own" && echo "$own is yours: change it, then Super+Shift+C"
+	[ "$config" = /etc/sway/bishop ] || { echo "$config already exists"; exit 1; }
+	mkdir -p "$dir" && cp "$config" "$dir/bishop" && echo "$dir/bishop is yours: change it, then Super+Shift+C"
 	exit
 fi
-if [ "$1" != session ]; then
-	exec dbus-run-session -- "$0" session
-fi
-read -r map < /etc/keymap 2> /dev/null || map=us
-variant=
-case $map in
-be-latin1) layout=be ;;
-colemak | dvorak) layout=us variant=$map ;;
-de_CH-latin1) layout=ch ;;
-de-latin1) layout=de ;;
-fr_CH-latin1) layout=ch variant=fr ;;
-uk) layout=gb ;;
-*) layout=$map ;;
-esac
-export XKB_DEFAULT_LAYOUT=$layout XKB_DEFAULT_VARIANT=$variant
 export XDG_CONFIG_DIRS=/etc/xdg/bishop:${XDG_CONFIG_DIRS:-/etc/xdg}
-export XDG_CURRENT_DESKTOP=sway XDG_SESSION_TYPE=wayland
-export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
-tries=0
-grep -qw nomodeset /proc/cmdline && tries=80
-for card in /sys/bus/pci/devices/*; do
-	read -r class < "$card/class" && read -r vendor < "$card/vendor" || continue
-	case $class-$vendor in
-	0x03*-0x1002 | 0x03*-0x8086 | 0x03*-0x10de)
-		while [ ! -e /dev/dri/renderD128 ] && [ $tries -lt 80 ]; do
-			sleep 0.1
-			tries=$((tries + 1))
-		done ;;
-	esac
-done
-run() {
-	if [ -e "$own" ]; then
-		sway
-	else
-		sway -c /etc/sway/bishop
-	fi
-}
-[ -e /dev/dri/renderD128 ] || export WLR_RENDERER=pixman
-began=$(date +%s)
-run && exit
-code=$?
-if [ "$WLR_RENDERER" != pixman ] && [ $(($(date +%s) - began)) -lt 10 ]; then
-	echo "The graphics card's driver failed, drawing with the processor"
-	export WLR_RENDERER=pixman
-	run
-	exit
-fi
-exit $code
+exec /usr/lib/desktop-base/session sway sway -c "$config"

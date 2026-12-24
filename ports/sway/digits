@@ -1,0 +1,20 @@
+bindcode --no-warn $mod+10 workspace number 1
+bindcode --no-warn $mod+11 workspace number 2
+bindcode --no-warn $mod+12 workspace number 3
+bindcode --no-warn $mod+13 workspace number 4
+bindcode --no-warn $mod+14 workspace number 5
+bindcode --no-warn $mod+15 workspace number 6
+bindcode --no-warn $mod+16 workspace number 7
+bindcode --no-warn $mod+17 workspace number 8
+bindcode --no-warn $mod+18 workspace number 9
+bindcode --no-warn $mod+19 workspace number 10
+bindcode --no-warn $mod+Shift+10 move container to workspace number 1
+bindcode --no-warn $mod+Shift+11 move container to workspace number 2
+bindcode --no-warn $mod+Shift+12 move container to workspace number 3
+bindcode --no-warn $mod+Shift+13 move container to workspace number 4
+bindcode --no-warn $mod+Shift+14 move container to workspace number 5
+bindcode --no-warn $mod+Shift+15 move container to workspace number 6
+bindcode --no-warn $mod+Shift+16 move container to workspace number 7
+bindcode --no-warn $mod+Shift+17 move container to workspace number 8
+bindcode --no-warn $mod+Shift+18 move container to workspace number 9
+bindcode --no-warn $mod+Shift+19 move container to workspace number 10

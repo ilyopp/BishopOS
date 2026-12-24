@@ -1,0 +1,9 @@
+. "$RECIPE/../common.sh"
+name=wmenu
+version=0.2.0
+desc="Menu of programs, the one Sway uses by default"
+depends="wayland cairo pango libxkbcommon"
+makedepends="binutils gcc gnumake linux-headers glibc-dev meson ninja pkgconf wayland wayland-dev wayland-protocols cairo-dev pango-dev libxkbcommon-dev"
+source="wmenu-$version.tar.gz::https://codeberg.org/adnano/wmenu/archive/$version.tar.gz"
+sha256sums="b1b593a80310085a90bd349d458ffbcfacf875d74468ae4428bdf5692a671ef9"
+split=

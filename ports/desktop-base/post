@@ -1,0 +1,9 @@
+service enable seatd > /dev/null
+[ -p /run/svc/ctl ] && service start seatd > /dev/null
+while IFS=: read -r user _ id _; do
+	[ "$id" -ge 1000 ] && [ "$id" -lt 65534 ] && usermod -a -G audio,video "$user"
+done < /etc/passwd
+for c in poweroff reboot; do
+	grep -q "cmd $c\$" /etc/doas.conf || echo "permit nopass :video cmd $c" >> /etc/doas.conf
+done
+:

@@ -25,17 +25,34 @@ service, with KDE's own settings panel or `blueman-manager` under Hyprland.
 The desktop runs from the `alpine` source like any foreign program (see [packages](packages.md)):
 it sees Bishop's accounts, devices ([devices](devices.md)), `/run` and `/home`.
 
-## Bishop's own desktop
+## Sway
 
-    bpk install bishop-sway firefox
+    bpk install sway firefox           Sway as its makers ship it
+    bpk install bishop-sway firefox    the same, plus Bishop's look and shortcuts
 
-installs, from version 0.11, the desktop Bishop compiles and sets up itself. `bishop-install` offers it on its "Desktop"
-line, without a network when the stick carries it (`make desktop-iso`). It has Sway, a terminal, a launcher, sound, the lock screen,
-notifications and a file manager. It opens after the [login screen](users.md). The lock screen (Super+L) is swaylock with
-its drawing replaced by the page of the login screen: the time, then the password as soon as a key is pressed. Super+F1 lists its
-shortcuts and `bishop-sway config` gives you your own copy of the settings.
+`bishop-install` offers both on its "Desktop" line, without a network when the stick carries them (`make desktop-iso`).
+Bishop compiles them from their sources.
 
-The file manager (Super+E) has a trash, shows a picture for each image, and lists USB sticks and
+Every desktop comes first as its makers ship it. What makes it work here is always added, in the package `desktop-base`:
+the [login screen](users.md), the keyboard layout of `/etc/keymap`, the language, sound, notifications, USB sticks, the
+programs that open files, and the rights to use the sound and the screen. It carries no colours, no wallpaper of the
+desktop and no shortcuts, except the volume and brightness keys.
+
+| | Sway | Sway, Bishop style |
+|---|---|---|
+| Settings | `/etc/sway/config` | `/etc/sway/bishop` |
+| Your own copy | `~/.config/sway/config` | `~/.config/sway/bishop`, made by `bishop-sway config` |
+| Terminal, programs | Super+Return, Super+D | Super+Return, Super+D |
+| Leave | Super+Shift+E | Super+Escape: lock, suspend, restart, power off |
+| Help | `/etc/sway/config` | Super+F1 |
+
+With both installed, the login screen lets you choose each time. Bishop's additions to the first one are in
+`/etc/sway/config.d/50-bishop.conf`; keep the last line of `/etc/sway/config` in your own copy to have them too.
+
+The lock screen of the Bishop style (Super+L) is swaylock with its drawing replaced by the page of the login screen: the
+time, then the password as soon as a key is pressed.
+
+The file manager (`thunar`, Super+E in the Bishop style) has a trash, shows a picture for each image, and lists USB sticks and
 external disks as soon as they are plugged in: click one to open it, and use the eject button before
 you unplug it. Members of the `video` group may open and eject removable disks without a password.
 The computer's own disks stay reserved to administrators (the `wheel` group), who open them from a
@@ -47,9 +64,9 @@ the disk appears in `/run/media/NAME`.
 ### Files
 
 A double click opens a picture in swayimg, a film or a song in mpv, a PDF in Firefox, a text in [`bedit`](bedit.md), and extracts
-an archive (zip, 7z, rar, tar, iso) next to it. A right click on files offers "Extract here", "Compress" (a zip) and, on
+an archive (zip, 7z, rar, tar, iso) next to it. In the Bishop style, a right click on files offers "Extract here", "Compress" (a zip) and, on
 a folder, "Open a terminal here". ffmpeg decodes H.264 and most other formats, for Firefox too, with the graphics card
-when it can. The list is `/etc/xdg/bishop/mimeapps.list`; Thunar's "Open with" keeps your own choice in
+when it can. The list is `/etc/xdg/mimeapps.list`; Thunar's "Open with" keeps your own choice in
 `~/.config/mimeapps.list`.
 
 ### The system at a glance
