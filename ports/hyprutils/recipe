@@ -1,0 +1,10 @@
+. "$RECIPE/../common.sh"
+name=hyprutils
+version=0.14.5
+desc="Shared code of Hyprland"
+depends="glibc gcc-libs pixman"
+makedepends="binutils gcc gnumake linux-headers glibc-dev cmake ninja pkgconf pixman-dev"
+devdepends="pixman-dev"
+source="https://github.com/hyprwm/hyprutils/archive/v$version/hyprutils-$version.tar.gz"
+sha256sums="99003c2402a7be3a1bc0895e2b19cd9d177a5d995e42f649343245a4c49373cb"
+cmake_options="-DBUILD_TESTING=OFF"

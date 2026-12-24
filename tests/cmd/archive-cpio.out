@@ -40,3 +40,11 @@ d
 d/e
 cpio: archive: premature end
 2
+0
+600 2 1614834367 ../pass/f
+600 2 1614834367 ../pass/d/hard
+cpio: nothing-here: No such file or directory
+2
+cpio: ../absent: No such file or directory
+2
+       cpio -p [-0dmuv] [-R UID:GID] DIR < NAMES

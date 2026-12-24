@@ -1,0 +1,10 @@
+. "$RECIPE/../common.sh"
+name=aquamarine
+version=0.16.0
+desc="Screens, keyboards and graphics cards for Hyprland"
+depends="glibc gcc-libs hyprutils seatd libinput wayland libdrm mesa eudev libdisplay-info hwdata pixman"
+makedepends="binutils gcc gnumake linux-headers glibc-dev cmake ninja pkgconf hyprutils-dev hyprwayland-scanner pugixml seatd-dev libinput-dev wayland wayland-dev wayland-protocols libdrm-dev mesa-dev eudev-dev libdisplay-info-dev hwdata"
+devdepends="hyprutils-dev libdrm-dev"
+source="https://github.com/hyprwm/aquamarine/archive/v$version/aquamarine-$version.tar.gz"
+sha256sums="42339c3096c9de6582c0d71bc86b7e63334a3faf6a2b917d385ad093caf66c3c"
+cmake_options="-DBUILD_TESTING=OFF"

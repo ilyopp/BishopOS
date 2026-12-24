@@ -1,7 +1,7 @@
 . "$RECIPE/../common.sh"
 name=sway
 version=1.12
-release=3
+release=5
 desc="Tiling Wayland compositor"
 depends="wlroots pango cairo json-c pcre2 libinput desktop-base swaybg wmenu grim playerctl"
 makedepends="binutils gcc gnumake linux-headers glibc-dev meson ninja pkgconf wlroots-dev pango-dev cairo-dev json-c-dev pcre2-dev libinput-dev libevdev-dev wayland wayland-protocols eudev-dev libdrm-dev"

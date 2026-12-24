@@ -8,8 +8,9 @@ PORTS = os.path.dirname(os.path.abspath(__file__))
 NAMES = {
     "gnumake": "make", "ninja": "samurai", "python": "python3", "python-packaging": "py3-packaging",
     "mpfr": "mpfr4", "mpc": "mpc1", "wlroots": "wlroots0.20",
+    "abseil": "abseil-cpp", "lua55": "lua5.5", "python-jinja2": "py3-jinja2", "tomlplusplus": "toml++",
 }
-OWN = {"bishop-sway", "desktop-base", "wallpaper", "linux-headers"}
+OWN = {"bishop-sway", "desktop-base", "hyprland-plugins", "wallpaper", "linux-headers"}
 
 
 def key(version):

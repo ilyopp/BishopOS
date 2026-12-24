@@ -1,0 +1,8 @@
+. "$RECIPE/../common.sh"
+name=libogg
+version=1.3.6
+desc="Ogg files"
+depends="glibc"
+makedepends="binutils gcc gnumake linux-headers glibc-dev pkgconf"
+source="https://github.com/xiph/ogg/releases/download/v$version/libogg-$version.tar.xz"
+sha256sums="5c8253428e181840cd20d41f3ca16557a9cc04bad4a3d04cce84808677fa1061"

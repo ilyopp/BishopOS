@@ -1,0 +1,10 @@
+. "$RECIPE/../common.sh"
+name=re2
+version=20261208
+desc="Regular expressions that always end"
+depends="glibc gcc-libs abseil"
+makedepends="binutils gcc gnumake linux-headers glibc-dev cmake ninja pkgconf abseil-dev"
+devdepends="abseil-dev"
+source="https://github.com/google/re2/releases/download/2026-12-08/re2-2026-12-08.tar.gz"
+sha256sums="d1f900f69d85bf46f5c3245b447d19f1830cc0d965bc8a5554545489d5244e0e"
+cmake_options="-DCMAKE_CXX_STANDARD=17 -DRE2_BUILD_TESTING=OFF"

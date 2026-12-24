@@ -1,0 +1,19 @@
+. "$RECIPE/../common.sh"
+name=rust
+version=1.100.1
+desc="Rust compiler, the official build, used only to compile other packages"
+depends="glibc gcc-libs zlib gcc"
+source="https://static.rust-lang.org/dist/rust-$version-x86_64-unknown-linux-gnu.tar.xz"
+sha256sums="cf0d1dc00dbccc0bc63ec0bdb3da8bafe3e969cb3fbfa36dc5e6205467a50fea"
+split=
+build() { :; }
+package() {
+	top
+	mkdir -p "$PKG/usr"
+	for part in rustc cargo rust-std-x86_64-unknown-linux-gnu; do
+		rm -f $part/manifest.in
+		cp -a $part/. "$PKG/usr/"
+	done
+	rm -rf "$PKG/usr/share" "$PKG/usr/etc" "$PKG/usr/libexec"
+}
+finish() { :; }

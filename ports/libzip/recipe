@@ -1,0 +1,10 @@
+. "$RECIPE/../common.sh"
+name=libzip
+version=1.12.1
+desc="Zip archives"
+depends="glibc zlib xz zstd openssl"
+makedepends="binutils gcc gnumake linux-headers glibc-dev cmake ninja pkgconf zlib-dev xz-dev zstd-dev openssl-dev"
+devdepends="zlib-dev"
+source="https://github.com/nih-at/libzip/releases/download/v$version/libzip-$version.tar.xz"
+sha256sums="c40062022a1963c80573d48f6070792297cecd7c6bffe3aefcac0d8b9bee8913"
+cmake_options="-DBUILD_TOOLS=OFF -DBUILD_REGRESS=OFF -DBUILD_EXAMPLES=OFF -DBUILD_DOC=OFF -DBUILD_OSSFUZZ=OFF -DENABLE_BZIP2=OFF"

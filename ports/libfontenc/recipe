@@ -1,0 +1,9 @@
+. "$RECIPE/../common.sh"
+name=libfontenc
+version=1.1.10
+desc="Encodings of X11 fonts"
+depends="glibc zlib"
+makedepends="binutils gcc gnumake linux-headers glibc-dev pkgconf xorgproto font-util zlib-dev"
+source="https://www.x.org/releases/individual/lib/libfontenc-$version.tar.xz"
+sha256sums="daa186a49e3cc2b6fc585ca09971351e6f010f618abc6a164eda82e42e4aa4d6"
+with=configure

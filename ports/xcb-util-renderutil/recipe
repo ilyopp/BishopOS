@@ -1,0 +1,9 @@
+. "$RECIPE/../common.sh"
+name=xcb-util-renderutil
+version=0.3.10
+desc="Drawing helpers for X11"
+depends="glibc libxcb"
+makedepends="binutils gcc gnumake linux-headers glibc-dev pkgconf xorgproto libxcb-dev"
+devdepends="libxcb-dev"
+source="https://xcb.freedesktop.org/dist/xcb-util-renderutil-$version.tar.xz"
+sha256sums="3e15d4f0e22d8ddbfbb9f5d77db43eacd7a304029bf25a6166cc63caa96d04ba"

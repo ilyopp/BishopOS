@@ -1,0 +1,11 @@
+. "$RECIPE/../common.sh"
+name=hyprgraphics
+version=0.9.0
+release=2
+desc="Pictures and colours of Hyprland"
+depends="glibc gcc-libs hyprutils cairo pango libjpeg-turbo libwebp libpng file giflib libdrm librsvg"
+makedepends="binutils gcc gnumake linux-headers glibc-dev cmake ninja pkgconf hyprutils-dev cairo-dev pango-dev libjpeg-turbo-dev libwebp-dev libpng-dev file-dev giflib-dev libdrm-dev mesa-dev librsvg-dev"
+devdepends="hyprutils-dev cairo-dev pango-dev mesa-dev libdrm-dev libjpeg-turbo-dev libwebp-dev libpng-dev file-dev giflib-dev librsvg-dev"
+source="https://github.com/hyprwm/hyprgraphics/archive/v$version/hyprgraphics-$version.tar.gz"
+sha256sums="3767a6679f36b4c2ae5dacf42cf1f4d0cf9ba43752990ea15729461d141b9641"
+cmake_options="-DBUILD_TESTING=OFF"

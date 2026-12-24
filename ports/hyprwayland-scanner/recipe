@@ -1,0 +1,10 @@
+. "$RECIPE/../common.sh"
+name=hyprwayland-scanner
+version=0.4.6
+desc="Writes the Wayland code of Hyprland"
+depends="glibc gcc-libs pugixml"
+makedepends="binutils gcc gnumake linux-headers glibc-dev cmake ninja pkgconf pugixml-dev"
+source="https://github.com/hyprwm/hyprwayland-scanner/archive/v$version/hyprwayland-scanner-$version.tar.gz"
+sha256sums="05f55fd1a20d8ca81b5030980fdb7c87147749230145bdb3745af2741d617f5c"
+split=
+cmake_options="-DBUILD_TESTING=OFF"

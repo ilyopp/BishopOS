@@ -12,7 +12,7 @@ wallpapers. It gives the desktop Bishop's keyboard layout (`/etc/keymap`), enabl
 `service start sddm`. `bishop-desktop keyboard` gives the desktop Bishop's layout again after a
 change.
 
-These desktops need a network, a user and 12 GiB for the system. Bishop compiles none of them yet: they come after Sway.
+These desktops need a network, a user and 12 GiB for the system. Bishop also compiles Hyprland itself, see below: `bpk install hyprland`.
 
 The first Hyprland session writes `~/.config/hypr/hyprland.conf` from Hyprland's own example, with
 Bishop's keyboard layout, number keys that work on every layout, `wofi` as the menu (Super+R),
@@ -52,6 +52,35 @@ With both installed, the login screen lets you choose each time. Bishop's additi
 The lock screen of the Bishop style (Super+L) is swaylock with its drawing replaced by the page of the login screen: the
 time, then the password as soon as a key is pressed.
 
+## Hyprland
+
+    bpk install hyprland firefox
+
+Tiling windows with animations and rounded corners, compiled by Bishop and set up as its makers ship it. The first start
+writes `~/.config/hypr/hyprland.lua`, which is yours. Four things differ from the original file, so that it works here:
+the keyboard follows `/etc/keymap`, the terminal is `foot`, files open with `thunar`, and the menu is `wmenu-run`.
+
+| Key | Action |
+|---|---|
+| Super+Q | Terminal |
+| Super+R | Programs |
+| Super+E | Files |
+| Super+C | Close the window |
+| Super+M | Leave |
+| Super+1 ... 0 | Workspaces, on every keyboard layout |
+
+It needs a graphics card with a working driver.
+
+Plugins: `bpk install hyprland-plugins` brings the compiler and the headers they need, then `hyprpm update` and
+`hyprpm add ADDRESS` as in Hyprland's own manual. Without plugins that package is useless, and it is large.
+
+## Programs made for X11
+
+Older programs that only know X11 open in every desktop through Xwayland, which starts by itself the first time one of
+them needs it. They use the graphics card too.
+
+## Files
+
 The file manager (`thunar`, Super+E in the Bishop style) has a trash, shows a picture for each image, and lists USB sticks and
 external disks as soon as they are plugged in: click one to open it, and use the eject button before
 you unplug it. Members of the `video` group may open and eject removable disks without a password.
@@ -61,7 +90,7 @@ terminal.
 From a terminal, `udisksctl mount -b /dev/sda1` and `udisksctl unmount -b /dev/sda1` do the same;
 the disk appears in `/run/media/NAME`.
 
-### Files
+### What opens what
 
 A double click opens a picture in swayimg, a film or a song in mpv, a PDF in Firefox, a text in [`bedit`](bedit.md), and extracts
 an archive (zip, 7z, rar, tar, iso) next to it. In the Bishop style, a right click on files offers "Extract here", "Compress" (a zip) and, on

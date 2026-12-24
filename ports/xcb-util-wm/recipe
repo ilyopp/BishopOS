@@ -1,0 +1,9 @@
+. "$RECIPE/../common.sh"
+name=xcb-util-wm
+version=0.4.2
+desc="Window managers and X11"
+depends="glibc libxcb"
+makedepends="binutils gcc gnumake linux-headers glibc-dev pkgconf xorgproto libxcb-dev m4"
+devdepends="libxcb-dev"
+source="https://xcb.freedesktop.org/dist/xcb-util-wm-$version.tar.xz"
+sha256sums="62c34e21d06264687faea7edbf63632c9f04d55e72114aa4a57bb95e4f888a0b"

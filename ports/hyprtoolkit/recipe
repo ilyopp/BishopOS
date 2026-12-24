@@ -1,0 +1,14 @@
+. "$RECIPE/../common.sh"
+name=hyprtoolkit
+version=0.8.0
+desc="Windows drawn by Hyprland itself"
+depends="glibc gcc-libs hyprutils hyprlang hyprgraphics aquamarine wayland mesa libxkbcommon pango iniparser abseil"
+makedepends="binutils gcc gnumake linux-headers glibc-dev cmake ninja pkgconf hyprutils-dev hyprlang-dev hyprgraphics-dev aquamarine-dev hyprwayland-scanner pugixml wayland wayland-dev wayland-protocols mesa-dev libdrm-dev libxkbcommon-dev pango-dev pixman-dev python iniparser-dev abseil-dev"
+devdepends="hyprutils-dev hyprlang-dev hyprgraphics-dev aquamarine-dev iniparser-dev abseil-dev libxkbcommon-dev pango-dev wayland-dev wayland-protocols"
+source="https://github.com/hyprwm/hyprtoolkit/archive/v$version/hyprtoolkit-$version.tar.gz"
+sha256sums="9dc546ec22210bd0a3a3b4b0dff9418fd322ab63b9a8f6205e81fef302e1b8f3"
+cmake_options="-DBUILD_TESTING=OFF"
+prepare() {
+	sed -i 's/OpenGL::OpenGL/GLESv2/' CMakeLists.txt
+	sed -i 's/\([<n] *\)SPixelBuffer/\1Hyprtoolkit::SPixelBuffer/' src/screencopy/WaylandScreencopyFrame.cpp
+}

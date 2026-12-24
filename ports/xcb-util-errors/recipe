@@ -1,0 +1,9 @@
+. "$RECIPE/../common.sh"
+name=xcb-util-errors
+version=1.0.1
+desc="Names of X11 errors"
+depends="glibc libxcb"
+makedepends="binutils gcc gnumake linux-headers glibc-dev pkgconf xorgproto libxcb-dev xcb-proto python m4"
+devdepends="libxcb-dev"
+source="https://xcb.freedesktop.org/dist/xcb-util-errors-$version.tar.xz"
+sha256sums="5628c87b984259ad927bacd8a42958319c36bdf4b065887803c9d820fb80f357"

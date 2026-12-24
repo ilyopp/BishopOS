@@ -1,0 +1,19 @@
+. "$RECIPE/../common.sh"
+name=git
+version=2.98.0
+release=2
+desc="Follows the versions of source code"
+depends="glibc curl openssl zlib expat pcre2"
+makedepends="binutils gcc gnumake linux-headers glibc-dev pkgconf curl-dev openssl-dev zlib-dev expat-dev pcre2-dev perl gettext"
+source="https://mirrors.edge.kernel.org/pub/software/scm/git/git-$version.tar.xz"
+sha256sums="e47d8a27b093a7f1c3bb7dd0b11af9a9f187b14b62349033f45e7e3c7ad15725"
+split=
+flags="CC=gcc INSTALL_SYMLINKS=1 prefix=/usr gitexecdir=/usr/lib/git-core sysconfdir=/etc SHELL_PATH=/bin/sh NO_PERL=1 NO_PYTHON=1 NO_TCLTK=1 NO_GETTEXT=1 NO_INSTALL_HARDLINKS=1 USE_LIBPCRE2=1 NO_RUST=1"
+build() {
+	enter
+	make $flags CFLAGS="$CFLAGS" LDFLAGS="$LDFLAGS"
+}
+package() {
+	top
+	make $flags DESTDIR="$PKG" install
+}

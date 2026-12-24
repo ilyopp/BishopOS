@@ -1,0 +1,21 @@
+. "$RECIPE/../common.sh"
+name=lua55
+version=5.5.1
+desc="Lua 5.5, built into the programs that need it"
+depends="glibc"
+makedepends="binutils gcc gnumake linux-headers glibc-dev"
+source="https://www.lua.org/ftp/lua-$version.tar.gz"
+sha256sums="1c4b4068d67061f2a2231ad2b5422e77acea1487ea9890f6320af614f4373dce"
+split=
+build() {
+	enter
+	make -C src CC=gcc MYCFLAGS="$CFLAGS -fPIC -DLUA_USE_LINUX" liblua.a
+}
+package() {
+	top
+	mkdir -p "$PKG/usr/include/lua5.5" "$PKG/usr/lib/pkgconfig"
+	cp src/lua.h src/luaconf.h src/lualib.h src/lauxlib.h "$PKG/usr/include/lua5.5/"
+	[ -f src/lua.hpp ] && cp src/lua.hpp "$PKG/usr/include/lua5.5/"
+	cp src/liblua.a "$PKG/usr/lib/liblua5.5.a"
+	printf 'Name: Lua\nDescription: Lua language\nVersion: %s\nLibs: -L/usr/lib -llua5.5 -lm -ldl\nCflags: -I/usr/include/lua5.5\n' "$version" > "$PKG/usr/lib/pkgconfig/lua5.5.pc"
+}

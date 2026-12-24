@@ -1,0 +1,9 @@
+. "$RECIPE/../common.sh"
+name=abseil
+version=20260817.0
+desc="C++ pieces used by re2"
+depends="glibc gcc-libs"
+makedepends="binutils gcc gnumake linux-headers glibc-dev cmake ninja pkgconf"
+source="https://github.com/abseil/abseil-cpp/releases/download/$version/abseil-cpp-$version.tar.gz"
+sha256sums="f7e05179df39c45434cad433f5783840bb3788ef322976f9138bc6b72b3a107d"
+cmake_options="-DCMAKE_CXX_STANDARD=17 -DABSL_PROPAGATE_CXX_STD=ON -DABSL_BUILD_TESTING=OFF -DABSL_ENABLE_INSTALL=ON"

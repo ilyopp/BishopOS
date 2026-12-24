@@ -1,0 +1,46 @@
+. "$RECIPE/../common.sh"
+name=librsvg
+version=2.63.5
+desc="Draws SVG pictures"
+depends="glibc gcc-libs cairo pango glib gdk-pixbuf harfbuzz freetype libxml2"
+makedepends="binutils gcc gnumake linux-headers glibc-dev pkgconf rust cairo-dev pango-dev glib glib-dev gdk-pixbuf-dev harfbuzz-dev freetype-dev libxml2-dev"
+devdepends="cairo-dev glib-dev gdk-pixbuf-dev"
+source="https://download.gnome.org/sources/librsvg/2.63/librsvg-$version.tar.xz"
+sha256sums="66c5f04477d5a7b12da2d14fc7d7f4773b43ad3db77746d97d5d4c53c9858b2d"
+while read -r crate number sum; do
+	source="$source https://static.crates.io/crates/$crate/$crate-$number.crate"
+	sha256sums="$sha256sums $sum"
+done < "$RECIPE/crates"
+dir=librsvg-$version
+build() {
+	enter
+	mkdir -p vendor .cargo
+	while read -r crate number sum; do
+		tar --no-same-owner -xzf "$SRC/$crate-$number.crate" -C vendor
+		printf '{"files":{},"package":"%s"}' "$sum" > "vendor/$crate-$number/.cargo-checksum.json"
+	done < "$RECIPE/crates"
+	printf '[source.crates-io]\nreplace-with = "vendored"\n[source.vendored]\ndirectory = "vendor"\n' > .cargo/config.toml
+	export CARGO_HOME=$SRC/cargo-home CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER=gcc
+	cargo rustc --release --offline --locked -p librsvg-c --features pixbuf --lib --crate-type cdylib -- -C link-arg=-Wl,-soname,librsvg-2.so.2
+	mkdir -p stage
+	cp target/release/liblibrsvg_c.so stage/librsvg-2.so
+	printf 'Name: librsvg\nDescription: Draws SVG pictures\nVersion: %s\nRequires: glib-2.0 gio-2.0 gdk-pixbuf-2.0 cairo\nLibs: -L%s -lrsvg-2\nCflags: -I%s/include\n' "$version" "$PWD/stage" "$PWD" > stage/librsvg-2.0.pc
+	export PKG_CONFIG_PATH=$PWD/stage
+	cargo rustc --release --offline --locked -p pixbufloader-svg --lib --crate-type cdylib
+	cargo build --release --offline --locked -p rsvg_convert
+}
+package() {
+	top
+	loaders=$(pkgconf --variable=gdk_pixbuf_moduledir gdk-pixbuf-2.0)
+	install -Dm 755 target/release/liblibrsvg_c.so "$PKG/usr/lib/librsvg-2.so.2"
+	ln -s librsvg-2.so.2 "$PKG/usr/lib/librsvg-2.so"
+	install -Dm 755 target/release/libpixbufloader_svg.so "$PKG$loaders/libpixbufloader_svg.so"
+	install -Dm 755 target/release/rsvg-convert "$PKG/usr/bin/rsvg-convert"
+	mkdir -p "$PKG/usr/include/librsvg-2.0/librsvg" "$PKG/usr/lib/pkgconfig"
+	cp include/librsvg/*.h "$PKG/usr/include/librsvg-2.0/librsvg/"
+	sed -e "s/@LIBRSVG_MAJOR_VERSION@/2/; s/@LIBRSVG_MINOR_VERSION@/63/; s/@LIBRSVG_MICRO_VERSION@/5/; s/@PACKAGE_VERSION@/$version/" include/librsvg/rsvg-version.h.in > "$PKG/usr/include/librsvg-2.0/librsvg/rsvg-version.h"
+	sed 's/@LIBRSVG_HAVE_PIXBUF@/1/' include/librsvg/rsvg-features.h.in > "$PKG/usr/include/librsvg-2.0/librsvg/rsvg-features.h"
+	mkdir -p "$PKG/usr/lib/bpk/post"
+	echo 'gdk-pixbuf-query-loaders --update-cache' > "$PKG/usr/lib/bpk/post/librsvg"
+	printf 'Name: librsvg\nDescription: Draws SVG pictures\nVersion: %s\nRequires: glib-2.0 gio-2.0 gdk-pixbuf-2.0 cairo\nLibs: -L/usr/lib -lrsvg-2\nCflags: -I/usr/include/librsvg-2.0\n' "$version" > "$PKG/usr/lib/pkgconfig/librsvg-2.0.pc"
+}

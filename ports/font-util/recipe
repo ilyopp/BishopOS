@@ -1,0 +1,10 @@
+. "$RECIPE/../common.sh"
+name=font-util
+version=1.4.2
+desc="Tools for X11 fonts"
+depends="glibc"
+makedepends="binutils gcc gnumake linux-headers glibc-dev pkgconf xorgproto"
+source="https://www.x.org/releases/individual/font/font-util-$version.tar.xz"
+sha256sums="02e4f8afdcf03cc8372ca9c37aa104b1e36b47722dbc79531be08f0a4c622999"
+split=
+with=configure

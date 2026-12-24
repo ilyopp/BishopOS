@@ -1,0 +1,9 @@
+. "$RECIPE/../common.sh"
+name=xkbcomp
+version=1.5.0
+desc="Compiles keyboard layouts for X11"
+depends="glibc libx11 libxkbfile xkeyboard-config"
+makedepends="binutils gcc gnumake linux-headers glibc-dev pkgconf xorgproto meson ninja libx11-dev libxkbfile-dev bison xkeyboard-config"
+source="https://www.x.org/releases/individual/app/xkbcomp-$version.tar.xz"
+sha256sums="2ac31f26600776db6d9cd79b3fcd272263faebac7eb85fb2f33c7141b8486060"
+split=

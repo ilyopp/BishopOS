@@ -14,3 +14,5 @@ mkdir ../up; cd ../up; echo bad > ../out/evil; echo ../out/evil | cpio -o --quie
 ln -s ../out l; mkdir -p ../m/l; echo x > ../m/l/x; (cd ../m; echo l/x | cpio -o --quiet) | cpio -id --quiet 2>&1; ls ../out
 echo garbage-in-the-archive | cpio -i 2>&1; echo $?
 head -c 300 ../newc | cpio -t 2>&1; echo $?
+cd ../src; rm -rf ../pass; mkdir ../pass; find . -type f -print0 | sort -z | cpio -0dump --quiet ../pass; echo $?; cmp d/e/big ../pass/d/e/big; stat -c '%a %h %Y %n' ../pass/f ../pass/d/hard
+echo nothing-here | cpio -pd --quiet ../pass 2>&1; echo $?; echo f | cpio -pd --quiet ../absent 2>&1; echo $?; cpio -p 2>&1 < /dev/null | tail -1

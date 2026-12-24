@@ -1,0 +1,10 @@
+. "$RECIPE/../common.sh"
+name=curl
+version=8.24.0
+desc="Downloads from a terminal and for programs"
+depends="glibc openssl zlib zstd ca-certificates"
+makedepends="binutils gcc gnumake linux-headers glibc-dev pkgconf perl openssl-dev zlib-dev zstd-dev"
+devdepends="openssl-dev zlib-dev zstd-dev"
+source="https://curl.se/download/curl-$version.tar.xz"
+sha256sums="fc2186817a3966cc99567da5d7284bcd5ed0538d654a634f666ebeeeebe4b174"
+options="--with-openssl --with-zstd --with-ca-bundle=/etc/ssl/certs/ca-certificates.crt --without-libpsl --disable-ldap --disable-ldaps --disable-manual --disable-docs"

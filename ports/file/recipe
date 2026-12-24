@@ -1,0 +1,14 @@
+. "$RECIPE/../common.sh"
+name=file
+version=5.48
+desc="Tells what a file is, by its content"
+depends="glibc zlib xz zstd"
+makedepends="binutils gcc gnumake linux-headers glibc-dev zlib-dev xz-dev zstd-dev"
+source="https://astron.com/pub/file/file-$version.tar.gz"
+sha256sums="ed14656883b23a364b4057c05595d93252da9bc473d30106519519d0da141283"
+options="--disable-libseccomp"
+package() {
+	top
+	make DESTDIR="$PKG" install
+	rm -rf "$PKG/usr/bin"
+}

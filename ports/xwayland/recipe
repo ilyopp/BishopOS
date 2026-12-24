@@ -1,0 +1,11 @@
+. "$RECIPE/../common.sh"
+name=xwayland
+version=26.1.0
+release=2
+desc="Runs X11 programs on a Wayland desktop"
+depends="glibc libx11 libxau libxdmcp libxfont2 libxkbfile libxshmfence libxcvt libepoxy libdrm mesa pixman wayland openssl xkbcomp libei"
+makedepends="binutils gcc gnumake linux-headers glibc-dev meson ninja pkgconf xorgproto xtrans font-util libxau-dev libxdmcp-dev libxfont2-dev libxkbfile-dev libxshmfence-dev libxcvt-dev libepoxy-dev libdrm-dev mesa-dev pixman-dev wayland wayland-dev wayland-protocols openssl-dev xkbcomp libei-dev libx11-dev"
+source="https://www.x.org/releases/individual/xserver/xwayland-$version.tar.xz"
+sha256sums="3ae08c201dd7fcdb6bb4f34a9dda502431b3b4159fa5f7ddc5dd78af43445850"
+split=
+options="-Dglx=true -Dxselinux=false -Dsystemd_notify=false -Ddocs=false -Ddevel-docs=false -Dxvfb=false -Dlibunwind=false -Dxkb_bin_dir=/usr/bin -Dxkb_dir=/usr/share/X11/xkb -Dxkb_output_dir=/tmp"

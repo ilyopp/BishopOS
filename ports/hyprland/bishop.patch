@@ -1,0 +1,57 @@
+--- a/example/hyprland.lua
++++ a/example/hyprland.lua
+@@ -28,9 +28,9 @@
+ ---------------------
+ 
+ -- Set programs that you use
+-local terminal    = "kitty"
+-local fileManager = "dolphin"
+-local menu        = "hyprlauncher"
++local terminal    = "foot"
++local fileManager = "thunar"
++local menu        = "wmenu-run"
+ 
+ 
+ -------------------
+@@ -42,6 +42,10 @@
+ -- Autostart necessary processes (like notifications daemons, status bars, etc.)
+ -- Or execute your favorite apps at launch like this:
+ --
++hl.on("hyprland.start", function()
++    hl.exec_cmd("/usr/lib/desktop-base/services")
++end)
++
+ -- hl.on("hyprland.start", function () 
+ --   hl.exec_cmd(terminal)
+ --   hl.exec_cmd("nm-applet")
+@@ -228,8 +232,8 @@
+ 
+ hl.config({
+     input = {
+-        kb_layout  = "us",
+-        kb_variant = "",
++        kb_layout  = os.getenv("XKB_DEFAULT_LAYOUT") or "us",
++        kb_variant = os.getenv("XKB_DEFAULT_VARIANT") or "",
+         kb_model   = "",
+         kb_options = "",
+         kb_rules   = "",
+@@ -284,7 +288,7 @@
+ -- Switch workspaces with mainMod + [0-9]
+ -- Move active window to a workspace with mainMod + SHIFT + [0-9]
+ for i = 1, 10 do
+-    local key = i % 10 -- 10 maps to key 0
++    local key = "code:" .. (i + 9)
+     hl.bind(mainMod .. " + " .. key,             hl.dsp.focus({ workspace = i}))
+     hl.bind(mainMod .. " + SHIFT + " .. key,     hl.dsp.window.move({ workspace = i }))
+ end
+@@ -306,8 +310,8 @@
+ hl.bind("XF86AudioLowerVolume", hl.dsp.exec_cmd("wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-"),      { locked = true, repeating = true })
+ hl.bind("XF86AudioMute",        hl.dsp.exec_cmd("wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"),     { locked = true, repeating = true })
+ hl.bind("XF86AudioMicMute",     hl.dsp.exec_cmd("wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle"),   { locked = true, repeating = true })
+-hl.bind("XF86MonBrightnessUp",  hl.dsp.exec_cmd("brightnessctl -e4 -n2 set 5%+"),                  { locked = true, repeating = true })
+-hl.bind("XF86MonBrightnessDown",hl.dsp.exec_cmd("brightnessctl -e4 -n2 set 5%-"),                  { locked = true, repeating = true })
++hl.bind("XF86MonBrightnessUp",  hl.dsp.exec_cmd("/usr/lib/desktop-base/keys light+"),                  { locked = true, repeating = true })
++hl.bind("XF86MonBrightnessDown",hl.dsp.exec_cmd("/usr/lib/desktop-base/keys light-"),                  { locked = true, repeating = true })
+ 
+ -- Requires playerctl
+ hl.bind("XF86AudioNext",  hl.dsp.exec_cmd("playerctl next"),       { locked = true })

@@ -1,16 +1,16 @@
 . "$RECIPE/../common.sh"
 name=desktop-base
-version=1.0
+version=1.2
 desc="What every desktop needs on Bishop: login, keyboard, sound, notifications, files and rights, without any look"
-depends="dbus seatd mesa pipewire wireplumber mako foot wl-clipboard libx11 xkeyboard-config language font-dejavu font-inter wallpaper thunar swayimg mpv libarchive"
-source="session keys archive desktop.sh post mimeapps.list desktop-extract.desktop desktop-edit.desktop"
-sha256sums="SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP"
+depends="dbus seatd mesa librsvg pipewire wireplumber mako foot wl-clipboard libx11 xkeyboard-config language font-dejavu font-inter wallpaper thunar swayimg mpv libarchive"
+source="session services keys archive desktop.sh post mimeapps.list desktop-extract.desktop desktop-edit.desktop"
+sha256sums="SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP"
 backup="etc/xdg/mimeapps.list"
 split=
 build() { :; }
 package() {
 	cd "$SRC"
-	for f in session keys archive; do
+	for f in session services keys archive; do
 		install -Dm 755 $f "$PKG/usr/lib/desktop-base/$f"
 	done
 	install -Dm 644 desktop.sh "$PKG/etc/profile.d/desktop-base.sh"

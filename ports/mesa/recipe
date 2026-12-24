@@ -1,13 +1,14 @@
 . "$RECIPE/../common.sh"
 name=mesa
 version=26.3.2
+release=2
 desc="OpenGL and Vulkan drivers"
-depends="libdrm wayland expat zlib zstd llvm-libs elfutils libdisplay-info eudev spirv-tools"
-makedepends="binutils gcc gnumake linux-headers glibc-dev meson ninja pkgconf python python-mako python-yaml python-packaging bison flex libdrm-dev wayland wayland-dev wayland-protocols expat-dev zlib-dev zstd-dev llvm llvm-dev libclc spirv-llvm-translator-dev spirv-tools-dev glslang elfutils-dev eudev-dev libdisplay-info-dev libva-dev venus-protocol"
-devdepends="libdrm-dev wayland-dev"
+depends="libdrm wayland libx11 libxcb libxext libxfixes libxrandr libxshmfence libxxf86vm expat zlib zstd llvm-libs elfutils libdisplay-info eudev spirv-tools"
+makedepends="binutils gcc gnumake linux-headers glibc-dev meson ninja pkgconf python python-mako python-yaml python-packaging bison flex libdrm-dev wayland wayland-dev wayland-protocols expat-dev zlib-dev zstd-dev llvm llvm-dev libclc spirv-llvm-translator-dev spirv-tools-dev glslang elfutils-dev eudev-dev libdisplay-info-dev libva-dev venus-protocol xorgproto libx11-dev libxcb-dev libxext-dev libxfixes-dev libxrandr-dev libxshmfence-dev libxxf86vm-dev"
+devdepends="libdrm-dev wayland-dev libx11-dev libxext-dev libxfixes-dev libxshmfence-dev libxxf86vm-dev"
 source="https://mesa.freedesktop.org/archive/mesa-$version.tar.xz"
 sha256sums="a517285df253e605b5f5cb3ed600c2b2d44540e32ce46aa118d244bec89b103d"
-options="-Db_ndebug=true -Dplatforms=wayland -Dglx=disabled -Dgallium-drivers=llvmpipe,softpipe,radeonsi,r600,r300,nouveau,iris,crocus,i915,virgl,svga,zink -Dvulkan-drivers=amd,intel,intel_hasvk,swrast,virtio -Dllvm=enabled -Dshared-llvm=enabled -Dgbm=enabled -Degl=enabled -Dgles1=disabled -Dgles2=enabled -Dgallium-va=enabled -Dvideo-codecs=all -Dbuild-tests=false -Dvalgrind=disabled -Dlibunwind=disabled -Dintel-rt=disabled -Dbackend_max_links=2 -Dgallium-rusticl=false"
+options="-Db_ndebug=true -Dplatforms=wayland,x11 -Dglx=dri -Dgallium-drivers=llvmpipe,softpipe,radeonsi,r600,r300,nouveau,iris,crocus,i915,virgl,svga,zink -Dvulkan-drivers=amd,intel,intel_hasvk,swrast,virtio -Dllvm=enabled -Dshared-llvm=enabled -Dgbm=enabled -Degl=enabled -Dgles1=disabled -Dgles2=enabled -Dgallium-va=enabled -Dvideo-codecs=all -Dbuild-tests=false -Dvalgrind=disabled -Dlibunwind=disabled -Dintel-rt=disabled -Dbackend_max_links=2 -Dgallium-rusticl=false"
 
 package() {
 	top

@@ -1,0 +1,10 @@
+. "$RECIPE/../common.sh"
+name=hyprwire
+version=0.3.1
+desc="Messages between the programs of Hyprland"
+depends="glibc gcc-libs hyprutils libffi pugixml"
+makedepends="binutils gcc gnumake linux-headers glibc-dev cmake ninja pkgconf hyprutils-dev libffi-dev pugixml-dev"
+devdepends="hyprutils-dev libffi-dev"
+source="https://github.com/hyprwm/hyprwire/archive/v$version/hyprwire-$version.tar.gz"
+sha256sums="92a673d40ae6a7d66fbcd0a34ec071e026e17eaeeb0040c3375e4b2a80dba737"
+cmake_options="-DBUILD_TESTING=OFF"

@@ -1,0 +1,9 @@
+. "$RECIPE/../common.sh"
+name=muparser
+version=2.3.5
+desc="Computes formulas"
+depends="glibc gcc-libs"
+makedepends="binutils gcc gnumake linux-headers glibc-dev cmake ninja pkgconf"
+source="https://github.com/beltoforion/muparser/archive/v$version/muparser-$version.tar.gz"
+sha256sums="20b43cc68c655665db83711906f01b20c51909368973116dfc8d7b3c4ddb5dd4"
+cmake_options="-DENABLE_SAMPLES=OFF -DENABLE_OPENMP=OFF"

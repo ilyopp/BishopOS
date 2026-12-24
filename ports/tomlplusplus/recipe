@@ -1,0 +1,9 @@
+. "$RECIPE/../common.sh"
+name=tomlplusplus
+version=3.5.2
+desc="TOML in C++"
+depends="glibc gcc-libs"
+makedepends="binutils gcc gnumake linux-headers glibc-dev meson ninja pkgconf cmake"
+source="https://github.com/marzer/tomlplusplus/archive/v$version/tomlplusplus-$version.tar.gz"
+sha256sums="d1fda591467cdf06f61ccf977cafca726c23a383445cbf3c41c1ba2457d6af17"
+options="-Dbuild_examples=false -Dbuild_tests=false"

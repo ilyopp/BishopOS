@@ -1,0 +1,11 @@
+. "$RECIPE/../common.sh"
+name=hyprcursor
+version=0.1.14
+release=2
+desc="Pointers of Hyprland"
+depends="glibc gcc-libs hyprlang libzip cairo librsvg"
+makedepends="binutils gcc gnumake linux-headers glibc-dev cmake ninja pkgconf hyprlang-dev libzip-dev cairo-dev tomlplusplus tomlplusplus-dev librsvg-dev"
+devdepends="hyprlang-dev"
+source="https://github.com/hyprwm/hyprcursor/archive/v$version/hyprcursor-$version.tar.gz"
+sha256sums="f835995a1225ab169723d5e4e7510e31231dbb3048c4da6de6f6a51794e4cb38"
+cmake_options="-DBUILD_TESTING=OFF"

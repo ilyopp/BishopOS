@@ -1,0 +1,9 @@
+. "$RECIPE/../common.sh"
+name=libei
+version=1.6.0
+desc="Lets programs send keys and pointer moves"
+depends="glibc libxkbcommon libevdev"
+makedepends="binutils gcc gnumake linux-headers glibc-dev meson ninja pkgconf python python-jinja2 libxkbcommon-dev libevdev-dev"
+source="https://gitlab.freedesktop.org/libinput/libei/-/archive/$version/libei-$version.tar.gz"
+sha256sums="81b4b967f0e5938492434a04f7ea2e6c6d96d3e6c44700bc691821f82281e602"
+options="-Dtests=disabled -Dliboeffis=disabled"

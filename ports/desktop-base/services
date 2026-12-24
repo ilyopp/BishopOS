@@ -1,0 +1,5 @@
+#!/bin/sh
+pipewire &
+(sleep 1; exec wireplumber) &
+pipewire -c pipewire-pulse.conf &
+mako &

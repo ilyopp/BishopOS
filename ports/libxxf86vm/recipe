@@ -1,0 +1,10 @@
+. "$RECIPE/../common.sh"
+name=libxxf86vm
+version=1.1.7
+desc="Screen modes for X11 programs"
+depends="glibc libx11 libxext"
+makedepends="binutils gcc gnumake linux-headers glibc-dev pkgconf xorgproto libx11-dev libxext-dev"
+devdepends="libx11-dev libxext-dev"
+source="https://www.x.org/releases/individual/lib/libXxf86vm-$version.tar.xz"
+sha256sums="ae50c0f669e0af5a67cc4cd0f54f21d64a64d2660af883e80e95d3fe51b945d8"
+with=configure

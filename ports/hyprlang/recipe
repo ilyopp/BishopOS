@@ -1,0 +1,10 @@
+. "$RECIPE/../common.sh"
+name=hyprlang
+version=0.6.8
+desc="Settings language of Hyprland"
+depends="glibc gcc-libs hyprutils"
+makedepends="binutils gcc gnumake linux-headers glibc-dev cmake ninja pkgconf hyprutils-dev"
+devdepends="hyprutils-dev"
+source="https://github.com/hyprwm/hyprlang/archive/v$version/hyprlang-$version.tar.gz"
+sha256sums="d10a0778b646e04d83e8b90cc0f764fb96958c01a15c3c0678d95a40fc647ed5"
+cmake_options="-DBUILD_TESTING=OFF"

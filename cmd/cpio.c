@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <sys/sysmacros.h>
 #include <time.h>
 #include <unistd.h>
@@ -488,7 +489,8 @@ static void ids(char *s)
 int main(int argc, char **argv)
 {
 	const char *file = NULL;
-	int c, mode = 0, n = 1;
+	int c, mode = 0, n = 1, ends[2], done;
+	pid_t child = 0;
 	struct entry e;
 	for (int i = 1; i < argc; i++)
 		if (!strcmp(argv[i], "--quiet"))
@@ -496,7 +498,7 @@ int main(int argc, char **argv)
 		else
 			argv[n++] = argv[i];
 	argv[argc = n] = NULL;
-	while ((c = getopt(argc, argv, "0F:H:R:cdimotuv")) != -1)
+	while ((c = getopt(argc, argv, "0F:H:R:cdimoptuv")) != -1)
 		switch (c) {
 		case '0': zero = 1; break;
 		case 'F': file = optarg; break;
@@ -511,14 +513,31 @@ int main(int argc, char **argv)
 		case 'i': mode = mode ? mode : 'i'; break;
 		case 'm': keep_time = 1; break;
 		case 'o': mode = 'o'; break;
+		case 'p': mode = 'p'; break;
 		case 't': mode = 't'; break;
 		case 'u': force = 1; break;
 		case 'v': verbose = 1; break;
 		default: goto usage;
 		}
-	if (!mode || (mode == 'o' && optind < argc))
+	if (!mode || (mode == 'o' && optind < argc) || (mode == 'p' && (optind + 1 != argc || file)))
 		goto usage;
-	archive = file ? fopen(file, mode == 'o' ? "w" : "r") : mode == 'o' ? stdout : stdin;
+	if (mode == 'p') {
+		if (pipe(ends) < 0 || (child = fork()) < 0)
+			fatal("cpio", strerror(errno));
+		if (!child) {
+			close(ends[0]);
+			if (!(archive = fdopen(ends[1], "w")))
+				fatal("cpio", strerror(errno));
+			old = verbose = 0;
+			create();
+			_exit(fflush(archive) ? 2 : status);
+		}
+		close(ends[1]);
+		if (chdir(argv[optind]) < 0)
+			fatal(argv[optind], strerror(errno));
+		optind = argc;
+	}
+	archive = mode == 'p' ? fdopen(ends[0], "r") : file ? fopen(file, mode == 'o' ? "w" : "r") : mode == 'o' ? stdout : stdin;
 	if (!archive)
 		fatal(file, strerror(errno));
 	if (mode == 'o')
@@ -544,6 +563,8 @@ int main(int argc, char **argv)
 				finish(folders[nfolders].name, &folders[nfolders].e);
 		}
 	}
+	if (child && (waitpid(child, &done, 0) < 0 || !WIFEXITED(done) || WEXITSTATUS(done)))
+		status = 2;
 	if (fflush(stdout))
 		status = 2;
 	if (!quiet)
@@ -551,6 +572,7 @@ int main(int argc, char **argv)
 	return status;
 usage:
 	fprintf(stderr, "usage: cpio -o [-0cv] [-H newc|odc] [-R UID:GID] [-F FILE] < NAMES\n"
-		"       cpio -i [-dmuv] [-F FILE] [PATTERN...]\n       cpio -t [-v] [-F FILE] [PATTERN...]\n");
+		"       cpio -i [-dmuv] [-F FILE] [PATTERN...]\n       cpio -t [-v] [-F FILE] [PATTERN...]\n"
+		"       cpio -p [-0dmuv] [-R UID:GID] DIR < NAMES\n");
 	return 2;
 }

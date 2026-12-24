@@ -1,0 +1,9 @@
+. "$RECIPE/../common.sh"
+name=libxkbfile
+version=1.2.0
+desc="Keyboard files of X11"
+depends="glibc libx11"
+makedepends="binutils gcc gnumake linux-headers glibc-dev pkgconf xorgproto meson ninja libx11-dev"
+devdepends="libx11-dev"
+source="https://www.x.org/releases/individual/lib/libxkbfile-$version.tar.xz"
+sha256sums="7f71884e5faf56fb0e823f3848599cf9b5a9afce51c90982baeb64f635233ebf"

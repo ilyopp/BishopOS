@@ -1,0 +1,9 @@
+. "$RECIPE/../common.sh"
+name=pugixml
+version=1.16
+desc="XML in C++"
+depends="glibc gcc-libs"
+makedepends="binutils gcc gnumake linux-headers glibc-dev cmake ninja pkgconf"
+source="https://github.com/zeux/pugixml/releases/download/v$version/pugixml-$version.tar.gz"
+sha256sums="4cee1ca4aad395170f4c7a07824f3bdd41f28316c6e1e1090a1425b278ec0b4b"
+cmake_options="-DPUGIXML_BUILD_TESTS=OFF"

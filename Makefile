@@ -284,7 +284,7 @@ $(PKGDIR)/INDEX: $(STAGE)/.stamp
 packages: $(PKGDIR)/INDEX
 
 KEY          ?= $(HOME)/.config/bishop/repo.key
-UNPUBLISHED  ?=
+UNPUBLISHED  ?= rust
 RELEASE_REPO ?= $(shell sed -n 's|^https://github.com/\([^/]*/[^/]*\)/releases/.*|\1|p' recipes/REPO)
 
 SOURCE_REPO  ?= ilyopp/BishopOS
@@ -444,7 +444,7 @@ iso: $(ISO)
 desktop-iso: $(DISO)
 
 $(DESKDIR)/INDEX: tools/desktop.sh $(wildcard $(HOME)/.cache/bishop/repo/INDEX) build/rootfs/bin/bpk
-	$(OURPATH) sh tools/desktop.sh $(DESKDIR) bishop-sway mesa firefox
+	$(OURPATH) sh tools/desktop.sh $(DESKDIR) bishop-sway hyprland firefox
 
 $(DISO): $(DESKDIR)/INDEX
 $(DISO): ISOMAP := -map $(DESKDIR) /desktop

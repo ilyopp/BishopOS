@@ -1,0 +1,11 @@
+. "$RECIPE/../common.sh"
+name=hyprland-plugins
+version=1.0
+desc="Everything hyprpm needs to build plugins for Hyprland"
+depends="hyprland git meson readline-dev binutils gcc gnumake linux-headers glibc-dev cmake ninja pkgconf python aquamarine-dev hyprcursor-dev hyprgraphics-dev hyprlang-dev hyprutils-dev hyprwire hyprwire-dev hyprwayland-scanner hyprland-protocols pugixml glaze glslang glslang-dev spirv-tools-dev wayland wayland-dev wayland-protocols libxkbcommon-dev cairo-dev pango-dev pixman-dev libxcursor-dev libdrm-dev libinput-dev libei-dev mesa-dev glib glib-dev re2-dev muparser-dev lcms2-dev libcanberra-dev util-linux-dev lua55 tomlplusplus tomlplusplus-dev libxcb-dev xcb-util-wm-dev xcb-util-errors-dev"
+split=
+build() { :; }
+package() {
+	mkdir -p "$PKG"
+}
+finish() { :; }

@@ -1,0 +1,26 @@
+. "$RECIPE/../common.sh"
+name=hyprland
+version=0.57.2
+release=3
+desc="Tiling desktop with animations"
+depends="glibc gcc-libs desktop-base aquamarine hyprcursor hyprgraphics hyprlang hyprutils hyprwire hyprland-guiutils wayland libxkbcommon cairo pango pixman libxcursor libdrm libinput libei mesa glib re2 muparser lcms2 libcanberra util-linux readline glslang tomlplusplus xwayland libxcb xcb-util-wm xcb-util-errors wmenu playerctl"
+makedepends="binutils gcc gnumake linux-headers glibc-dev cmake ninja pkgconf python aquamarine-dev hyprcursor-dev hyprgraphics-dev hyprlang-dev hyprutils-dev hyprwire hyprwire-dev hyprwayland-scanner hyprland-protocols pugixml glaze glslang glslang-dev spirv-tools-dev wayland wayland-dev wayland-protocols libxkbcommon-dev cairo-dev pango-dev pixman-dev libxcursor-dev libdrm-dev libinput-dev libei-dev mesa-dev glib glib-dev re2-dev muparser-dev lcms2-dev libcanberra-dev util-linux-dev readline-dev lua55 tomlplusplus tomlplusplus-dev libxcb-dev xcb-util-wm-dev xcb-util-errors-dev"
+source="https://github.com/hyprwm/Hyprland/releases/download/v$version/source-v$version.tar.gz bishop.patch hyprland-session post"
+sha256sums="34dbec0738ab88c8228caf89385662688ab1601ea58fbe5c60a6b6ab383db46d SKIP SKIP SKIP"
+split=
+cmake_options="-DBUILD_TESTING=OFF -DNO_SYSTEMD=ON -DNO_UWSM=ON"
+prepare() {
+	export GIT_COMMIT_HASH=11cbc6c577b84ffb1edf4df3fc5b6128c3ae6947 GIT_TAG=v$version GIT_BRANCH=v$version GIT_COMMITS=8015 GIT_DIRTY=clean
+	export GIT_COMMIT_MESSAGE="version: bump to $version" GIT_COMMIT_DATE="Mon Nov 9 11:05:46 2026"
+	sed -i 's,^target_link_libraries(Hyprland hyprland_lib),target_link_libraries(Hyprland hyprland_lib -Wl\,--whole-archive /usr/lib/liblua5.5.a -Wl\,--no-whole-archive),' CMakeLists.txt
+	sed -i 's/SUPER+Q -> kitty/SUPER+Q -> foot/' src/config/lua/ConfigManager.cpp
+	sed -i '/^int *main(int argc/a\	setenv("CC", "gcc", 0), setenv("CXX", "g++", 0), setenv("CPATH", "/usr/include/lua5.5", 0);' hyprpm/src/main.cpp
+}
+package() {
+	top
+	DESTDIR="$PKG" ninja -C build install
+	sed -i 's/^Exec=.*/Exec=hyprland-session/' "$PKG/usr/share/wayland-sessions/hyprland.desktop"
+	install -Dm 755 "$SRC/hyprland-session" "$PKG/usr/bin/hyprland-session"
+	install -Dm 644 "$SRC/post" "$PKG/usr/lib/bpk/post/hyprland"
+	rm -rf "$PKG/usr/include" "$PKG/usr/share/pkgconfig"
+}

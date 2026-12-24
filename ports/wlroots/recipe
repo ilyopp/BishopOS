@@ -2,10 +2,10 @@
 name=wlroots
 version=0.20.3
 desc="Compositor library"
-depends="wayland libdrm pixman libinput libxkbcommon seatd libdisplay-info libliftoff eudev mesa"
-makedepends="binutils gcc gnumake linux-headers glibc-dev meson ninja pkgconf wayland wayland-dev wayland-protocols libdrm-dev pixman-dev libinput-dev libxkbcommon-dev seatd-dev libdisplay-info-dev libliftoff-dev eudev-dev hwdata mesa-dev"
-devdepends="wayland-dev pixman-dev libxkbcommon-dev seatd-dev libdisplay-info-dev libliftoff-dev libinput-dev eudev-dev libdrm-dev mesa-dev"
+depends="wayland libdrm pixman libinput libxkbcommon seatd libdisplay-info libliftoff eudev mesa xwayland libxcb xcb-util-wm xcb-util-errors xcb-util-renderutil"
+makedepends="binutils gcc gnumake linux-headers glibc-dev meson ninja pkgconf wayland wayland-dev wayland-protocols libdrm-dev pixman-dev libinput-dev libxkbcommon-dev seatd-dev libdisplay-info-dev libliftoff-dev eudev-dev hwdata mesa-dev xwayland libxcb-dev xcb-util-wm-dev xcb-util-errors-dev xcb-util-renderutil-dev"
+devdepends="wayland-dev pixman-dev libxkbcommon-dev seatd-dev libdisplay-info-dev libliftoff-dev libinput-dev eudev-dev libdrm-dev mesa-dev libxcb-dev xcb-util-wm-dev xcb-util-errors-dev xcb-util-renderutil-dev"
 source="https://distfiles.alpinelinux.org/distfiles/edge/wlroots-$version.tar.gz"
 sha256sums="5824878b5fde4092656406ff9aa95057329ad4ab62b8e3b346e7afbe6137379f"
-release=2
-options="-Dexamples=false -Dxwayland=disabled -Drenderers=gles2 -Dallocators=gbm,udmabuf"
+release=3
+options="-Dexamples=false -Dxwayland=enabled -Drenderers=gles2 -Dallocators=gbm,udmabuf"
