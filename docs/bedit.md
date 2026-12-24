@@ -23,6 +23,8 @@ On the desktop, a double click on a text file opens it in `bedit`.
 | `^C` | Show the line, the column and how far you are in the file |
 | `^K` | Cut the line; press it again to cut the next ones too |
 | `^U` | Paste the lines cut, above the cursor |
+| `^Z` | Undo: a word, a run of deletions or a line at a time, back to the text as it was opened |
+| `^R` | Redo what was undone |
 | `^A`, Home | Start of the line |
 | `^E`, End | End of the line |
 | `^Y`, Page Up | Previous page |
@@ -47,6 +49,6 @@ The last line always ends with a newline.
 
 ## Limits
 
-There is no undo yet, no colours and no mouse. A tab is shown as 8 columns.
+There are no colours and no mouse. A tab is shown as 8 columns.
 
 `bedit` can be left out in the installer, removed with `bpk delete bedit`, and put back with `bpk install bedit`.

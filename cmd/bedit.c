@@ -10,6 +10,8 @@
 #include <sys/stat.h>
 
 #define TAB      8
+#define UNDO_OPS 200000
+#define UNDO_BYTES (32 << 20)
 #define PATH_LEN 4096
 #define ctrl(k)  ((k) & 0x1f)
 
@@ -27,13 +29,24 @@ struct buf {
 	size_t cap;
 };
 
+struct op {
+	char *s;
+	int kind, y, x, len, group, cy, cx, ey, ex;
+};
+
+enum { LINE_IN, LINE_OUT, TEXT_IN, TEXT_OUT };
+
 static struct line *lines;
 static int nlines, lcap;
+static struct op *ops;
+static int nops, opcap, pos, saved, group, logging;
+static size_t opbytes;
 static struct line *cutbuf;
 static int ncut, cutcap, cutting;
 static int cy, cx, want = -1;
 static int rowoff, coloff, rows = 24, cols = 80;
-static int modified, raw_on;
+static int modified, raw_on, typed, ty, tx;
+static volatile sig_atomic_t resized;
 static char filename[PATH_LEN];
 static char msg[256];
 static char query[256];
@@ -74,9 +87,57 @@ static void reserve(struct line *l, int n)
 	}
 }
 
+static void forget(int from, int to)
+{
+	int i;
+	for (i = from; i < to; i++) {
+		opbytes -= ops[i].len;
+		free(ops[i].s);
+	}
+	memmove(&ops[from], &ops[to], (nops - to) * sizeof *ops);
+	nops -= to - from;
+}
+
+static void record(int kind, int y, int x, const char *text, int len)
+{
+	struct op *o;
+	int cut;
+	if (!logging)
+		return;
+	if (pos < nops) {
+		forget(pos, nops);
+		if (saved > pos)
+			saved = -1;
+	}
+	if (opbytes > UNDO_BYTES || nops > UNDO_OPS) {
+		for (cut = nops / 2; cut < nops && ops[cut].group == ops[cut - 1].group; cut++)
+			;
+		forget(0, cut);
+		saved = saved < cut ? -1 : saved - cut;
+	}
+	if (nops == opcap) {
+		opcap = opcap ? opcap * 2 : 256;
+		ops = xrealloc(ops, opcap * sizeof *ops);
+	}
+	o = &ops[nops++];
+	o->s = xrealloc(NULL, len + 1);
+	memcpy(o->s, text, len);
+	o->s[len] = 0;
+	o->kind = kind;
+	o->y = y;
+	o->x = x;
+	o->len = len;
+	o->group = group;
+	o->cy = o->ey = cy;
+	o->cx = o->ex = cx;
+	opbytes += len;
+	pos = nops;
+}
+
 static void line_insert(int at, const char *s, int len)
 {
 	struct line *l;
+	record(LINE_IN, at, 0, s, len);
 	if (nlines == lcap) {
 		lcap = lcap ? lcap * 2 : 64;
 		lines = xrealloc(lines, lcap * sizeof *lines);
@@ -94,6 +155,7 @@ static void line_insert(int at, const char *s, int len)
 
 static void line_delete(int at)
 {
+	record(LINE_OUT, at, 0, lines[at].s, lines[at].len);
 	free(lines[at].s);
 	memmove(&lines[at], &lines[at + 1], (nlines - at - 1) * sizeof *lines);
 	nlines--;
@@ -101,6 +163,7 @@ static void line_delete(int at)
 
 static void text_insert(struct line *l, int at, const char *s, int n)
 {
+	record(TEXT_IN, l - lines, at, s, n);
 	reserve(l, l->len + n);
 	memmove(l->s + at + n, l->s + at, l->len - at + 1);
 	memcpy(l->s + at, s, n);
@@ -109,8 +172,55 @@ static void text_insert(struct line *l, int at, const char *s, int n)
 
 static void text_delete(struct line *l, int at, int n)
 {
+	record(TEXT_OUT, l - lines, at, l->s + at, n);
 	memmove(l->s + at, l->s + at + n, l->len - at - n + 1);
 	l->len -= n;
+}
+
+static void apply(const struct op *o, int forward)
+{
+	int in = (o->kind == LINE_IN || o->kind == TEXT_IN) == forward;
+	if (o->kind == LINE_IN || o->kind == LINE_OUT) {
+		if (in)
+			line_insert(o->y, o->s, o->len);
+		else
+			line_delete(o->y);
+	} else if (in)
+		text_insert(&lines[o->y], o->x, o->s, o->len);
+	else
+		text_delete(&lines[o->y], o->x, o->len);
+}
+
+static void undo(void)
+{
+	int g;
+	if (!pos) {
+		snprintf(msg, sizeof msg, "Nothing to undo");
+		return;
+	}
+	logging = 0;
+	for (g = ops[pos - 1].group; pos && ops[pos - 1].group == g;)
+		apply(&ops[--pos], 0);
+	logging = 1;
+	cy = ops[pos].cy;
+	cx = ops[pos].cx;
+	modified = pos != saved;
+}
+
+static void redo(void)
+{
+	int g;
+	if (pos == nops) {
+		snprintf(msg, sizeof msg, "Nothing to redo");
+		return;
+	}
+	logging = 0;
+	for (g = ops[pos].group; pos < nops && ops[pos].group == g;)
+		apply(&ops[pos++], 1);
+	logging = 1;
+	cy = ops[pos - 1].ey;
+	cx = ops[pos - 1].ex;
+	modified = pos != saved;
 }
 
 static int cont(char c)
@@ -301,6 +411,8 @@ static int save(void)
 		goto fail;
 	free(out.b);
 	modified = 0;
+	saved = pos;
+	typed = 0;
 	snprintf(msg, sizeof msg, "Wrote %d line%s", count, count == 1 ? "" : "s");
 	return 0;
 fail_close:
@@ -384,28 +496,42 @@ static void draw_help(struct buf *b, const char *const *items)
 		puts_(b, "\033[7m");
 		puts_(b, items[i * 2]);
 		puts_(b, "\033[0m ");
-		if (len > slot - 3)
-			len = slot - 3;
+		if (len > slot - 4)
+			len = slot - 4 > 0 ? slot - 4 : 0;
 		put(b, items[i * 2 + 1], len);
 		pad(b, slot - 3 - len);
 	}
 	puts_(b, "\033[K");
 }
 
+static void measure(void)
+{
+	struct winsize ws;
+	if (ioctl(1, TIOCGWINSZ, &ws) == 0 && ws.ws_row && ws.ws_col) {
+		rows = ws.ws_row;
+		cols = ws.ws_col;
+	}
+	if (rows < 6)
+		rows = 6;
+	if (cols < 20)
+		cols = 20;
+}
+
 static void draw(void)
 {
 	static const char *const help1[] = {
-		"^G", "Help", "^O", "Write Out", "^W", "Where Is",
-		"^K", "Cut", "^C", "Location", "^_", "Go To Line",
+		"^G", "Help", "^O", "Save", "^W", "Search",
+		"^K", "Cut", "^C", "Info", "^_", "To line",
 	};
 	static const char *const help2[] = {
-		"^X", "Exit", "^U", "Paste", "^Y", "Prev Page",
-		"^V", "Next Page", "^A", "Line Start", "^E", "Line End",
+		"^X", "Exit", "^U", "Paste", "^Y", "Page up",
+		"^V", "Page dn", "^Z", "Undo", "^R", "Redo",
 	};
 	struct buf b = { 0 };
 	char title[PATH_LEN + 16], pos[32];
 	int y, i, len, crow, ccol;
 
+	measure();
 	scroll();
 	puts_(&b, "\033[?25l\033[H");
 	snprintf(title, sizeof title, "File: %s", filename[0] ? filename : "New Buffer");
@@ -469,6 +595,8 @@ static int read_timeout(void)
 	return n == 1 ? c : -1;
 }
 
+static void draw(void);
+
 static int read_key(void)
 {
 	unsigned char c;
@@ -485,6 +613,10 @@ static int read_key(void)
 		}
 		if (errno != EAGAIN && errno != EINTR)
 			die("read");
+		if (resized) {
+			resized = 0;
+			draw();
+		}
 	}
 	if (c != 27)
 		return c;
@@ -580,6 +712,7 @@ static void help_screen(void)
 		"  ^W          search forward, wrapping at the end",
 		"  ^K          cut the current line (repeat to cut several lines)",
 		"  ^U          paste the cut lines above the cursor",
+		"  ^Z          undo                 ^R          redo",
 		"  ^C          show the cursor position",
 		"  ^_          go to a line number",
 		"  ^A / Home   start of line        ^E / End    end of line",
@@ -702,8 +835,7 @@ static void cut_line(void)
 	cutbuf[ncut].len = l->len;
 	ncut++;
 	if (nlines == 1) {
-		l->len = 0;
-		l->s[0] = 0;
+		text_delete(l, 0, l->len);
 	} else {
 		line_delete(cy);
 		if (cy >= nlines)
@@ -755,7 +887,11 @@ static void process(int c)
 {
 	struct line *l = &lines[cy];
 	char ch;
-	int keep_want = 0, prev;
+	int keep_want = 0, prev, before = nops;
+	int word = c > 32 && c < 256 && c != 127, rub = c == 127 || c == 8 || c == K_DEL || c == ctrl('d');
+
+	if (!(typed && cy == ty && cx == tx && ((word && typed == 1) || (rub && typed == c))))
+		group++;
 
 	switch (c) {
 	case ctrl('x'):
@@ -780,6 +916,12 @@ static void process(int c)
 		break;
 	case ctrl('_'):
 		go_to_line();
+		break;
+	case ctrl('z'):
+		undo();
+		break;
+	case ctrl('r'):
+		redo();
 		break;
 	case ctrl('g'):
 		help_screen();
@@ -831,8 +973,7 @@ static void process(int c)
 	case '\r':
 	case '\n':
 		line_insert(cy + 1, lines[cy].s + cx, lines[cy].len - cx);
-		lines[cy].len = cx;
-		lines[cy].s[cx] = 0;
+		text_delete(&lines[cy], cx, lines[cy].len - cx);
 		cy++;
 		cx = 0;
 		modified = 1;
@@ -872,6 +1013,13 @@ static void process(int c)
 		}
 	}
 	cutting = c == ctrl('k');
+	if (nops > before && pos == nops) {
+		ops[nops - 1].ey = cy;
+		ops[nops - 1].ex = cx;
+	}
+	typed = word ? 1 : rub ? c : 0;
+	ty = cy;
+	tx = cx;
 	if (!keep_want)
 		want = -1;
 }
@@ -882,9 +1030,14 @@ static void on_fatal(int sig)
 	_exit(128 + sig);
 }
 
+static void on_resize(int sig)
+{
+	(void)sig;
+	resized = 1;
+}
+
 static void raw_mode(void)
 {
-	struct winsize ws;
 	struct sigaction sa = { on_fatal, 0, 0 };
 
 	if (tcgetattr(0, &orig) < 0)
@@ -902,15 +1055,9 @@ static void raw_mode(void)
 	sigaction(SIGTERM, &sa, NULL);
 	sigaction(SIGHUP, &sa, NULL);
 	sigaction(SIGSEGV, &sa, NULL);
+	sa.sa_handler = on_resize;
+	sigaction(SIGWINCH, &sa, NULL);
 	write(1, "\033[?1049h", 8);
-	if (ioctl(1, TIOCGWINSZ, &ws) == 0 && ws.ws_row && ws.ws_col) {
-		rows = ws.ws_row;
-		cols = ws.ws_col;
-	}
-	if (rows < 6)
-		rows = 6;
-	if (cols < 20)
-		cols = 20;
 }
 
 int main(int argc, char **argv)
@@ -930,6 +1077,7 @@ int main(int argc, char **argv)
 	} else {
 		line_insert(0, "", 0);
 	}
+	logging = 1;
 	raw_mode();
 	for (;;) {
 		int c;

@@ -2,6 +2,7 @@
 import fcntl
 import os
 import pty
+import random
 import select
 import struct
 import sys
@@ -122,6 +123,55 @@ def big_file(work):
     return run(work, ["f"], [b"#", ctrl("x"), b"y"]) == 0 and open(p).read() == "#" + text
 
 
+def resize(work):
+    p = os.path.join(work, "f")
+    open(p, "w").write("one\n")
+    pid, fd = pty.fork()
+    if pid == 0:
+        fcntl.ioctl(0, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 30, 0, 0))
+        os.chdir(work)
+        os.execv(BIN, [BIN, "f"])
+    drain(fd, 0.3)
+    fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", 40, 100, 0, 0))
+    time.sleep(0.2)
+    shown = os.read(fd, 65536)
+    os.write(fd, ctrl("x"))
+    drain(fd, 0.2)
+    return os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]) == 0 and b"To line" in shown and shown.count(b"\n") >= 38
+
+
+def undo_steps(work):
+    p = os.path.join(work, "f")
+    open(p, "w").write("one\ntwo\n")
+    ok = run(work, ["f"], [b"a", b"b", b" ", b"c", ctrl("z"), ctrl("x"), b"y"]) == 0 and open(p).read() == "ab one\ntwo\n"
+    ok = ok and run(work, ["f"], [ctrl("k"), ctrl("k"), ctrl("z"), ctrl("z"), ctrl("x")]) == 0
+    return ok and open(p).read() == "ab one\ntwo\n"
+
+
+def undo_random(work):
+    p, q = os.path.join(work, "f"), os.path.join(work, "g")
+    keys = [b"a", b"b", b"\xc3\xa9", b" ", b"\t", b"\r", b"(", BS, DEL, ctrl("d"), ctrl("k"), ctrl("u"), UP, DOWN, LEFT, RIGHT, HOME, END]
+    start = "first line\n\n  third\u00e9\nlast\n"
+    undo, redo, leave = [ctrl("z") * 200] * 3, [ctrl("r") * 200] * 3, [ctrl("o"), BS + b"g\r", ctrl("x")]
+
+    def result(steps):
+        open(p, "w").write(start)
+        if run(work, ["f"], steps + leave) != 0:
+            return None
+        got = open(q).read()
+        os.unlink(q)
+        return got
+
+    for seed in range(2):
+        rnd = random.Random(seed)
+        plain = [b"".join(rnd.choice(keys) for _ in range(50)) for _ in range(8)]
+        mixed = [b"".join(rnd.choice(keys + [ctrl("z"), ctrl("r")] * 3) for _ in range(50)) for _ in range(8)]
+        end = result(plain)
+        if end is None or end == start or result(plain + undo) != start or result(plain + undo + redo) != end or result(mixed + undo) != start:
+            return False
+    return True
+
+
 def readonly_dir(work):
     if os.geteuid() == 0:
         return True
@@ -159,6 +209,9 @@ SPECIAL = [
     ("symlink preserved", symlink_kept),
     ("file larger than 64 KiB", big_file),
     ("unwritable directory", readonly_dir),
+    ("a window that changes size", resize),
+    ("undo by steps", undo_steps),
+    ("undo and redo of random keys", undo_random),
     ("existing temp file untouched", stale_tmp_kept),
     ("truncated escape sequences", truncated_escape),
 ]
