@@ -248,7 +248,7 @@ static void hook(struct source *s, const char *dir, const char *pkg, int phase, 
 	} else if (!strcmp(s->type, "arch")) {
 		argv[n++] = "sh";
 		argv[n++] = "-c";
-		argv[n++] = ". \"$1\"; f=$2; shift 2; command -v $f > /dev/null 2>&1 || exit 0; $f \"$@\"";
+		argv[n++] = "command -v vercmp > /dev/null 2>&1 || vercmp() { /run/host/bin/bpk vercmp arch \"$@\"; }; . \"$1\"; f=$2; shift 2; command -v $f > /dev/null 2>&1 || exit 0; $f \"$@\"";
 		argv[n++] = "sh";
 		argv[n++] = script;
 		argv[n++] = (char *)arch[phase];
@@ -271,7 +271,7 @@ static void hook(struct source *s, const char *dir, const char *pkg, int phase, 
 			setenv("DPKG_MAINTSCRIPT_NAME", deb[phase][0], 1);
 			setenv("DEBIAN_FRONTEND", "noninteractive", 1);
 		}
-		run_in(s, argv);
+		run_script(s, argv);
 		_exit(127);
 	}
 	root = saved;
@@ -574,7 +574,7 @@ static void run_trigger(struct source *s, const char *pkg, const char *info, tim
 		fflush(NULL);
 		root = main_root;
 		if ((pid = fork()) == 0) {
-			run_in(s, argv);
+			run_script(s, argv);
 			_exit(127);
 		}
 		root = saved;

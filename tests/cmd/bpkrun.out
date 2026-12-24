@@ -19,6 +19,7 @@ bpk: no-such-command: No such file or directory (in debian)
 installed hooked 1.0-1
 installed hooked 1.0-1
 installed hooked 1.0-r0
+hook from /
 removed hooked 1.0-1
 removed hooked 1.0-1
 removed hooked 1.0-r0

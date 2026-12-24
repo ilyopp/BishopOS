@@ -41,6 +41,7 @@ char *foreign_installed(const char *name);
 int foreign_autoremove(int already);
 int cmd_run(int argc, char **argv);
 int run_in(const struct source *s, char **argv);
+int run_script(const struct source *s, char **argv);
 int shim_main(const char *name, char **argv);
 void refresh_shims(void);
 void keep_needed(const char *type, struct fpkg *inst, size_t n, char *keep);

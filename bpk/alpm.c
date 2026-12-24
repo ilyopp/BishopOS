@@ -188,7 +188,7 @@ static int run_hook(const struct source *s, const char *sysroot, const struct ho
 		dup2(p[0], 0);
 		close(p[0]);
 		root = sysroot;
-		run_in(s, argv);
+		run_script(s, argv);
 		_exit(127);
 	}
 	close(p[0]);

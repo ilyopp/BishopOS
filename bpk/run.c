@@ -191,7 +191,7 @@ static void enter_root(const struct source *s, const char *r)
 	close(old);
 }
 
-void enter_view(const struct source *s)
+static void open_view(const struct source *s, int script)
 {
 	char *r = view_root(s), cwd[4096], *src, *dst;
 	int fd = -1, shared = run_shared();
@@ -305,7 +305,7 @@ void enter_view(const struct source *s)
 			free(hr);
 			free(to);
 		}
-		if (!geteuid())
+		if (!geteuid() && !script)
 			merge_shadow(r, etc);
 		free(etc);
 	}
@@ -322,12 +322,31 @@ void enter_view(const struct source *s)
 	setenv("PATH", "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", 1);
 }
 
-int run_in(const struct source *s, char **argv)
+void enter_view(const struct source *s)
 {
-	enter_view(s);
+	open_view(s, 0);
+}
+
+static int start(const struct source *s, char **argv)
+{
 	execvp(argv[0], argv);
 	warn("%s: %s (in %s)", argv[0], strerror(errno), s->name);
 	_exit(errno == ENOENT ? 127 : 126);
+}
+
+int run_in(const struct source *s, char **argv)
+{
+	enter_view(s);
+	return start(s, argv);
+}
+
+int run_script(const struct source *s, char **argv)
+{
+	open_view(s, 1);
+	if (chdir("/") < 0)
+		die("cannot enter /: %s", strerror(errno));
+	setenv("LC_ALL", "C.UTF-8", 1);
+	return start(s, argv);
 }
 
 int cmd_run(int argc, char **argv)

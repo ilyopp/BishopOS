@@ -28,7 +28,10 @@ echo "source arch arch file://$S/arch core" >> root/etc/bpk.conf
 echo "source alpine apk file://$S/alpine main" >> root/etc/bpk.conf
 bpk -r root update > /dev/null
 for s in arch alpine; do mkdir -p root/var/lib/bpk/roots/$s/usr/bin; cp $(command -v bsh) root/var/lib/bpk/roots/$s/usr/bin/sh; done
+H=root/var/lib/bpk/roots/arch/etc/pacman.d/hooks; mkdir -p $H
+printf '[Trigger]\nOperation = Install\nType = Package\nTarget = hooked\n[Action]\nWhen = PostTransaction\nExec = pwd > /etc/where\n' > $H/where.hook
 bpk -r root install debian/hooked arch/hooked alpine/hooked
+echo "hook from $(cat root/var/lib/bpk/roots/arch/etc/where)"
 bpk -r root remove debian/hooked arch/hooked alpine/hooked
 bpk -r root -s install alpine/hooked
 for s in debian arch alpine; do echo "$s:"; cat root/var/lib/bpk/roots/$s/etc/hooks; done

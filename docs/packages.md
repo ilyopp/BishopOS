@@ -115,7 +115,8 @@ Programs downloaded outside bpk run directly too: once a deb source has `libc6`,
 `pin musl NAME` choose another source. bpk only replaces links it made.
 
 Maintainer scripts run in the view of their source: `preinst`/`postinst`/`prerm`/`postrm` for deb,
-the functions of `.INSTALL` for Arch, `.pre-install` and the rest for Alpine. A failing pre-install
+the functions of `.INSTALL` for Arch, `.pre-install` and the rest for Alpine. They start in `/`, in the `C.UTF-8`
+language, with the source's own `/etc/shadow`; Arch scripts find `vercmp`. A failing pre-install
 script stops the install; other failures, or a script whose interpreter is not installed in the
 source, are reported. Post-install scripts run once the whole batch is unpacked, as dpkg does; if
 a batch stops half way, the scripts still owed are listed in `var/lib/bpk/pending` and run by the
