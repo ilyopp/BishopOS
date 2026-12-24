@@ -1,6 +1,7 @@
 . "$RECIPE/../common.sh"
 name=bishop-sway
 version=0.9
+release=2
 desc="Bishop's look and shortcuts for Sway"
 depends="sway desktop-base fuzzel swaylock swayidle slurp wallpaper font-dejavu"
 source="config start status menu shot keys foot.ini fuzzel.ini mako.conf post bishop-sway.desktop gtk.ini uca.xml"
@@ -15,6 +16,7 @@ package() {
 	for f in status menu shot keys; do
 		install -Dm 755 $f "$PKG/usr/lib/bishop-sway/$f"
 	done
+	ln -s ../desktop-base/archive "$PKG/usr/lib/bishop-sway/archive"
 	install -Dm 644 foot.ini "$PKG/etc/xdg/bishop/foot/foot.ini"
 	install -Dm 644 fuzzel.ini "$PKG/etc/xdg/bishop/fuzzel/fuzzel.ini"
 	install -Dm 644 gtk.ini "$PKG/etc/xdg/bishop/gtk-3.0/settings.ini"

@@ -1,7 +1,7 @@
 #!/bin/sh
 dir=${XDG_CONFIG_HOME:-$HOME/.config}/sway
 config=/etc/sway/bishop
-grep -qs /usr/lib/bishop-sway/ "$dir/config" && config=$dir/config
+[ -e "$dir/config" ] && ! grep -qs "^include /etc/sway/config.d" "$dir/config" && config=$dir/config
 [ -e "$dir/bishop" ] && config=$dir/bishop
 if [ "$1" = config ]; then
 	[ "$config" = /etc/sway/bishop ] || { echo "$config already exists"; exit 1; }

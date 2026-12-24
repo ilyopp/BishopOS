@@ -1,2 +1,5 @@
-[ -e /var/lib/login/last ] || [ -s /etc/autologin ] || echo bishop-sway > /etc/session
-:
+seen=/var/lib/bishop-sway
+if [ ! -e $seen ] && [ ! -e /var/lib/login/last ] && [ "$(cat /etc/session)" = sway-session ]; then
+	echo bishop-sway > /etc/session
+fi
+: > $seen
