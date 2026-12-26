@@ -359,8 +359,9 @@ end
 local air = { list = {}, busy = 0 }
 
 local function scan()
-	if os.time() < air.busy then return end
+	if air.joining or os.time() < air.busy or os.time() < (air.next or 0) then return end
 	air.busy = os.time() + 31
+	after(32, refresh)
 	capture("doas -n wifi list 2> /dev/null", function(out)
 		local found = {}
 		for line in out:gmatch("[^\n]+") do
@@ -369,7 +370,7 @@ local function scan()
 				found[#found + 1] = { signal = (tonumber(signal) + 90) * 2, lock = lock, state = state, name = name }
 			end
 		end
-		air.list, air.busy = found, 0
+		air.list, air.busy, air.next = found, 0, os.time() + 10
 		refresh()
 	end)
 end
@@ -391,7 +392,8 @@ local function join(net)
 	local how = net.state == "new" and net.lock == "locked" and "locked" or "known"
 	local prompt = "Password of " .. net.name .. ":"
 	watch("/usr/lib/mitre/join " .. quoted(net.name) .. " " .. how .. " " .. quoted(prompt), function(line)
-		if line == "wait" then
+		air.joining = line == "wait"
+		if air.joining then
 			air.note = "Connecting…"
 			refresh()
 		elseif line == "refused" then

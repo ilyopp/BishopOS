@@ -1436,7 +1436,7 @@ static int connect_to(const char *ssid)
 int main(int argc, char **argv)
 {
 	const char *iface = NULL;
-	int i = 1;
+	int i = 1, fd;
 	if (argc > 2 && !strcmp(argv[1], "-i")) {
 		iface = argv[2];
 		i = 3;
@@ -1460,6 +1460,10 @@ int main(int argc, char **argv)
 		execvp("doas", a);
 		die("%s", "needs root: run it as root");
 	}
+	for (fd = 3; fd < 256; fd++)
+		close(fd);
+	if (chdir("/") < 0)
+		die("cannot go to /: %s", strerror(errno));
 	if (i < argc && !strcmp(argv[i], "forget") && i + 2 == argc)
 		return forget(argv[i + 1], 0);
 	if (i < argc && !strcmp(argv[i], "off") && i + 1 == argc) {

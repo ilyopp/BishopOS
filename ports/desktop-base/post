@@ -3,6 +3,7 @@ service enable seatd > /dev/null
 while IFS=: read -r user _ id _; do
 	[ "$id" -ge 1000 ] && [ "$id" -lt 65534 ] && usermod -a -G audio,video "$user"
 done < /etc/passwd
+[ -n "$(tail -c 1 /etc/doas.conf)" ] && echo >> /etc/doas.conf
 for c in poweroff reboot wifi; do
 	grep -q "cmd $c\$" /etc/doas.conf || echo "permit nopass :video cmd $c" >> /etc/doas.conf
 done

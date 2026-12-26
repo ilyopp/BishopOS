@@ -128,7 +128,8 @@ then boot `target.img` alone with the same `vars.fd`, which keeps the boot entry
 
 A saved network is joined again without asking the password. An ordinary user can run `wifi` too:
 it goes through `doas`. With a desktop installed, the users of the machine need no password for it, so that the bar can join a
-network; remove the line `permit nopass :video cmd wifi` from `/etc/doas.conf` to ask for it again.
+network; to ask for it again, change
+`permit nopass :video cmd wifi` to `permit persist :wheel cmd wifi` in `/etc/doas.conf`.
 
 `wifi connect` saves the network in `/etc/wifi.conf` (readable by root only; it keeps the key
 derived from the password, not the password) and starts a small background process that stays

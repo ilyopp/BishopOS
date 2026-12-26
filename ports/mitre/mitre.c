@@ -830,7 +830,7 @@ static void toggle(uint32_t serial)
 	v->mark = mark;
 	v->over = -1;
 	v->from = on->cells[on->over].x;
-	v->span = on->cells[on->over].w;
+	v->span = within(on->cells[on->over].w, 1, 16384);
 	drawing = 1;
 	lua_pushcfunction(L, measured);
 	lua_pushlightuserdata(L, v);
@@ -906,8 +906,8 @@ static void drop(struct feed *f, int stop)
 	if (f->fd < 0)
 		return;
 	close(f->fd);
-	if (stop && f->pid > 0 && kill(-f->pid, SIGTERM) < 0)
-		kill(f->pid, SIGTERM);
+	if (stop && f->pid > 0)
+		kill(-f->pid, SIGTERM);
 	free(f->buf);
 	luaL_unref(L, LUA_REGISTRYINDEX, f->ref);
 	memset(f, 0, sizeof *f);
