@@ -1,6 +1,7 @@
 . "$RECIPE/../common.sh"
 name=seatd
 version=0.9.3
+release=2
 desc="Seat access"
 depends="glibc"
 makedepends="binutils gcc gnumake linux-headers glibc-dev meson ninja pkgconf"
@@ -11,5 +12,5 @@ package() {
 	top
 	DESTDIR="$PKG" ninja -C build install
 	mkdir -p "$PKG/etc/svc"
-	printf 'command=/usr/bin/seatd\ncommand_args="-g video"\n' > "$PKG/etc/svc/seatd"
+	printf 'command=/usr/bin/seatd\ncommand_args="-g video"\nready=/run/seatd.sock\n' > "$PKG/etc/svc/seatd"
 }

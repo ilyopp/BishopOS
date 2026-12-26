@@ -25,7 +25,8 @@ is started again, a little later each time; after five quick exits in a row it i
 Both are read the same way: a shell file that sets `command`, `command_args` and, for programs that
 go to the background by themselves, `pidfile`. It may define `depend()` with `need OTHER...`
 (started first), `start_pre()` (run just before) or `start()` (used when there is no `command`).
-`/etc/conf.d/NAME` is read first when it exists. This is the format of Alpine's service files, so
+A Bishop service may set `ready=/path`, the file that appears once it answers: the services that need it start at that
+moment. Without it they wait 3 seconds. `/etc/conf.d/NAME` is read first when it exists. This is the format of Alpine's service files, so
 an Alpine package's service works as it is: when a package has its service file apart (Alpine's
 `NAME-openrc`), bpk installs it with the package.
 

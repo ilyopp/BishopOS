@@ -1,6 +1,7 @@
 . "$RECIPE/../common.sh"
 name=udisks2
 version=2.12.1
+release=2
 desc="Mounts USB sticks and disks for desktop programs"
 depends="libblockdev libgudev polkit dbus"
 makedepends="binutils gcc gnumake linux-headers glibc-dev pkgconf python gettext glib glib-dev libblockdev-dev libgudev-dev polkit-dev util-linux-dev eudev-dev"
@@ -14,6 +15,6 @@ package() {
 	make DESTDIR="$PKG" install
 	install -Dm 644 "$SRC/bishop.rules" "$PKG/usr/share/polkit-1/rules.d/40-bishop-disks.rules"
 	mkdir -p "$PKG/usr/lib/bpk/post" "$PKG/etc/svc" "$PKG/var/lib/udisks2"
-	printf 'command=/usr/libexec/udisks2/udisksd\ndepend() {\n\tneed polkit\n}\n' > "$PKG/etc/svc/udisks2"
+	printf 'command=/usr/libexec/udisks2/udisksd\ndepend() {\n\tneed dbus\n}\n' > "$PKG/etc/svc/udisks2"
 	printf 'dbus-send --system --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.ReloadConfig > /dev/null 2>&1\nservice enable udisks2 > /dev/null\n[ -p /run/svc/ctl ] && service start udisks2 > /dev/null\n:\n' > "$PKG/usr/lib/bpk/post/udisks2"
 }

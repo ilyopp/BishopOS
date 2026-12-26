@@ -60,6 +60,7 @@ struct svc {
 	pid_t pid, forked;
 	int want, starting, quick;
 	time_t started, retry;
+	char ready[128];
 };
 
 static struct svc svcs[MAX];
@@ -235,15 +236,34 @@ static void start_before(const char *name, const char *provides, int depth)
 		fclose(f);
 }
 
+static void settle(struct svc *s)
+{
+	int i;
+	for (i = 0; s->pid > 0 && i < 300; i++) {
+		struct timespec t = { 0, 10000000 };
+		int status;
+		if (*s->ready && access(s->ready, F_OK) == 0)
+			return;
+		if (waitpid(s->pid, &status, WNOHANG) == s->pid) {
+			reaped(s->pid, status);
+			return;
+		}
+		nanosleep(&t, NULL);
+	}
+}
+
 static void start(const char *name, int depth)
 {
 	char src[64], path[512], log[128], deps[4096], *line, *w, *save, *save2;
 	struct svc *s = get(name);
-	int fd, i;
+	int fd;
+	if (s && depth && up(s) && *s->ready)
+		settle(s);
 	if (!s || s->starting || up(s) || depth > 8 || find_script(name, src, path, sizeof path) < 0)
 		return;
 	s->starting = 1;
-	if (ask_script(name, src, path, "depend", deps, sizeof deps) == 0) {
+	*s->ready = 0;
+	if (ask_script(name, src, path, "depend; echo; echo \"ready $ready\"", deps, sizeof deps) == 0) {
 		char provides[512];
 		snprintf(provides, sizeof provides, " %s ", name);
 		for (line = deps; (line = strstr(line, "provide ")); line += 8)
@@ -253,7 +273,9 @@ static void start(const char *name, int depth)
 					snprintf(provides + n, sizeof provides - n, "%.*s ", (int)len, line + 8);
 			}
 		for (line = strtok_r(deps, "\n", &save); line; line = strtok_r(NULL, "\n", &save))
-			if (!strncmp(line, "need ", 5))
+			if (!*src && !strncmp(line, "ready /", 7) && strlen(line + 6) < sizeof s->ready)
+				strcpy(s->ready, line + 6);
+			else if (!strncmp(line, "need ", 5))
 				for (w = strtok_r(line + 5, " \t", &save2); w; w = strtok_r(NULL, " \t", &save2))
 					if (valid(w))
 						start(w, depth + 1);
@@ -272,15 +294,8 @@ static void start(const char *name, int depth)
 	s->pid = run_script(name, src, path, launch, fd, fd);
 	close(fd);
 	put_state(name, s->pid > 0 ? "running %d" : "failed", (int)s->pid);
-	for (i = 0; depth && s->pid > 0 && i < 30; i++) {
-		struct timespec t = { 0, 100000000 };
-		int status;
-		if (waitpid(s->pid, &status, WNOHANG) == s->pid) {
-			reaped(s->pid, status);
-			break;
-		}
-		nanosleep(&t, NULL);
-	}
+	if (depth)
+		settle(s);
 }
 
 static void stop(struct svc *s)
