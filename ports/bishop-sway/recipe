@@ -1,7 +1,7 @@
 . "$RECIPE/../common.sh"
 name=bishop-sway
 version=0.9
-release=3
+release=4
 desc="Bishop's look and shortcuts for Sway"
 depends="sway desktop-base fuzzel swaylock swayidle slurp wallpaper font-dejavu cursor-bishop"
 source="config start status menu shot keys foot.ini fuzzel.ini mako.conf post bishop-sway.desktop gtk.ini uca.xml dark light light.sed"

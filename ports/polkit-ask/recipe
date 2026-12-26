@@ -1,0 +1,17 @@
+. "$RECIPE/../common.sh"
+name=polkit-ask
+version=0.1
+desc="Asks for the password when a desktop program needs more rights"
+depends="gtk3 polkit"
+makedepends="binutils gcc gnumake linux-headers glibc-dev pkgconf gtk3-dev polkit-dev"
+source="ask.c"
+sha256sums="SKIP"
+split=
+build() {
+	cd "$SRC"
+	gcc $CFLAGS -Wall -Wextra -DPOLKIT_AGENT_I_KNOW_API_IS_SUBJECT_TO_CHANGE $(pkgconf --cflags gtk+-3.0 polkit-agent-1) ask.c \
+		$LDFLAGS $(pkgconf --libs gtk+-3.0 polkit-agent-1) -o polkit-ask
+}
+package() {
+	install -Dm 755 "$SRC/polkit-ask" "$PKG/usr/lib/polkit-ask/polkit-ask"
+}

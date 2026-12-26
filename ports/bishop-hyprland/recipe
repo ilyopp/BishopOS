@@ -1,6 +1,7 @@
 . "$RECIPE/../common.sh"
 name=bishop-hyprland
 version=0.1
+release=2
 desc="Bishop's look and shortcuts for Hyprland"
 depends="hyprland desktop-base mitre fuzzel swaybg swaylock swayidle slurp grim wallpaper font-inter font-dejavu cursor-bishop"
 source="hyprland.lua mitre.lua start post bishop-hyprland.desktop"

@@ -31,6 +31,23 @@ for card in /sys/bus/pci/devices/*; do
 	esac
 done
 [ -e /dev/dri/renderD128 ] || export WLR_RENDERER=pixman
+tries=0
+while [ ! -S /run/seatd.sock ] && [ $tries -lt 50 ] && grep -qx seatd /etc/svc/enabled; do
+	sleep 0.1
+	tries=$((tries + 1))
+done
+leave() {
+	read -r group < /proc/self/cgroup
+	group=${group#0::}
+	[ "$group" != / ] || return 0
+	while read -r pid; do
+		read -r name < "/proc/$pid/comm" || continue
+		case $name in
+		pipewire | wireplumber) kill "$pid" ;;
+		esac
+	done < "/sys/fs/cgroup$group/cgroup.procs" 2> /dev/null
+}
+trap leave EXIT
 began=$(date +%s)
 "$@" && exit
 code=$?

@@ -9,8 +9,9 @@ hl.on("hyprland.start", function()
 	hl.exec_cmd("pipewire")
 	hl.exec_cmd("sleep 1 && wireplumber")
 	hl.exec_cmd("pipewire -c pipewire-pulse.conf")
+	hl.exec_cmd("/usr/lib/polkit-ask/polkit-ask")
 	hl.exec_cmd("mako -c /etc/xdg/bishop-hyprland/" .. (light and "light/" or "") .. "mako.conf")
-	hl.exec_cmd("swayidle -w timeout 600 '" .. tools .. "keys lock' timeout 660 '" .. tools .. "keys off' resume '" .. tools .. "keys on'")
+	hl.exec_cmd("swayidle -w timeout 600 '" .. tools .. "keys lock' timeout 660 '" .. tools .. "keys off' resume '" .. tools .. "keys on' before-sleep '" .. tools .. "keys lock' lock '" .. tools .. "keys lock'")
 end)
 
 hl.config({

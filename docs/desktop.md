@@ -99,6 +99,12 @@ before the session starts choose others.
 Older programs that only know X11 open in every desktop through Xwayland, which starts by itself the first time one of
 them needs it. They use the graphics card too.
 
+## When a program needs more rights
+
+A window asks for your password when a program wants to do something reserved to administrators. Members of `wheel` give
+their own password; for the others it asks for an administrator's. Three mistakes, Cancel or Escape refuse. It is the
+package `polkit-ask`, made for Bishop and started with Sway and Hyprland.
+
 ## Files
 
 The file manager (`thunar`, Super+E in the Bishop style) has a trash, shows a picture for each image, and lists USB sticks and
@@ -159,4 +165,6 @@ desktop is installed, join it (log in again to get the sound).
 | `power brightness 1`…`power brightness 100` | sets the brightness (members of the `video` group) |
 | `power suspend` | puts the computer to sleep (root) |
 
-With a desktop, closing the lid or pressing the power button is handled by elogind.
+With a desktop, `elogind` watches the lid and the power button: closing the lid locks the screen, the power button turns
+the computer off. In the Bishop style the screen is also locked before the computer sleeps. To choose otherwise, edit
+`/etc/elogind/logind.conf.d/bishop.conf`, for example `HandleLidSwitch=suspend`, then `service restart elogind`.
