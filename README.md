@@ -17,8 +17,9 @@ stable, light, and free to customize. `tcc` compiles C on the system itself.
 ## Desktop
 
 `bpk install sway firefox`, or the "Desktop" line of the installer: Sway as its makers ship it, made to work here. `bishop-sway`
-adds Bishop's look and shortcuts for those who want them. It is compiled here from its sources, like everything it needs ([ports/](ports)); Firefox is
-Mozilla's own build. See [docs/desktop.md](docs/desktop.md).
+adds Bishop's look and shortcuts for those who want them. `hyprland` and `bishop-hyprland` work the same way, the latter with
+[mitre](docs/mitre.md), Bishop's own bar. All of it is compiled here from its sources ([ports/](ports)); Firefox is Mozilla's
+own build. See [docs/desktop.md](docs/desktop.md).
 
 See [docs/install.md](docs/install.md) to install it, [docs/boot.md](docs/boot.md) for how it starts and
 [docs/packages.md](docs/packages.md) for `bpk`, its repositories and updates.

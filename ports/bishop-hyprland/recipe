@@ -1,0 +1,33 @@
+. "$RECIPE/../common.sh"
+name=bishop-hyprland
+version=0.1
+desc="Bishop's look and shortcuts for Hyprland"
+depends="hyprland desktop-base mitre fuzzel swaybg swaylock swayidle slurp grim wallpaper font-inter font-dejavu"
+source="hyprland.lua mitre.lua start post bishop-hyprland.desktop"
+sha256sums="SKIP SKIP SKIP SKIP SKIP"
+backup="etc/hypr/bishop.lua etc/xdg/bishop-hyprland/mitre/mitre.lua etc/xdg/bishop-hyprland/gtk-3.0/settings.ini etc/xdg/bishop-hyprland/foot/foot.ini etc/xdg/bishop-hyprland/fuzzel/fuzzel.ini etc/xdg/bishop-hyprland/mako.conf etc/xdg/bishop-hyprland/Thunar/uca.xml"
+split=
+build() { :; }
+package() {
+	cd "$SRC"
+	look=$RECIPE/../bishop-sway
+	etc=$PKG/etc/xdg/bishop-hyprland
+	install -Dm 644 hyprland.lua "$PKG/etc/hypr/bishop.lua"
+	install -Dm 755 start "$PKG/usr/bin/bishop-hyprland"
+	for f in menu shot keys; do
+		install -Dm 755 "$look/$f" "$PKG/usr/lib/bishop-hyprland/$f"
+		sed -i "s/bishop-sway/bishop-hyprland/g; s/swaymsg exit/hyprctl dispatch 'hl.dsp.exit()'/" "$PKG/usr/lib/bishop-hyprland/$f"
+	done
+	sed -i "s/^lock) .*/&\\
+off) exec hyprctl dispatch 'hl.dsp.dpms({ action = \"disable\" })' ;;\\
+on) exec hyprctl dispatch 'hl.dsp.dpms({ action = \"enable\" })' ;;/" "$PKG/usr/lib/bishop-hyprland/keys"
+	install -Dm 644 mitre.lua "$etc/mitre/mitre.lua"
+	install -Dm 644 "$look/foot.ini" "$etc/foot/foot.ini"
+	install -Dm 644 "$look/fuzzel.ini" "$etc/fuzzel/fuzzel.ini"
+	install -Dm 644 "$look/gtk.ini" "$etc/gtk-3.0/settings.ini"
+	install -Dm 644 "$look/uca.xml" "$etc/Thunar/uca.xml"
+	install -Dm 644 "$look/mako.conf" "$etc/mako.conf"
+	install -Dm 644 bishop-hyprland.desktop "$PKG/usr/share/wayland-sessions/bishop-hyprland.desktop"
+	install -Dm 644 post "$PKG/usr/lib/bpk/post/bishop-hyprland"
+}
+finish() { :; }

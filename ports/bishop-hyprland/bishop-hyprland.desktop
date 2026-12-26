@@ -1,0 +1,5 @@
+[Desktop Entry]
+Name=Hyprland, Bishop style
+Comment=Animated tiling desktop with Bishop's settings
+Exec=bishop-hyprland
+Type=Application

@@ -27,7 +27,7 @@
 enum { K_UP = 1000, K_DOWN, K_PGUP, K_PGDN, K_HOME, K_END, K_ESC };
 enum { L_WHOLE, L_HOME, L_CUSTOM, L_FREE };
 enum { S_NONE, S_FILE, S_PART };
-enum { D_NONE, D_KDE, D_HYPRLAND, D_SWAY_BISHOP, D_SWAY };
+enum { D_NONE, D_KDE, D_HYPRLAND, D_SWAY_BISHOP, D_SWAY, D_HYPRLAND_BISHOP };
 
 static const char *const base_pkgs = "filesystem libc bsh utils bpk init ca-certificates bpk-keys tzdata linux";
 static const struct extra {
@@ -48,6 +48,7 @@ static const struct desk {
 	{ "Hyprland", "Hyprland: tiling windows with animations, as its makers ship it, with Firefox", "bpk -y install hyprland firefox", 8192 },
 	{ "Sway, Bishop style", "Sway, Bishop style: the same with Bishop's look, shortcuts and lock screen", "bpk -y install bishop-sway firefox", 8192 },
 	{ "Sway", "Sway: light, tiling windows, as its makers ship it, with Firefox", "bpk -y install sway firefox", 8192 },
+	{ "Hyprland, Bishop style", "Hyprland, Bishop style: the same with Bishop's look, shortcuts and bar", "bpk -y install bishop-hyprland firefox", 8192 },
 };
 #define NEXTRA (int)(sizeof extras / sizeof *extras)
 
@@ -870,16 +871,16 @@ static void choose_packages(void)
 
 static void choose_desktop(void)
 {
-	static const int order[] = { D_NONE, D_SWAY, D_HYPRLAND, D_SWAY_BISHOP };
-	char *items[4];
+	static const int order[] = { D_NONE, D_SWAY, D_SWAY_BISHOP, D_HYPRLAND, D_HYPRLAND_BISHOP };
+	char *items[5];
 	int i, r, cur = 0;
-	for (i = 0; i < 4; i++) {
+	for (i = 0; i < 5; i++) {
 		items[i] = (char *)desks[order[i]].what;
 		if (order[i] == c.desktop)
 			cur = i;
 	}
 	r = pick(access(DESKTOP "/INDEX", F_OK) ? "Desktop  (downloaded during the installation, needs a network)" :
-		 "Desktop  (all of them are on this stick)", items, 4, cur, 0);
+		 "Desktop  (all of them are on this stick)", items, 5, cur, 0);
 	if (r >= 0)
 		c.desktop = order[r];
 }
@@ -978,7 +979,7 @@ static int load(const char *path)
 	}
 	fclose(f);
 	if (c.layout < L_WHOLE || c.layout > L_FREE || c.swap < S_NONE || c.swap > S_PART || c.desktop < D_NONE ||
-	    c.desktop > D_SWAY)
+	    c.desktop > D_HYPRLAND_BISHOP)
 		return -1;
 	if (*c.disk && c.layout == L_FREE)
 		find_esp(c.disk, c.esp, sizeof c.esp);

@@ -10,7 +10,7 @@ NAMES = {
     "mpfr": "mpfr4", "mpc": "mpc1", "wlroots": "wlroots0.20",
     "abseil": "abseil-cpp", "lua55": "lua5.5", "python-jinja2": "py3-jinja2", "tomlplusplus": "toml++",
 }
-OWN = {"bishop-sway", "desktop-base", "hyprland-plugins", "wallpaper", "linux-headers"}
+OWN = {"bishop-hyprland", "bishop-sway", "mitre", "desktop-base", "hyprland-plugins", "wallpaper", "linux-headers"}
 
 
 def key(version):

@@ -54,11 +54,12 @@ time, then the password as soon as a key is pressed.
 
 ## Hyprland
 
-    bpk install hyprland firefox
+    bpk install hyprland firefox           Hyprland as its makers ship it
+    bpk install bishop-hyprland firefox    the same, plus Bishop's look, shortcuts and bar
 
 Tiling windows with animations and rounded corners, compiled by Bishop and set up as its makers ship it. The first start
 writes `~/.config/hypr/hyprland.lua`, which is yours. Four things differ from the original file, so that it works here:
-the keyboard follows `/etc/keymap`, the terminal is `foot`, files open with `thunar`, and the menu is `wmenu-run`.
+the keyboard follows `/etc/keymap`, the terminal is `foot`, files open with `thunar`, and the menu is `fuzzel`.
 
 | Key | Action |
 |---|---|
@@ -68,6 +69,10 @@ the keyboard follows `/etc/keymap`, the terminal is `foot`, files open with `thu
 | Super+C | Close the window |
 | Super+M | Leave |
 | Super+1 ... 0 | Workspaces, on every keyboard layout |
+
+The Bishop style has the shortcuts of the Sway one (Super+F1 shows them), its colours, and [mitre](mitre.md) as its bar. Its
+settings are `/etc/hypr/bishop.lua`; `bishop-hyprland config` makes your own copy, `~/.config/hypr/bishop.lua`. Both can be
+installed: the login screen lets you choose.
 
 It needs a graphics card with a working driver.
 

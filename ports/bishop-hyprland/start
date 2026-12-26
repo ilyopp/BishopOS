@@ -1,0 +1,11 @@
+#!/bin/sh
+dir=${XDG_CONFIG_HOME:-$HOME/.config}/hypr
+config=/etc/hypr/bishop.lua
+[ -e "$dir/bishop.lua" ] && config=$dir/bishop.lua
+if [ "$1" = config ]; then
+	[ "$config" = /etc/hypr/bishop.lua ] || { echo "$config already exists"; exit 1; }
+	mkdir -p "$dir" && cp "$config" "$dir/bishop.lua" && echo "$dir/bishop.lua is yours: change it, then Super+Shift+C"
+	exit
+fi
+export XDG_CONFIG_DIRS=/etc/xdg/bishop-hyprland:${XDG_CONFIG_DIRS:-/etc/xdg}
+exec /usr/lib/desktop-base/session Hyprland start-hyprland -- -c "$config"

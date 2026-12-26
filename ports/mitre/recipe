@@ -1,0 +1,30 @@
+. "$RECIPE/../common.sh"
+name=mitre
+version=0.1
+desc="Bishop's bar for Wayland desktops, set up in Lua"
+depends="wayland cairo pango glib font-dejavu"
+makedepends="binutils gcc gnumake linux-headers glibc-dev pkgconf wayland wayland-dev wayland-protocols cairo-dev pango-dev glib-dev lua55"
+source="https://github.com/swaywm/swaybg/archive/v1.2.2/swaybg-1.2.2.tar.gz mitre.c library.lua mitre.lua"
+sha256sums="94e5c06a765d969e554b0f321f9cdf9c283a3fdaf70ad4e3d28163b21bd4d240 SKIP SKIP SKIP"
+backup="etc/xdg/mitre/mitre.lua"
+split=
+build() {
+	cd "$SRC"
+	all=$(pkgconf --variable=pkgdatadir wayland-protocols)
+	cp swaybg-1.2.2/wlr-layer-shell-unstable-v1.xml layer.xml
+	cp "$all/staging/cursor-shape/cursor-shape-v1.xml" shape.xml
+	cp "$all/stable/xdg-shell/xdg-shell.xml" shell.xml
+	cp "$all/stable/tablet/tablet-v2.xml" tablet.xml
+	for p in layer shape shell tablet; do
+		wayland-scanner client-header $p.xml $p.h
+		wayland-scanner private-code $p.xml $p.c
+	done
+	gcc $CFLAGS -Wall -Wextra -I. -I/usr/include/lua5.5 $(pkgconf --cflags wayland-client pangocairo) mitre.c layer.c shape.c shell.c tablet.c \
+		$LDFLAGS $(pkgconf --libs wayland-client pangocairo gobject-2.0) /usr/lib/liblua5.5.a -lm -ldl -o mitre
+}
+package() {
+	cd "$SRC"
+	install -Dm 755 mitre "$PKG/usr/bin/mitre"
+	install -Dm 644 library.lua "$PKG/usr/share/mitre/library.lua"
+	install -Dm 644 mitre.lua "$PKG/etc/xdg/mitre/mitre.lua"
+}

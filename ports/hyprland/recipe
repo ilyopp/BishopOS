@@ -1,9 +1,9 @@
 . "$RECIPE/../common.sh"
 name=hyprland
 version=0.57.2
-release=3
+release=4
 desc="Tiling desktop with animations"
-depends="glibc gcc-libs desktop-base aquamarine hyprcursor hyprgraphics hyprlang hyprutils hyprwire hyprland-guiutils wayland libxkbcommon cairo pango pixman libxcursor libdrm libinput libei mesa glib re2 muparser lcms2 libcanberra util-linux readline glslang tomlplusplus xwayland libxcb xcb-util-wm xcb-util-errors wmenu playerctl"
+depends="glibc gcc-libs desktop-base aquamarine hyprcursor hyprgraphics hyprlang hyprutils hyprwire hyprland-guiutils wayland libxkbcommon cairo pango pixman libxcursor libdrm libinput libei mesa glib re2 muparser lcms2 libcanberra util-linux readline glslang tomlplusplus xwayland libxcb xcb-util-wm xcb-util-errors fuzzel playerctl"
 makedepends="binutils gcc gnumake linux-headers glibc-dev cmake ninja pkgconf python aquamarine-dev hyprcursor-dev hyprgraphics-dev hyprlang-dev hyprutils-dev hyprwire hyprwire-dev hyprwayland-scanner hyprland-protocols pugixml glaze glslang glslang-dev spirv-tools-dev wayland wayland-dev wayland-protocols libxkbcommon-dev cairo-dev pango-dev pixman-dev libxcursor-dev libdrm-dev libinput-dev libei-dev mesa-dev glib glib-dev re2-dev muparser-dev lcms2-dev libcanberra-dev util-linux-dev readline-dev lua55 tomlplusplus tomlplusplus-dev libxcb-dev xcb-util-wm-dev xcb-util-errors-dev"
 source="https://github.com/hyprwm/Hyprland/releases/download/v$version/source-v$version.tar.gz bishop.patch hyprland-session post"
 sha256sums="34dbec0738ab88c8228caf89385662688ab1601ea58fbe5c60a6b6ab383db46d SKIP SKIP SKIP"

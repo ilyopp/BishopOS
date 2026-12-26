@@ -9,7 +9,7 @@
 -local menu        = "hyprlauncher"
 +local terminal    = "foot"
 +local fileManager = "thunar"
-+local menu        = "wmenu-run"
++local menu        = "fuzzel"
  
  
  -------------------

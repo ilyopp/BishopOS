@@ -1,0 +1,5 @@
+seen=/var/lib/bishop-hyprland
+if [ ! -e $seen ] && [ ! -e /var/lib/login/last ] && [ "$(cat /etc/session)" = hyprland-session ]; then
+	echo bishop-hyprland > /etc/session
+fi
+: > $seen
