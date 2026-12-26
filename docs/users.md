@@ -74,3 +74,10 @@ Accounts from 1000 up whose shell is not `nologin` or `false` are listed. The la
 `/var/lib/login/last`. When the desktop of `/etc/session` is removed, the first one
 still installed takes its place. With `/etc/autologin`, the desktop opens by itself once per start; logging out shows the login
 screen. The picture is `/usr/share/backgrounds/bishop/backdrop`, or `backdrop-light` with the light theme.
+
+## Sessions
+
+When the `elogind` package is installed (every desktop brings it), `login` tells it who came in, on which screen, and when they
+leave. Desktop programs rely on it to know who is at the computer. `loginctl` lists the sessions, `loginctl lock-session ID`
+locks one. `login` does this by itself, without PAM. If elogind does not answer within 8 seconds, `login` says so and opens the
+session all the same. Without elogind nothing changes: `login` makes `/run/user/UID` as before.

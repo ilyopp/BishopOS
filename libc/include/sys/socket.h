@@ -63,6 +63,7 @@ struct sockaddr_storage {
 #define SOCK_CLOEXEC 02000000
 
 #define SOL_SOCKET 1
+#define SCM_RIGHTS 1
 #define SO_REUSEADDR 2
 #define SO_ERROR 4
 #define SO_BROADCAST 6
@@ -77,6 +78,7 @@ struct sockaddr_storage {
 #define MSG_DONTWAIT 0x40
 #define MSG_ERRQUEUE 0x2000
 #define MSG_NOSIGNAL 0x4000
+#define MSG_CMSG_CLOEXEC 0x40000000
 
 #define SHUT_RD 0
 #define SHUT_WR 1

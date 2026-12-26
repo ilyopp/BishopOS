@@ -5,6 +5,7 @@
 #include <sys/wait.h>
 #include <termios.h>
 #include "../init/greet.h"
+#include "../init/logind.h"
 
 #define SESSIONS "/usr/share/wayland-sessions"
 #define LAST "/var/lib/login"
@@ -15,7 +16,7 @@
 
 enum { KEY_F1 = 256, KEY_F2, KEY_F3, KEY_UP, KEY_DOWN, KEY_NONE, KEY_LIST, KEY_USER, KEY_DESKTOP = KEY_USER + USERS };
 
-static char *env[16];
+static char *env[24];
 
 static void put(int *n, const char *k, const char *v)
 {
@@ -678,13 +679,43 @@ static int graphical(char *name, size_t size)
 	}
 }
 
+static void attend(int held)
+{
+	pid_t pid;
+	int status = 0;
+	signal(SIGHUP, SIG_IGN);
+	ioctl(0, TIOCNOTTY, 0);
+	pid = fork();
+	if (pid == 0) {
+		close(held);
+		setsid();
+		ioctl(0, TIOCSCTTY, 1);
+		signal(SIGHUP, SIG_DFL);
+		return;
+	}
+	if (pid < 0) {
+		perror("login: fork");
+		exit(1);
+	}
+	signal(SIGINT, SIG_IGN);
+	signal(SIGQUIT, SIG_IGN);
+	close(0);
+	close(1);
+	close(2);
+	while (waitpid(pid, &status, 0) < 0 && errno == EINTR)
+		;
+	close(held);
+	exit(WIFEXITED(status) ? WEXITSTATUS(status) : 1);
+}
+
 int main(void)
 {
 	struct timespec pause = { 3, 0 };
-	char name[64], arg0[64], rundir[32], want[128], *term = getenv("TERM"), *shell, *base;
+	char name[64], arg0[64], line[64], rundir[32], id[64], vt[12] = "", want[128] = "", *term = getenv("TERM"), *shell, *base, *tty;
 	struct passwd *pw = NULL;
 	struct stat st;
-	int tries, n = 0, automatic, seen = 0;
+	int i, tries, n = 0, automatic, seen = 0, held, graphic;
+	unsigned dev;
 	account_sane();
 	automatic = autologin(name, sizeof name);
 	if (automatic && access("/etc/session", R_OK) == 0 && strcmp(name, "root")) {
@@ -727,6 +758,31 @@ int main(void)
 	shell = *pw->pw_shell ? pw->pw_shell : "/bin/sh";
 	if (fchown(0, pw->pw_uid, 5) == 0)
 		fchmod(0, 0620);
+	if (seen)
+		snprintf(want, sizeof want, "%s", desktops[desktop].exec);
+	else if (automatic && access("/etc/session", R_OK) == 0)
+		usual(want, sizeof want);
+	i = readlink("/proc/self/fd/0", line, sizeof line - 1);
+	line[i < 0 ? 0 : i] = 0;
+	tty = strncmp(line, "/dev/", 5) ? "" : line + 5;
+	if (ioctl(0, TIOCGDEV, &dev) == 0 && dev >> 8 == 4 && (dev & 255) > 0 && (dev & 255) < 64) {
+		snprintf(vt, sizeof vt, "%u", dev & 255);
+		snprintf(line, sizeof line, "tty%s", vt);
+		tty = line;
+	}
+	graphic = *vt && *want && strcmp(want, TERMINAL);
+	held = logind_open(pw->pw_uid, graphic ? "wayland" : "tty", "", tty, atoi(vt), id, sizeof id);
+	if (held >= 0) {
+		attend(held);
+		put(&n, "XDG_SESSION_ID", id);
+		put(&n, "XDG_SESSION_CLASS", "user");
+		put(&n, "XDG_SESSION_TYPE", graphic ? "wayland" : "tty");
+		if (*vt) {
+			put(&n, "XDG_SEAT", "seat0");
+			put(&n, "XDG_VTNR", vt);
+		}
+	} else if (logind_wanted())
+		fprintf(stderr, "login: this session is not tracked by elogind\n");
 	snprintf(rundir, sizeof rundir, "/run/user/%u", (unsigned)pw->pw_uid);
 	mkdir("/run/user", 0755);
 	mkdir(rundir, 0700);
@@ -749,12 +805,8 @@ int main(void)
 	if (term)
 		put(&n, "TERM", term);
 	put(&n, "LANG", "C.UTF-8");
-	if (seen)
-		put(&n, "BISHOP_SESSION", desktops[desktop].exec);
-	else if (automatic && access("/etc/session", R_OK) == 0) {
-		usual(want, sizeof want);
+	if (*want)
 		put(&n, "BISHOP_SESSION", want);
-	}
 	env[n] = NULL;
 	if (!seen || !strcmp(desktops[desktop].exec, TERMINAL))
 		motd();
