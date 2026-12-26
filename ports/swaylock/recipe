@@ -1,7 +1,7 @@
 . "$RECIPE/../common.sh"
 name=swaylock
 version=1.8.6
-release=4
+release=5
 desc="Screen lock, drawn by Bishop"
 depends="wayland cairo libxkbcommon libxcrypt font-inter wallpaper"
 makedepends="binutils gcc gnumake linux-headers glibc-dev meson ninja pkgconf wayland wayland-dev wayland-protocols cairo-dev libxkbcommon-dev libxcrypt-dev"

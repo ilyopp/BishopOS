@@ -1,7 +1,6 @@
 [Desktop Entry]
 Type=Application
 Name=Extract
-Name[fr]=Extraire
 Comment=Extract an archive next to it
 Exec=/usr/lib/desktop-base/archive extract %F
 Icon=package-x-generic

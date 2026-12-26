@@ -1,6 +1,6 @@
 . "$RECIPE/../common.sh"
 name=desktop-base
-version=1.2
+version=1.3
 desc="What every desktop needs on Bishop: login, keyboard, sound, notifications, files and rights, without any look"
 depends="dbus seatd mesa librsvg pipewire wireplumber mako foot wl-clipboard libx11 xkeyboard-config language font-dejavu font-inter wallpaper thunar swayimg mpv libarchive"
 source="session services keys archive desktop.sh post mimeapps.list desktop-extract.desktop desktop-edit.desktop"

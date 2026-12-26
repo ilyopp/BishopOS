@@ -639,6 +639,7 @@ static void status(const char *state, const char *ssid)
 {
 	FILE *f = fopen(STATUS ".new", "w");
 	if (f) {
+		fchmod(fileno(f), 0644);
 		fprintf(f, "%s %s\n", state, ssid);
 		if (!fclose(f))
 			rename(STATUS ".new", STATUS);
@@ -1304,6 +1305,31 @@ static int list(void)
 	return 0;
 }
 
+static int table(void)
+{
+	char st[128], ssid[33];
+	struct net nets[32];
+	int idx[128], n, ns = read_conf(nets, 32), k, i, saved;
+	read_status(st, sizeof st);
+	if (scan(NULL, 0) < 0)
+		die("scan failed: %s", strerror(errno));
+	n = unique(idx);
+	for (k = 0; k < n; k++) {
+		struct bss *b = &found[idx[k]];
+		memcpy(ssid, b->ssid, b->ssid_len);
+		ssid[b->ssid_len] = 0;
+		for (i = 0; i < b->ssid_len && (unsigned char)ssid[i] >= 32 && ssid[i] != 127; i++)
+			;
+		if (i < b->ssid_len || b->sec == NOPE)
+			continue;
+		for (saved = i = 0; i < ns; i++)
+			saved |= !strcmp(nets[i].ssid, ssid);
+		printf("%d\t%s\t%s\t%s\n", b->signal, b->sec == OPEN ? "open" : "locked",
+		       !strncmp(st, "connected ", 10) && !strcmp(st + 10, ssid) ? "connected" : saved ? "saved" : "new", ssid);
+	}
+	return 0;
+}
+
 static int forget(const char *ssid, int quiet)
 {
 	struct net nets[32];
@@ -1416,9 +1442,10 @@ int main(int argc, char **argv)
 		i = 3;
 	}
 	if (i < argc && !strcmp(argv[i], "--help")) {
-		printf("usage: wifi [-i IFACE] [connect NAME | forget NAME | status | off | -b]\n"
+		printf("usage: wifi [-i IFACE] [connect NAME | forget NAME | list | status | off | -b]\n"
 		       "  wifi                choose a network in range and join it (only lists them in a script)\n"
 		       "  wifi connect NAME   join a network and remember it\n"
+		       "  wifi list           networks in range, for scripts: signal, open or locked, connected, saved or new, name\n"
 		       "  wifi status         the network in use and the address\n"
 		       "  wifi forget NAME    forget a network\n"
 		       "  wifi off            disconnect\n");
@@ -1455,10 +1482,12 @@ int main(int argc, char **argv)
 	open_nl(iface);
 	if (i == argc)
 		return isatty(0) && isatty(1) ? menu() : list();
+	if (!strcmp(argv[i], "list") && i + 1 == argc)
+		return table();
 	if (!strcmp(argv[i], "status") && i + 1 == argc)
 		return show_status();
 	if (!strcmp(argv[i], "connect") && i + 2 == argc)
 		return connect_to(argv[i + 1]);
-	fprintf(stderr, "usage: wifi [-i IFACE] [connect NAME | forget NAME | status | off | -b]\n");
+	fprintf(stderr, "usage: wifi [-i IFACE] [connect NAME | forget NAME | list | status | off | -b]\n");
 	return 2;
 }

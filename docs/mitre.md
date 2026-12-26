@@ -44,11 +44,35 @@ enough: the bar changes at once. A mistake in it shows in red in the bar, with i
 | `clock("%H:%M")` | the date and time, in the language of the system | |
 | `volume()` | the sound | click: mute, wheel: louder or quieter |
 | `battery { low = "#ff0000" }` | the battery, and its charge | |
-| `network()` | Wi-Fi with its strength, cable, or nothing | |
+| `network()` | the Wi-Fi network with its strength, cable, or nothing | click: the networks in range, to join one |
 | `command("uname -r", 60)` | the first line of a command, run again every 60 seconds | |
 
 Each takes a table with any setting of the next section, which replaces its own: `battery { color = "#a2bad3", font = "sans 9" }`.
 `workspaces` also takes `active` and `urgent`, tables for those states, and `label`, a function that names a workspace.
+
+## Panels
+
+An item with a `panel` opens it below on a click. Another click, or a click elsewhere, closes it.
+
+    {
+        text = "session",
+        panel = panel({
+            entry { text = "Lock", click = "swaylock -f" },
+            entry { text = "Power off", click = "doas -n poweroff" },
+        }, { width = 190 }),
+    }
+
+`panel(items, options)` and `entry(item, options)` give a ready-made look, which the options replace. The items are those of
+the next section, one under the other; `items` can be a function, for a list that changes while the panel is open.
+
+| Panel | Meaning |
+|---|---|
+| `items` | the lines, or a function that returns them |
+| `width`, `row` | least width, height of a line; an item can have its own `height` |
+| `color`, `border`, `radius`, `padding`, `spacing` | the look |
+| `open` | a function called when it opens |
+
+A click on a line closes the panel, unless the line has `keep = true`. `networks(options, rows)` is the panel of `network()`.
 
 ## Your own items
 
@@ -72,6 +96,7 @@ An item is a table, or just some text.
 | `hover` | `color` and `background` under the pointer |
 | `click` | a command, or `function(button, screen)`: 1 left, 2 middle, 3 right |
 | `scroll` | a command, or `function(way, screen)`: 1 up, -1 down |
+| `panel` | what opens on a click, see above |
 | `draw`, `width`, `gap` | a picture of that width before the text, drawn by `function(canvas, width, height, hover)` |
 | `items` | a function that returns a list of items |
 

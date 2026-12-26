@@ -2,10 +2,10 @@
 name=mitre
 version=0.1
 desc="Bishop's bar for Wayland desktops, set up in Lua"
-depends="wayland cairo pango glib font-dejavu"
+depends="wayland cairo pango glib fuzzel font-dejavu"
 makedepends="binutils gcc gnumake linux-headers glibc-dev pkgconf wayland wayland-dev wayland-protocols cairo-dev pango-dev glib-dev lua55"
-source="https://github.com/swaywm/swaybg/archive/v1.2.2/swaybg-1.2.2.tar.gz mitre.c library.lua mitre.lua"
-sha256sums="94e5c06a765d969e554b0f321f9cdf9c283a3fdaf70ad4e3d28163b21bd4d240 SKIP SKIP SKIP"
+source="https://github.com/swaywm/swaybg/archive/v1.2.2/swaybg-1.2.2.tar.gz mitre.c library.lua mitre.lua join"
+sha256sums="94e5c06a765d969e554b0f321f9cdf9c283a3fdaf70ad4e3d28163b21bd4d240 SKIP SKIP SKIP SKIP"
 backup="etc/xdg/mitre/mitre.lua"
 split=
 build() {
@@ -25,6 +25,7 @@ build() {
 package() {
 	cd "$SRC"
 	install -Dm 755 mitre "$PKG/usr/bin/mitre"
+	install -Dm 755 join "$PKG/usr/lib/mitre/join"
 	install -Dm 644 library.lua "$PKG/usr/share/mitre/library.lua"
 	install -Dm 644 mitre.lua "$PKG/etc/xdg/mitre/mitre.lua"
 }

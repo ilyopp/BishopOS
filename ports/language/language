@@ -17,7 +17,7 @@ case $name in
 *[!A-Za-z_@]*) name= ;;
 esac
 if [ $# != 1 ] || [ -z "$name" ] || [ ! -f "$have/$name" ]; then
-	echo "usage: language [list | NAME], for example: language fr_FR" >&2
+	echo "usage: language [list | NAME], for example: language de_DE" >&2
 	exit 1
 fi
 if [ "$(id -u)" != 0 ]; then

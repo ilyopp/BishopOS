@@ -8,16 +8,8 @@
 
 #define GREET_FONTS "/usr/share/fonts/inter/"
 
-static const struct words {
-	const char *code, *ask, *open, *wrong, *caps, *unlock, *days[7], *months[12];
-} greet_words[] = {
-	{ "en", "Password required", "No password: press Enter", "Wrong password", "Caps Lock is on", "Press a key to unlock",
-	  { "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday" },
-	  { "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December" } },
-	{ "fr", "Mot de passe requis", "Aucun mot de passe : appuie sur Entrée", "Mot de passe incorrect", "Verrouillage majuscules activé", "Appuie sur une touche pour déverrouiller",
-	  { "dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi" },
-	  { "janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre" } },
-};
+static const char *const greet_days[] = { "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday" };
+static const char *const greet_months[] = { "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December" };
 
 enum { NOTE_NONE, NOTE_WRONG, NOTE_CAPS };
 enum { MOVE_IN, MOVE_DOT, MOVE_SHAKE, MOVE_ASK, MOVE_HOVER, MOVE_LIST, MOVE_USER, MOVES };
@@ -26,7 +18,6 @@ static struct {
 	struct canvas c;
 	struct screen *s;
 	struct font light, text, bold;
-	const struct words *w;
 	float k, wide, high, fade, glow;
 	int still, level, charging, wifi;
 	long began[MOVES];
@@ -90,16 +81,9 @@ static int greet_line(const char *path, char *buf, size_t size)
 
 static int greet_open(void)
 {
-	char lang[32];
-	size_t i;
-	greet.w = greet_words;
 	greet.fade = 1;
 	greet.level = -1;
 	greet.still = access("/etc/still", F_OK) == 0;
-	greet_line("/etc/lang", lang, sizeof lang);
-	for (i = 1; i < sizeof greet_words / sizeof *greet_words; i++)
-		if (!strncmp(lang, greet_words[i].code, 2))
-			greet.w = greet_words + i;
 	return font_open(&greet.light, GREET_FONTS "InterDisplay-Light.ttf") < 0 || font_open(&greet.text, GREET_FONTS "Inter-Regular.ttf") < 0 ||
 	       font_open(&greet.bold, GREET_FONTS "Inter-SemiBold.ttf") < 0 ? -1 : 0;
 }
@@ -160,7 +144,7 @@ static void greet_clock(float x, float y, float size, float date)
 	to = greet_text(&greet.light, size, to, y - size * 0.07f, ":", 242);
 	snprintf(line, sizeof line, "%02d", tm->tm_min);
 	greet_text(&greet.light, size, to, y, line, 242);
-	snprintf(line, sizeof line, "%s %d %s", greet.w->days[tm->tm_wday], tm->tm_mday, greet.w->months[tm->tm_mon]);
+	snprintf(line, sizeof line, "%s %d %s", greet_days[tm->tm_wday], tm->tm_mday, greet_months[tm->tm_mon]);
 	greet_text(&greet.text, date, x, y + date * 2.05f, line, 190);
 }
 
@@ -294,7 +278,7 @@ static void greet_who(float x, float y, const char *user, int open, int dots, in
 		snprintf(name, sizeof name, "%s", user);
 	greet_face(x + 34, y, 34, name, 151);
 	greet_text(&greet.bold, 27, x + 88, y - 4, name, 242);
-	greet_text(&greet.text, 18, x + 88, y + 26, open ? greet.w->open : greet.w->ask, 176);
+	greet_text(&greet.text, 18, x + 88, y + 26, open ? "No password: press Enter" : "Password required", 176);
 	x += shake < 1 ? 11 * (1 - shake) * sinf(shake * 18.85f) : 0;
 	greet_box(x, y + 70, 420, 58, 29, 0, 13, 0.62f);
 	greet_box(x, y + 70, 420, 58, 29, 1.6f, note == NOTE_WRONG ? 240 : 165, 0.75f);
@@ -307,5 +291,5 @@ static void greet_who(float x, float y, const char *user, int open, int dots, in
 	greet_box(x + 368, y + 77, 44, 44, 22, 0, 200 + (int)(55 * greet.glow), 1);
 	greet_stroke(x + 390, y + 99, arrow, 5, 2.6f, 22);
 	if (note != NOTE_NONE)
-		greet_text(&greet.text, 18, x + 4, y + 160, note == NOTE_WRONG ? greet.w->wrong : greet.w->caps, 235);
+		greet_text(&greet.text, 18, x + 4, y + 160, note == NOTE_WRONG ? "Wrong password" : "Caps Lock is on", 235);
 }

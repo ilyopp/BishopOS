@@ -26,17 +26,19 @@ bar {
 	},
 	center = { title(round { hover = {}, most = 60 }) },
 	right = {
-		network(round { padding = 6 }),
+		network(round { padding = function() return links() and links().radio and 12 or 6 end }),
 		volume(round()),
 		battery(round { hover = {} }),
 		clock("%d/%m   %H:%M", round { hover = {} }),
 		round {
 			width = 14, padding = 7,
-			draw = function(c, w, h)
-				c:ring(ink, 1.6, w / 2, h / 2 + 0.5, 5.5, 35, 325)
-				c:line(ink, 1.6, w / 2, h / 2 - 7, w / 2, h / 2)
-			end,
-			click = "/usr/lib/bishop-hyprland/menu",
+			draw = function(c, w, h) c:ring(ink, 1.8, w / 2, h / 2, 5.5, 0, 360) end,
+			panel = panel({
+				entry { text = "Power off", click = "doas -n poweroff" },
+				entry { text = "Restart", click = "doas -n reboot" },
+				entry { text = "Log out", click = "hyprctl dispatch 'hl.dsp.exit()'" },
+				entry { text = "Lock", click = "/usr/lib/bishop-hyprland/keys lock" },
+			}, { width = 190 }),
 		},
 	},
 }

@@ -1,0 +1,16 @@
+#!/bin/sh
+name=$1
+pass=
+if [ "$2" = locked ]; then
+	pass=$(fuzzel --dmenu --password --width=36 --prompt-only="$3 ") || pass=
+	[ -n "$pass" ] || { echo cancel; exit; }
+fi
+echo wait
+if why=$(printf '%s\n' "$pass" | doas -n wifi connect "$name" 2>&1 > /dev/null); then
+	echo ok
+else
+	case $why in
+	*"wrong password"* | *"8 to 63"*) echo refused ;;
+	*) echo failed ;;
+	esac
+fi

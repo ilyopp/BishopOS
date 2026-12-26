@@ -121,12 +121,14 @@ then boot `target.img` alone with the same `vars.fd`, which keeps the boot entry
 
     wifi                      lists the networks in range with numbers: type one, then the password
     wifi status               the network in use and the address
+    wifi list                 the networks in range, one per line, for scripts
     wifi connect "My network" the same without the list, for scripts
     wifi forget "My network"
     wifi off
 
 A saved network is joined again without asking the password. An ordinary user can run `wifi` too:
-it goes through `doas`.
+it goes through `doas`. With a desktop installed, the users of the machine need no password for it, so that the bar can join a
+network; remove the line `permit nopass :video cmd wifi` from `/etc/doas.conf` to ask for it again.
 
 `wifi connect` saves the network in `/etc/wifi.conf` (readable by root only; it keeps the key
 derived from the password, not the password) and starts a small background process that stays

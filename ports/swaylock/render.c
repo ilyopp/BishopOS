@@ -203,7 +203,7 @@ static void draw(struct swaylock_state *state, struct pool_buffer *buffer)
 	greet_clock(x, y + 560 - 230 * p, 190 - 40 * p, 34 - 4 * p);
 	greet.fade = in * (1 - p);
 	if (p < 1)
-		greet_text(&greet.text, 18, x + 4, greet.high - 60, greet.w->unlock, 176);
+		greet_text(&greet.text, 18, x + 4, greet.high - 60, "Press a key to unlock", 176);
 	greet.fade = in * p;
 	greet.glow = over ? greet_ease(MOVE_HOVER) : 1 - greet_ease(MOVE_HOVER);
 	if (p > 0) {

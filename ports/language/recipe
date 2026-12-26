@@ -1,6 +1,6 @@
 . "$RECIPE/../common.sh"
 name=language
-version=1.0
+version=1.1
 desc="Chooses the language of desktop programs"
 depends="glibc glibc-locales"
 source="language post profile.sh"

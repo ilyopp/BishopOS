@@ -110,14 +110,13 @@ installed.
 
 ## Language
 
-Desktop programs follow `/etc/lang`. It is chosen from the keyboard layout when the desktop is
-installed (a French keyboard gives French), and changed with `language`:
+Everything is in English. Desktop programs follow `/etc/lang`, for those who want another language:
 
 | Command | What it does |
 |---|---|
 | `language` | the language in use |
 | `language list` | every language available |
-| `language fr_FR` | sets it, from the next login (root) |
+| `language de_DE` | sets it, from the next login (root) |
 
 Bishop's own commands, menus and login screen are in English. Firefox has its own setting: Settings,
 General, Language.

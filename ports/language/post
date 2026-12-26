@@ -1,19 +1,4 @@
-if [ -s /etc/lang ]; then
-	read -r now < /etc/lang
-	language "$now" > /dev/null
-	exit 0
-fi
-map=
-[ -s /etc/keymap ] && read -r map < /etc/keymap
-case $map in
-fr) language fr_FR ;;
-be-latin1) language fr_BE ;;
-fr_CH-latin1) language fr_CH ;;
-de-latin1) language de_DE ;;
-de_CH-latin1) language de_CH ;;
-es) language es_ES ;;
-it) language it_IT ;;
-uk) language en_GB ;;
-*) language en_US ;;
-esac
+now=en_US
+[ -s /etc/lang ] && read -r now < /etc/lang
+language "$now" > /dev/null
 :

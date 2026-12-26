@@ -3,7 +3,6 @@
 <action>
 	<icon>utilities-terminal</icon>
 	<name>Open a terminal here</name>
-	<name xml:lang="fr">Ouvrir un terminal ici</name>
 	<unique-id>bishop-1</unique-id>
 	<command>foot -D %f</command>
 	<patterns>*</patterns>
@@ -12,7 +11,6 @@
 <action>
 	<icon>package-x-generic</icon>
 	<name>Extract here</name>
-	<name xml:lang="fr">Extraire ici</name>
 	<unique-id>bishop-2</unique-id>
 	<command>/usr/lib/desktop-base/archive extract %F</command>
 	<patterns>*.zip;*.7z;*.rar;*.tar;*.tar.*;*.tgz;*.txz;*.tbz2;*.tzst;*.iso;*.jar;*.cab;*.ZIP;*.RAR</patterns>
@@ -21,7 +19,6 @@
 <action>
 	<icon>package-x-generic</icon>
 	<name>Compress</name>
-	<name xml:lang="fr">Compresser</name>
 	<unique-id>bishop-3</unique-id>
 	<command>/usr/lib/desktop-base/archive compress %d %N</command>
 	<patterns>*</patterns>

@@ -339,11 +339,123 @@ function links()
 	return best
 end
 
+function panel(items, options)
+	return with({
+		items = items, width = 220, row = 34, padding = 8, spacing = 2, radius = 14,
+		color = "#1b1d1ff5", border = "#3d4146",
+	}, options)
+end
+
+function entry(item, options)
+	return with(with({ padding = 12, radius = 10, hover = { background = "#33373c" } }, options), item)
+end
+
+local function waves(c, ink, h, signal)
+	for i = 1, 3 do
+		c:ring(signal and signal > (i - 1) * 30 and ink or "#6b7078", 1.5, 8, h / 2 + 5, i * 3.6 - 1.2, -45, 45)
+	end
+end
+
+local air = { list = {}, busy = 0 }
+
+local function scan()
+	if os.time() < air.busy then return end
+	air.busy = os.time() + 31
+	capture("doas -n wifi list 2> /dev/null", function(out)
+		local found = {}
+		for line in out:gmatch("[^\n]+") do
+			local signal, lock, state, name = line:match("^(%-?%d+)\t(%l+)\t(%l+)\t(.+)$")
+			if name and #found < 12 then
+				found[#found + 1] = { signal = (tonumber(signal) + 90) * 2, lock = lock, state = state, name = name }
+			end
+		end
+		air.list, air.busy = found, 0
+		refresh()
+	end)
+end
+
+local function quoted(s) return "'" .. s:gsub("'", "'\\''") .. "'" end
+
+local function say(note)
+	air.note = note
+	refresh()
+	after(6, function()
+		if air.note == note then
+			air.note = nil
+			refresh()
+		end
+	end)
+end
+
+local function join(net)
+	local how = net.state == "new" and net.lock == "locked" and "locked" or "known"
+	local prompt = "Password of " .. net.name .. ":"
+	watch("/usr/lib/mitre/join " .. quoted(net.name) .. " " .. how .. " " .. quoted(prompt), function(line)
+		if line == "wait" then
+			air.note = "Connecting…"
+			refresh()
+		elseif line == "refused" then
+			say("Wrong password")
+		elseif line == "failed" then
+			say("No connection")
+		else
+			air.note = nil
+			refresh()
+		end
+	end)
+end
+
+local function wireless()
+	for _, name in ipairs(list("/sys/class/net/")) do
+		if #list("/sys/class/net/" .. name .. "/phy80211") > 0 then return true end
+	end
+end
+
+local function joined() return (read("/run/wifi.status") or ""):match("^connected (.+)") end
+
+function networks(options, rows)
+	return with(panel(function()
+		local link, out = links(), {}
+		if link and not link.radio then
+			out[1] = entry({ text = "Wired connection", hover = {} }, rows)
+		elseif not wireless() then
+			out[1] = entry({ text = "No network", hover = {} }, rows)
+		end
+		if not wireless() then return out end
+		local now = link and link.radio and joined()
+		for _, net in ipairs(air.list) do
+			local item = entry({
+				text = net.name, width = 16, gap = 10,
+				draw = function(c, w, h) waves(c, net.name == now and "#14171a" or "#e6ebf2", h, net.signal) end,
+			}, rows)
+			if net.name == now then
+				with(item, { color = "#14171a", background = "#c9d1de", hover = {} })
+			else
+				item.click = function() join(net) end
+			end
+			out[#out + 1] = item
+		end
+		if #air.list == 0 then
+			out[#out + 1] = entry({ text = os.time() < air.busy and "Looking for networks…"
+				or "No network in range", hover = {} }, rows)
+		end
+		if now then
+			out[#out + 1] = entry({ text = "Disconnect", click = "doas -n wifi off" }, rows)
+		end
+		return out
+	end, { width = 260, open = scan }), options)
+end
+
 function network(options)
 	local ink = options and options.color or "#c3c6c8"
 	return with({
 		every = 5,
 		width = 16,
+		panel = networks(),
+		text = function()
+			local link = links()
+			return air.note or (link and link.radio and joined()) or ""
+		end,
 		draw = function(c, w, h)
 			local link, y = links(), h / 2
 			if link and not link.radio then
@@ -351,10 +463,7 @@ function network(options)
 				c:line(ink, 1.5, 5, y + 7, 11, y + 7)
 				return
 			end
-			for i = 1, 3 do
-				local on = link and (not link.signal or link.signal > (i - 1) * 30)
-				c:ring(on and ink or "#565a60", 1.5, 8, y + 5, i * 3.6 - 1.2, -45, 45)
-			end
+			waves(c, ink, h, link and (link.signal or 100))
 			if not link then c:line(ink, 1.5, 3, y - 6, 13, y + 6) end
 		end,
 	}, options)

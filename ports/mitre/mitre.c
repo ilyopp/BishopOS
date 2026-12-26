@@ -27,6 +27,7 @@
 #include <lualib.h>
 #include "layer.h"
 #include "shape.h"
+#include "shell.h"
 
 #define BARS 8
 #define CELLS 128
@@ -47,7 +48,7 @@ struct bar {
 };
 
 struct cell {
-	double x, w, icon, pad;
+	double x, y, w, h, icon, pad;
 	char *text;
 };
 
@@ -57,6 +58,11 @@ struct view {
 	struct view *next;
 	struct wl_surface *surface;
 	struct zwlr_layer_surface_v1 *layer;
+	struct xdg_surface *xdg;
+	struct xdg_popup *popup;
+	struct view *parent;
+	const void *mark;
+	int panel, from, span, askw, askh;
 	struct cell cells[CELLS];
 	int n, items, w, h, over;
 	uint64_t hash;
@@ -86,8 +92,10 @@ static struct wp_cursor_shape_manager_v1 *shapes;
 static struct wp_cursor_shape_device_v1 *cursor;
 static struct wl_pointer *pointer;
 static struct out *outs;
-static struct view *views, *under;
-static double px, scrolled;
+static struct xdg_wm_base *base;
+static struct wl_seat *seat;
+static struct view *views, *under, *pop;
+static double px, py, gx, gy, scrolled;
 static uint32_t entered;
 static struct bar bars[BARS];
 static struct feed feeds[FEEDS];
@@ -377,6 +385,8 @@ static void add(struct view *v)
 	}
 	k->icon = draw ? number(item, "width", v, v->h) : 0;
 	k->pad = number(item, "padding", v, 8);
+	k->y = 0;
+	k->h = number(item, "height", v, 0);
 	k->w = 2 * k->pad + w + k->icon + (draw && w ? number(item, "gap", v, 6) : 0);
 	least = number(item, "min", v, 0);
 	if (k->w < least)
@@ -487,7 +497,7 @@ static void cell(cairo_t *c, struct view *v, int i)
 	item = lua_gettop(L);
 	inset = number(item, "inset", v, 0);
 	if (paint(c, item, "background", v, over) == 0) {
-		box(c, k->x, inset, k->w, v->h - 2 * inset, number(item, "radius", v, 0));
+		box(c, k->x, k->y + inset, k->w, k->h - 2 * inset, number(item, "radius", v, 0));
 		cairo_fill(c);
 	}
 	if (k->icon > 0) {
@@ -495,11 +505,11 @@ static void cell(cairo_t *c, struct view *v, int i)
 		*u = c;
 		luaL_setmetatable(L, "canvas");
 		cairo_save(c);
-		cairo_translate(c, x, 0);
+		cairo_translate(c, x, k->y);
 		lua_getfield(L, item, "draw");
 		lua_pushvalue(L, item + 1);
 		lua_pushnumber(L, k->icon);
-		lua_pushnumber(L, v->h);
+		lua_pushnumber(L, k->h);
 		lua_pushboolean(L, over);
 		call(4, 0);
 		*u = NULL;
@@ -511,7 +521,9 @@ static void cell(cairo_t *c, struct view *v, int i)
 		font(item, v, name, sizeof name);
 		p = layout(c, name, k->text);
 		pango_layout_get_pixel_size(p, &w, &h);
-		if (k->icon > 0)
+		if (v->panel)
+			x = k->x + k->pad + (k->icon > 0 ? k->icon + number(item, "gap", v, 6) : 0);
+		else if (k->icon > 0)
 			x -= w;
 		else
 			x = k->x + (k->w - w) / 2;
@@ -521,7 +533,7 @@ static void cell(cairo_t *c, struct view *v, int i)
 				color(c, "#ffffff");
 			lua_pop(L, 1);
 		}
-		cairo_move_to(c, round(x), round((v->h - h) / 2.0));
+		cairo_move_to(c, round(x), round(k->y + (k->h - h) / 2.0));
 		pango_cairo_show_layout(c, p);
 		g_object_unref(p);
 	}
@@ -537,6 +549,64 @@ static void forget(struct view *v)
 	v->items = 0;
 }
 
+static int hit(struct view *v)
+{
+	int i;
+	for (i = 0; i < v->n; i++)
+		if (px >= v->cells[i].x && px < v->cells[i].x + v->cells[i].w && py >= v->cells[i].y && py < v->cells[i].y + v->cells[i].h)
+			return i;
+	return -1;
+}
+
+static void begin(struct view *v)
+{
+	forget(v);
+	lua_newtable(L);
+	v->items = luaL_ref(L, LUA_REGISTRYINDEX);
+}
+
+static double within(double x, double low, double high)
+{
+	return x > low ? x < high ? x : high : low;
+}
+
+static void column(struct view *v, int panel, int *w, int *h)
+{
+	double pad = number(panel, "padding", v, 8), gap = number(panel, "spacing", v, 2), row = number(panel, "row", v, 34);
+	double wide = number(panel, "width", v, 0), y = pad;
+	int i;
+	gather(v, panel, "items");
+	for (i = 0; i < v->n; i++) {
+		struct cell *k = &v->cells[i];
+		k->x = pad;
+		k->y = y;
+		if (k->h < 1)
+			k->h = row;
+		y += k->h + gap;
+		if (k->w + 2 * pad > wide)
+			wide = k->w + 2 * pad;
+	}
+	*w = ceil(within(wide, 1, 2048));
+	*h = ceil(within(y - (v->n ? gap : 0) + pad, 1, 2048));
+	for (i = 0; i < v->n; i++)
+		v->cells[i].w = *w - 2 * pad;
+}
+
+static struct xdg_positioner *beside(struct view *v)
+{
+	struct xdg_positioner *p = xdg_wm_base_create_positioner(base);
+	int down = !v->bar->bottom, middle = v->from + v->span / 2, way = middle * 3 < v->parent->w ? -1 : middle * 3 > v->parent->w * 2;
+	xdg_positioner_set_size(p, v->askw, v->askh);
+	xdg_positioner_set_anchor_rect(p, v->from, 0, v->span, v->parent->h);
+	xdg_positioner_set_anchor(p, down ? (way < 0 ? XDG_POSITIONER_ANCHOR_BOTTOM_LEFT : way ? XDG_POSITIONER_ANCHOR_BOTTOM_RIGHT : XDG_POSITIONER_ANCHOR_BOTTOM)
+					  : (way < 0 ? XDG_POSITIONER_ANCHOR_TOP_LEFT : way ? XDG_POSITIONER_ANCHOR_TOP_RIGHT : XDG_POSITIONER_ANCHOR_TOP));
+	xdg_positioner_set_gravity(p, down ? (way < 0 ? XDG_POSITIONER_GRAVITY_BOTTOM_RIGHT : way ? XDG_POSITIONER_GRAVITY_BOTTOM_LEFT : XDG_POSITIONER_GRAVITY_BOTTOM)
+					   : (way < 0 ? XDG_POSITIONER_GRAVITY_TOP_RIGHT : way ? XDG_POSITIONER_GRAVITY_TOP_LEFT : XDG_POSITIONER_GRAVITY_TOP));
+	xdg_positioner_set_offset(p, 0, down ? 4 : -4);
+	xdg_positioner_set_constraint_adjustment(p, XDG_POSITIONER_CONSTRAINT_ADJUSTMENT_SLIDE_X | XDG_POSITIONER_CONSTRAINT_ADJUSTMENT_SLIDE_Y);
+	return p;
+}
+
 static void compose(struct view *v)
 {
 	int bar, middle, right, i, scale = v->out->scale;
@@ -546,32 +616,44 @@ static void compose(struct view *v)
 	v->due = 0;
 	if (!v->w || !v->h)
 		return;
-	forget(v);
-	lua_newtable(L);
-	v->items = luaL_ref(L, LUA_REGISTRYINDEX);
-	lua_rawgeti(L, LUA_REGISTRYINDEX, v->bar->ref);
+	begin(v);
+	lua_rawgeti(L, LUA_REGISTRYINDEX, v->panel ? v->panel : v->bar->ref);
 	bar = lua_gettop(L);
-	pad = number(bar, "padding", v, 8);
-	gap = number(bar, "spacing", v, 4);
-	gather(v, bar, "left");
-	end = place(v, 0, pad, gap);
-	middle = v->n;
-	gather(v, bar, "center");
-	w = place(v, middle, 0, gap);
-	right = v->n;
-	gather(v, bar, "right");
-	start = v->w - pad - place(v, right, 0, gap);
-	shift(v, right, v->n, start);
-	r = (v->w - w) / 2;
-	if (r + w > start - gap)
-		r = start - gap - w;
-	if (r < end + gap)
-		r = end + gap;
-	shift(v, middle, right, round(r));
-	v->over = -1;
-	for (i = 0; v == under && i < v->n; i++)
-		if (px >= v->cells[i].x && px < v->cells[i].x + v->cells[i].w)
-			v->over = i;
+	if (v->panel) {
+		int wide, high;
+		column(v, bar, &wide, &high);
+		if ((wide != v->askw || high != v->askh) && xdg_popup_get_version(v->popup) >= 3) {
+			struct xdg_positioner *p;
+			v->askw = wide;
+			v->askh = high;
+			p = beside(v);
+			xdg_popup_reposition(v->popup, p, 0);
+			xdg_positioner_destroy(p);
+			lua_pop(L, 1);
+			return;
+		}
+	} else {
+		pad = number(bar, "padding", v, 8);
+		gap = number(bar, "spacing", v, 4);
+		gather(v, bar, "left");
+		end = place(v, 0, pad, gap);
+		middle = v->n;
+		gather(v, bar, "center");
+		w = place(v, middle, 0, gap);
+		right = v->n;
+		gather(v, bar, "right");
+		start = v->w - pad - place(v, right, 0, gap);
+		shift(v, right, v->n, start);
+		r = (v->w - w) / 2;
+		if (r + w > start - gap)
+			r = start - gap - w;
+		if (r < end + gap)
+			r = end + gap;
+		shift(v, middle, right, round(r));
+		for (i = 0; i < v->n; i++)
+			v->cells[i].h = v->h;
+	}
+	v->over = v == under ? hit(v) : -1;
 	s = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, v->w * scale, v->h * scale);
 	c = cairo_create(s);
 	cairo_scale(c, scale, scale);
@@ -579,9 +661,14 @@ static void compose(struct view *v)
 		box(c, 0, 0, v->w, v->h, number(bar, "radius", v, 0));
 		cairo_fill(c);
 	}
+	if (v->panel && paint(c, bar, "border", v, 0) == 0) {
+		cairo_set_line_width(c, 1);
+		box(c, 0.5, 0.5, v->w - 1, v->h - 1, number(bar, "radius", v, 0));
+		cairo_stroke(c);
+	}
 	for (i = 0; i < v->n; i++)
 		cell(c, v, i);
-	if (*fault) {
+	if (*fault && !v->panel) {
 		PangoLayout *p = layout(c, "sans 10", fault);
 		int tw, th;
 		pango_layout_set_width(p, (v->w - 16) * PANGO_SCALE);
@@ -627,14 +714,23 @@ static void outside(lua_State *l)
 static void close_view(struct view *v)
 {
 	struct view **p = &views;
+	if (pop && pop->parent == v)
+		close_view(pop);
 	while (*p && *p != v)
 		p = &(*p)->next;
 	if (*p)
 		*p = v->next;
 	if (under == v)
 		under = NULL;
+	if (pop == v)
+		pop = NULL;
 	forget(v);
-	zwlr_layer_surface_v1_destroy(v->layer);
+	if (v->panel) {
+		luaL_unref(L, LUA_REGISTRYINDEX, v->panel);
+		xdg_popup_destroy(v->popup);
+		xdg_surface_destroy(v->xdg);
+	} else
+		zwlr_layer_surface_v1_destroy(v->layer);
 	wl_surface_destroy(v->surface);
 	free(v);
 }
@@ -657,6 +753,110 @@ static void closed(void *data, struct zwlr_layer_surface_v1 *layer)
 }
 
 static const struct zwlr_layer_surface_v1_listener layer_events = { configured, closed };
+
+static void popup_size(void *data, struct xdg_popup *p, int32_t x, int32_t y, int32_t w, int32_t h)
+{
+	struct view *v = data;
+	(void)p, (void)x, (void)y;
+	v->w = within(w, 1, 2048);
+	v->h = within(h, 1, 2048);
+}
+
+static void popup_done(void *data, struct xdg_popup *p)
+{
+	(void)p;
+	close_view(data);
+}
+
+static void popup_moved(void *data, struct xdg_popup *p, uint32_t token)
+{
+	(void)data, (void)p, (void)token;
+}
+
+static void popup_ready(void *data, struct xdg_surface *x, uint32_t serial)
+{
+	struct view *v = data;
+	xdg_surface_ack_configure(x, serial);
+	v->hash = 0;
+	dirty = 1;
+}
+
+static const struct xdg_popup_listener popup_events = { popup_size, popup_done, popup_moved };
+static const struct xdg_surface_listener xdg_events = { popup_ready };
+
+static int measured(lua_State *l)
+{
+	struct view *v = lua_touserdata(l, 1);
+	luaL_checkstack(l, 64, NULL);
+	begin(v);
+	lua_rawgeti(l, LUA_REGISTRYINDEX, v->panel);
+	column(v, lua_gettop(l), &v->askw, &v->askh);
+	return 0;
+}
+
+static void toggle(uint32_t serial)
+{
+	struct view *v, *on = under;
+	struct xdg_positioner *p;
+	const void *mark;
+	int bad;
+	lua_rawgeti(L, LUA_REGISTRYINDEX, on->items);
+	lua_rawgeti(L, -1, on->over + 1);
+	raw(-1, "panel");
+	mark = lua_topointer(L, -1);
+	if (pop) {
+		int same = pop->mark == mark;
+		close_view(pop);
+		if (same) {
+			lua_pop(L, 3);
+			return;
+		}
+	}
+	if (!base || !lua_istable(L, -1) || !(v = calloc(1, sizeof *v))) {
+		lua_pop(L, 3);
+		return;
+	}
+	raw(-1, "open");
+	if (lua_isfunction(L, -1)) {
+		lua_pushstring(L, on->out->name);
+		call(1, 0);
+	} else
+		lua_pop(L, 1);
+	v->panel = luaL_ref(L, LUA_REGISTRYINDEX);
+	lua_pop(L, 2);
+	v->bar = on->bar;
+	v->out = on->out;
+	v->parent = on;
+	v->mark = mark;
+	v->over = -1;
+	v->from = on->cells[on->over].x;
+	v->span = on->cells[on->over].w;
+	drawing = 1;
+	lua_pushcfunction(L, measured);
+	lua_pushlightuserdata(L, v);
+	bad = call(1, 0);
+	drawing = 0;
+	if (bad) {
+		forget(v);
+		luaL_unref(L, LUA_REGISTRYINDEX, v->panel);
+		free(v);
+		return;
+	}
+	v->surface = wl_compositor_create_surface(compositor);
+	v->xdg = xdg_wm_base_get_xdg_surface(base, v->surface);
+	p = beside(v);
+	v->popup = xdg_surface_get_popup(v->xdg, NULL, p);
+	xdg_positioner_destroy(p);
+	zwlr_layer_surface_v1_get_popup(on->layer, v->popup);
+	xdg_surface_add_listener(v->xdg, &xdg_events, v);
+	xdg_popup_add_listener(v->popup, &popup_events, v);
+	xdg_popup_grab(v->popup, seat, serial);
+	wl_surface_commit(v->surface);
+	v->next = views;
+	views = pop = v;
+	gx = px;
+	gy = py;
+}
 
 static void open_view(struct bar *b, struct out *o)
 {
@@ -706,8 +906,8 @@ static void drop(struct feed *f, int stop)
 	if (f->fd < 0)
 		return;
 	close(f->fd);
-	if (stop && f->pid > 0)
-		kill(-f->pid, SIGTERM);
+	if (stop && f->pid > 0 && kill(-f->pid, SIGTERM) < 0)
+		kill(f->pid, SIGTERM);
 	free(f->buf);
 	luaL_unref(L, LUA_REGISTRYINDEX, f->ref);
 	memset(f, 0, sizeof *f);
@@ -740,11 +940,9 @@ static struct feed *feed(lua_State *l, int fd, pid_t pid, int lines)
 static pid_t spawn(const char *command, int out)
 {
 	pid_t pid = fork();
-	if (pid > 0)
-		setpgid(pid, pid);
 	if (pid)
 		return pid;
-	setpgid(0, 0);
+	setsid();
 	signal(SIGCHLD, SIG_DFL);
 	signal(SIGPIPE, SIG_DFL);
 	if (out >= 0)
@@ -1176,8 +1374,11 @@ static int handles(struct view *v, const char *key)
 
 static void act(const char *key, int value)
 {
-	if (!handles(under, key))
+	struct view *v = under;
+	int last;
+	if (!handles(v, key))
 		return;
+	last = v == pop && !strcmp(key, "click") && !handles(v, "keep");
 	lua_rawgeti(L, LUA_REGISTRYINDEX, under->items);
 	lua_rawgeti(L, -1, under->over + 1);
 	raw(-1, key);
@@ -1191,31 +1392,38 @@ static void act(const char *key, int value)
 		lua_pop(L, 1);
 	}
 	lua_pop(L, 2);
+	if (last && pop == v)
+		close_view(v);
 	dirty = 1;
+}
+
+static void aim(wl_fixed_t x, wl_fixed_t y)
+{
+	px = wl_fixed_to_double(x);
+	py = wl_fixed_to_double(y);
+	if (under && under == pop && px == gx && py == gy)
+		px = py = -1;
 }
 
 static void hover(void)
 {
-	int i, was = under ? under->over : -1;
+	int was = under ? under->over : -1;
 	if (!under)
 		return;
-	under->over = -1;
-	for (i = 0; i < under->n; i++)
-		if (px >= under->cells[i].x && px < under->cells[i].x + under->cells[i].w)
-			under->over = i;
+	under->over = hit(under);
 	if (under->over != was)
 		dirty = 1;
 	if (cursor)
-		wp_cursor_shape_device_v1_set_shape(cursor, entered, handles(under, "click") ? WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_POINTER :
+		wp_cursor_shape_device_v1_set_shape(cursor, entered, handles(under, "click") || handles(under, "panel") ? WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_POINTER :
 						    WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_DEFAULT);
 }
 
 static void enter(void *d, struct wl_pointer *p, uint32_t serial, struct wl_surface *s, wl_fixed_t x, wl_fixed_t y)
 {
-	(void)d, (void)p, (void)y;
+	(void)d, (void)p;
 	for (under = views; under && under->surface != s; under = under->next)
 		;
-	px = wl_fixed_to_double(x);
+	aim(x, y);
 	entered = serial;
 	scrolled = 0;
 	hover();
@@ -1230,15 +1438,19 @@ static void leave(void *d, struct wl_pointer *p, uint32_t serial, struct wl_surf
 
 static void motion(void *d, struct wl_pointer *p, uint32_t time, wl_fixed_t x, wl_fixed_t y)
 {
-	(void)d, (void)p, (void)time, (void)y;
-	px = wl_fixed_to_double(x);
+	(void)d, (void)p, (void)time;
+	aim(x, y);
 	hover();
 }
 
 static void button(void *d, struct wl_pointer *p, uint32_t serial, uint32_t time, uint32_t which, uint32_t state)
 {
-	(void)d, (void)p, (void)serial, (void)time;
-	if (state == WL_POINTER_BUTTON_STATE_PRESSED)
+	(void)d, (void)p, (void)time;
+	if (state != WL_POINTER_BUTTON_STATE_PRESSED)
+		return;
+	if (which == BTN_LEFT && under && !under->panel && handles(under, "panel"))
+		toggle(serial);
+	else
 		act("click", which == BTN_LEFT ? 1 : which == BTN_MIDDLE ? 2 : which == BTN_RIGHT ? 3 : 4);
 }
 
@@ -1283,7 +1495,13 @@ static void seat_name(void *d, struct wl_seat *seat, const char *name)
 }
 
 static const struct wl_seat_listener seat_events = { abilities, seat_name };
-static struct wl_seat *seat;
+static void ping(void *d, struct xdg_wm_base *b, uint32_t serial)
+{
+	(void)d;
+	xdg_wm_base_pong(b, serial);
+}
+
+static const struct xdg_wm_base_listener base_events = { ping };
 
 static void global(void *d, struct wl_registry *r, uint32_t id, const char *what, uint32_t version)
 {
@@ -1294,7 +1512,10 @@ static void global(void *d, struct wl_registry *r, uint32_t id, const char *what
 		shm = wl_registry_bind(r, id, &wl_shm_interface, 1);
 	else if (!strcmp(what, zwlr_layer_shell_v1_interface.name))
 		shell = wl_registry_bind(r, id, &zwlr_layer_shell_v1_interface, 1);
-	else if (!strcmp(what, wp_cursor_shape_manager_v1_interface.name))
+	else if (!strcmp(what, xdg_wm_base_interface.name)) {
+		base = wl_registry_bind(r, id, &xdg_wm_base_interface, version < 3 ? version : 3);
+		xdg_wm_base_add_listener(base, &base_events, NULL);
+	} else if (!strcmp(what, wp_cursor_shape_manager_v1_interface.name))
 		shapes = wl_registry_bind(r, id, &wp_cursor_shape_manager_v1_interface, 1);
 	else if (!strcmp(what, wl_seat_interface.name) && !seat)
 		seat = wl_registry_bind(r, id, &wl_seat_interface, version < 2 ? version : 2);
@@ -1320,6 +1541,8 @@ static void gone(void *d, struct wl_registry *r, uint32_t id)
 		;
 	if (!(o = *p))
 		return;
+	if (pop && pop->out == o)
+		close_view(pop);
 	for (v = views; v; v = next) {
 		next = v->next;
 		if (v->out == o)
