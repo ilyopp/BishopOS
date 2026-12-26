@@ -79,6 +79,21 @@ It needs a graphics card with a working driver.
 Plugins: `bpk install hyprland-plugins` brings the compiler and the headers they need, then `hyprpm update` and
 `hyprpm add ADDRESS` as in Hyprland's own manual. Without plugins that package is useless, and it is large.
 
+## Dark or light
+
+    theme               which one is in use
+    theme light         the light one for you; as root, for the login screen and everyone
+    theme dark          back to the dark one
+
+The installer asks for it. It picks Bishop's wallpaper (`dark.png` or `light.png` in
+`/usr/share/backgrounds/bishop`) and the matching bar, menus, terminal, windows, login screen and lock screen. It
+takes effect at the next login. The system's choice is in `/etc/theme`, yours in `~/.config/theme`, and yours wins.
+Only the desktops in Bishop's style and the login and lock screens follow it: a desktop installed as its authors
+made it keeps its own colours.
+
+Bishop's style also has its own mouse pointers, the package `cursor-bishop`. `XCURSOR_THEME` and `XCURSOR_SIZE` set
+before the session starts choose others.
+
 ## Programs made for X11
 
 Older programs that only know X11 open in every desktop through Xwayland, which starts by itself the first time one of

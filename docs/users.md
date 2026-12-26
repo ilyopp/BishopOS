@@ -73,4 +73,4 @@ moves at rest, so nothing is computed. An empty file `/etc/still` turns them off
 Accounts from 1000 up whose shell is not `nologin` or `false` are listed. The last user and session are kept in
 `/var/lib/login/last`. When the desktop of `/etc/session` is removed, the first one
 still installed takes its place. With `/etc/autologin`, the desktop opens by itself once per start; logging out shows the login
-screen. The picture is `/usr/share/backgrounds/bishop/backdrop`.
+screen. The picture is `/usr/share/backgrounds/bishop/backdrop`, or `backdrop-light` with the light theme.
