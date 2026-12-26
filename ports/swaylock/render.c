@@ -8,7 +8,6 @@
 #include "swaylock.h"
 #include "greet.h"
 
-#define BACKDROP "/usr/share/backgrounds/bishop/backdrop"
 #define SIZES 4
 
 static int over, faced;
@@ -81,7 +80,7 @@ static void setup(struct swaylock_state *state)
 	screen.var[8] = 16;
 	screen.var[11] = 8;
 	screen.var[14] = 0;
-	picture_read(&picture, BACKDROP);
+	picture_read(&picture, greet_backdrop());
 	if (greet_open() < 0)
 		swaylock_log(LOG_ERROR, "The font of the lock screen is missing");
 	greet_sense();

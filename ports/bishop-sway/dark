@@ -1,0 +1,7 @@
+set $back #0d0e0f
+set $words #c3c6c8
+set $faint #8f9398
+set $strong #ffffff
+set $raised #303338
+set $edge #8f9398
+set $quiet #1e2022

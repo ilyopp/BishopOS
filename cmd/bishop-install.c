@@ -60,7 +60,7 @@ struct user {
 static struct config {
 	char keymap[32], disk[64], esp[64], host[64], roothash[200], tz[64], iface[32], addr[64], gw[64], dns[64];
 	char more[256], kopts[256], autologin[33], motd[256];
-	int layout, swap, net, entry, desktop, nusers, nparts, extra[NEXTRA];
+	int layout, swap, net, entry, desktop, light, nusers, nparts, extra[NEXTRA];
 	long rootgib, swapmib;
 	struct user users[MAXU];
 	struct {
@@ -885,6 +885,15 @@ static void choose_desktop(void)
 		c.desktop = order[r];
 }
 
+static void choose_theme(void)
+{
+	char *items[] = { "Dark: Bishop's night wallpaper, with a dark bar, menus and terminal",
+			  "Light: Bishop's day wallpaper, with a light bar, menus and terminal" };
+	int r = pick("Theme  (of the login screen and of the desktops in Bishop's style)", items, 2, c.light, 0);
+	if (r >= 0)
+		c.light = r;
+}
+
 static void choose_boot(void)
 {
 	char *items[] = { "Add a Bishop entry to the boot menu of this computer", "Leave the boot menu alone",
@@ -921,7 +930,7 @@ static int save(const char *path)
 		c.disk, c.layout, c.rootgib, c.swap, c.swapmib, c.host, c.roothash, c.tz);
 	fprintf(f, "net=%d\niface=%s\naddr=%s\ngw=%s\ndns=%s\nmore=%s\nentry=%d\nkopts=%s\nautologin=%s\nmotd=%s\n", c.net,
 		c.iface, c.addr, c.gw, c.dns, c.more, c.entry, c.kopts, c.autologin, c.motd);
-	fprintf(f, "desktop=%d\n", c.desktop);
+	fprintf(f, "desktop=%d\ntheme=%s\n", c.desktop, c.light ? "light" : "dark");
 	for (i = 0; i < NEXTRA; i++)
 		fprintf(f, "extra=%s:%d\n", extras[i].name, c.extra[i]);
 	for (i = 0; i < c.nusers; i++)
@@ -954,6 +963,8 @@ static int load(const char *path)
 		STR("tz", c.tz); NUM("net", c.net); STR("iface", c.iface); STR("addr", c.addr); STR("gw", c.gw);
 		STR("dns", c.dns); STR("more", c.more); NUM("entry", c.entry); NUM("desktop", c.desktop); STR("kopts", c.kopts);
 		STR("autologin", c.autologin); STR("motd", c.motd);
+		else if (!strcmp(line, "theme"))
+			c.light = !strcmp(val, "light");
 		else if (!strcmp(line, "extra")) {
 			char *colon = strrchr(val, ':');
 			for (i = 0; colon && i < NEXTRA; i++)
@@ -1083,7 +1094,7 @@ static void summary(char *buf, size_t size)
 		 "Root:        %s\nUsers:       %s\n"
 		 "Network:     %s %s %s\n"
 		 "Packages:    base%s %s\n"
-		 "Desktop:     %s\n"
+		 "Desktop:     %s, %s theme\n"
 		 "Boot entry:  %s %s\nAuto login:  %s\n",
 		 c.disk, dsize,
 		 c.layout == L_FREE ? "             ONLY THE FREE SPACE IS USED, the other systems stay"
@@ -1091,7 +1102,7 @@ static void summary(char *buf, size_t size)
 		 c.swap == S_NONE ? "none" : c.swap == S_FILE ? "file" : "partition", c.swap ? c.swapmib : 0, c.host, c.keymap,
 		 c.tz, !strcmp(c.roothash, "!") ? "no login" : "password set", *users ? users : "none",
 		 c.net == 1 ? "fixed" : "DHCP", c.net == 1 ? c.iface : "", c.net == 1 ? c.addr : "", extra, c.more,
-		 desks[c.desktop].name, c.entry ? "yes" : "no", c.kopts, *c.autologin ? c.autologin : "nobody");
+		 desks[c.desktop].name, c.light ? "light" : "dark", c.entry ? "yes" : "no", c.kopts, *c.autologin ? c.autologin : "nobody");
 }
 
 static int step_row = 3;
@@ -1288,7 +1299,8 @@ static int install(void)
 	if (c.swap == S_FILE)
 		snprintf(cmd + strlen(cmd), sizeof cmd - strlen(cmd), "/swapfile none swap defaults 0 0\n");
 	if (put_file(T "/etc/fstab", 0644, "%s", cmd) || put_file(T "/etc/hostname", 0644, "%s\n", c.host) ||
-	    put_file(T "/etc/keymap", 0644, "%s\n", c.keymap))
+	    put_file(T "/etc/keymap", 0644, "%s\n", c.keymap) ||
+	    put_file(T "/etc/theme", 0644, "%s\n", c.light ? "light" : "dark"))
 		return failed("Writing the settings failed");
 	unlink(T "/etc/localtime");
 	snprintf(path, sizeof path, "/usr/share/zoneinfo/%s", c.tz);
@@ -1406,6 +1418,7 @@ static void menu(void)
 		ITEM("%-22s base + %d %s", "Packages", c.extra[0] + c.extra[1] + c.extra[2] + c.extra[3] + c.extra[4],
 		     *c.more ? "+ more" : "");
 		ITEM("%-22s %s", "Desktop", desks[c.desktop].name);
+		ITEM("%-22s %s", "Theme", c.light ? "light" : "dark");
 		ITEM("%-22s %s%s%s", "Boot", c.entry ? "boot menu entry" : "no boot menu entry", *c.kopts ? ", options: " : "", c.kopts);
 		ITEM("%-22s %s", "Login", *c.autologin ? c.autologin : "ask for the password");
 		ITEM("%s", "Save these choices to a file");
@@ -1428,16 +1441,17 @@ static void menu(void)
 		case 8: choose_network(); break;
 		case 9: choose_packages(); break;
 		case 10: choose_desktop(); break;
-		case 11: choose_boot(); break;
-		case 12: choose_comfort(); break;
-		case 13: {
+		case 11: choose_theme(); break;
+		case 12: choose_boot(); break;
+		case 13: choose_comfort(); break;
+		case 14: {
 			char p[200] = "/root/bishop-install.conf";
 			if (ask("Save", "File to save the choices to (passwords are kept as hashes):", p, sizeof p, 0))
 				message("Save", save(p) == 0 ? "Saved to %s.\nInstall the same way later with: bishop-install -c %s"
 							      : "Cannot write %s.", p, p);
 			break;
 		}
-		case 14:
+		case 15:
 			if (why) {
 				message("Install", "Not ready yet: %s.", why);
 				break;

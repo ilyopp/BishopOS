@@ -40,10 +40,12 @@ static void screen_show(struct screen *s)
 	ioctl(s->fd, 0x4601, s->var);
 }
 
+static int plain;
+
 static unsigned int shade(const struct screen *s, long g)
 {
-	long b = g * 274 >> 8;
-	return (unsigned int)(g * 246 >> 8) << s->var[8] | (unsigned int)g << s->var[11] | (unsigned int)(b > 255 ? 255 : b) << s->var[14];
+	long b = plain ? g : g * 274 >> 8;
+	return (unsigned int)(plain ? g : g * 246 >> 8) << s->var[8] | (unsigned int)g << s->var[11] | (unsigned int)(b > 255 ? 255 : b) << s->var[14];
 }
 
 static int picture_read(struct picture *im, const char *path)

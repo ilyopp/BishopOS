@@ -339,20 +339,25 @@ function links()
 	return best
 end
 
+look = {
+	ink = "#e6ebf2", faint = "#6b7078", panel = "#1b1d1ff5", border = "#3d4146", hover = "#33373c",
+	active = "#c9d1de", on_active = "#14171a",
+}
+
 function panel(items, options)
 	return with({
 		items = items, width = 220, row = 34, padding = 8, spacing = 2, radius = 14,
-		color = "#1b1d1ff5", border = "#3d4146",
+		color = look.panel, border = look.border,
 	}, options)
 end
 
 function entry(item, options)
-	return with(with({ padding = 12, radius = 10, hover = { background = "#33373c" } }, options), item)
+	return with(with({ padding = 12, radius = 10, color = look.ink, hover = { background = look.hover } }, options), item)
 end
 
 local function waves(c, ink, h, signal)
 	for i = 1, 3 do
-		c:ring(signal and signal > (i - 1) * 30 and ink or "#6b7078", 1.5, 8, h / 2 + 5, i * 3.6 - 1.2, -45, 45)
+		c:ring(signal and signal > (i - 1) * 30 and ink or look.faint, 1.5, 8, h / 2 + 5, i * 3.6 - 1.2, -45, 45)
 	end
 end
 
@@ -428,10 +433,10 @@ function networks(options, rows)
 		for _, net in ipairs(air.list) do
 			local item = entry({
 				text = net.name, width = 16, gap = 10,
-				draw = function(c, w, h) waves(c, net.name == now and "#14171a" or "#e6ebf2", h, net.signal) end,
+				draw = function(c, w, h) waves(c, net.name == now and look.on_active or look.ink, h, net.signal) end,
 			}, rows)
 			if net.name == now then
-				with(item, { color = "#14171a", background = "#c9d1de", hover = {} })
+				with(item, { color = look.on_active, background = look.active, hover = {} })
 			else
 				item.click = function() join(net) end
 			end

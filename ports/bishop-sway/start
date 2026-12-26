@@ -8,5 +8,9 @@ if [ "$1" = config ]; then
 	mkdir -p "$dir" && cp "$config" "$dir/bishop" && echo "$dir/bishop is yours: change it, then Super+Shift+C"
 	exit
 fi
-export XDG_CONFIG_DIRS=/etc/xdg/bishop:${XDG_CONFIG_DIRS:-/etc/xdg}
+export BISHOP_THEME=$(theme)
+look=/etc/xdg/bishop
+[ "$BISHOP_THEME" = light ] && look=$look/light
+export XDG_CONFIG_DIRS=$look:${XDG_CONFIG_DIRS:-/etc/xdg}
+export XCURSOR_THEME=${XCURSOR_THEME:-Bishop} XCURSOR_SIZE=${XCURSOR_SIZE:-24}
 exec /usr/lib/desktop-base/session sway sway -c "$config"

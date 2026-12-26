@@ -1,17 +1,19 @@
 set $mod Mod4
 set $term foot
 set $menu fuzzel
+include /etc/sway/bishop-${BISHOP_THEME:-dark}
 
 font pango:DejaVu Sans 10
-output * bg /usr/share/backgrounds/bishop/dark.png fill #0d0e0f
+output * bg /usr/share/backgrounds/bishop/${BISHOP_THEME:-dark}.png fill $back
+seat * xcursor_theme Bishop 24
 
 default_border pixel 2
 gaps inner 8
 smart_gaps on
 smart_borders on
-client.focused          #8f9398 #26282b #ffffff #8f9398 #8f9398
-client.focused_inactive #303338 #1e2022 #c3c6c8 #303338 #303338
-client.unfocused        #1e2022 #151617 #8f9398 #1e2022 #1e2022
+client.focused          $edge $raised $strong $edge $edge
+client.focused_inactive $raised $quiet $words $raised $raised
+client.unfocused        $quiet $back $faint $quiet $quiet
 
 input type:touchpad {
 	tap enabled
@@ -82,7 +84,7 @@ for_window [title="^Shortcuts$"] floating enable
 exec pipewire
 exec sleep 1 && wireplumber
 exec pipewire -c pipewire-pulse.conf
-exec mako -c /etc/xdg/bishop/mako.conf
+exec mako -c /etc/xdg/bishop/${BISHOP_THEME#dark}/mako.conf
 exec swayidle -w timeout 600 '/usr/lib/bishop-sway/keys lock' timeout 660 'swaymsg "output * power off"' resume 'swaymsg "output * power on"'
 
 bar {
@@ -90,9 +92,9 @@ bar {
 	font pango:DejaVu Sans 10
 	status_command /usr/lib/bishop-sway/status
 	colors {
-		background #0d0e0f
-		statusline #c3c6c8
-		focused_workspace #8f9398 #303338 #ffffff
-		inactive_workspace #0d0e0f #0d0e0f #8f9398
+		background $back
+		statusline $words
+		focused_workspace $edge $raised $strong
+		inactive_workspace $back $back $faint
 	}
 }

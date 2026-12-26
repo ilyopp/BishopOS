@@ -62,6 +62,8 @@ An item with a `panel` opens it below on a click. Another click, or a click else
         }, { width = 190 }),
     }
 
+The table `look` holds the colours they use: `ink`, `faint`, `panel`, `border`, `hover`, `active`, `on_active`.
+
 `panel(items, options)` and `entry(item, options)` give a ready-made look, which the options replace. The items are those of
 the next section, one under the other; `items` can be a function, for a list that changes while the panel is open.
 

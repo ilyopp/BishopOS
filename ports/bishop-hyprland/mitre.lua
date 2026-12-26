@@ -1,8 +1,17 @@
-local ink = "#e6ebf2"
+local light = os.getenv("BISHOP_THEME") == "light"
+local button, over, quiet = "#33373ce6", "#4a5057f2", "#a9afb8"
+if light then
+	button, over, quiet = "#fbfbf9e6", "#ffffff", "#6b7078"
+	look = {
+		ink = "#1e2226", faint = "#a9adb3", panel = "#f6f6f4f8", border = "#c3c6c8", hover = "#dfe2e5",
+		active = "#2b2f34", on_active = "#f4f5f6",
+	}
+end
+local ink = look.ink
 
 local function round(options)
 	local look = {
-		color = ink, background = "#33373ce6", hover = { background = "#4a5057f2" },
+		color = ink, background = button, hover = { background = over },
 		radius = 14, inset = 5, padding = 12, min = 28,
 	}
 	for key, value in pairs(options or {}) do look[key] = value end
@@ -19,8 +28,8 @@ bar {
 	spacing = 6,
 	left = {
 		workspaces(round {
-			color = "#a9afb8", padding = 9,
-			active = { color = "#14171a", background = "#c9d1de", hover = { background = "#e6ebf2" } },
+			color = quiet, padding = 9,
+			active = { color = look.on_active, background = look.active, hover = {} },
 			urgent = { color = "#ffffff", background = "#8a2f2f" },
 		}),
 	},

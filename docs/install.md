@@ -24,6 +24,7 @@ Nothing is written to a disk before **Install**, which shows everything once mor
 | Network | DHCP; a fixed address with gateway and DNS (`/etc/network.conf`, `/etc/resolv.conf`); or join a Wi-Fi network now |
 | Packages | the base system always; bedit, make, tcc, bishop-src and firmware can be left out; more names can be added: Bishop packages from the stick, or `alpine/NAME`, `arch/NAME`, `debian/NAME` downloaded from their mirrors when the network is up |
 | Desktop | none, Sway (from the stick when it carries it), KDE Plasma or Hyprland (downloaded during the installation), see [desktop](desktop.md) |
+| Theme | dark or light: the wallpaper, the login and lock screens, and the desktops in Bishop's style, see [desktop](desktop.md#dark-or-light) |
 | Boot | a Bishop entry in the firmware boot menu or not; extra kernel options |
 | Login | a user logged in by itself at start (`/etc/autologin`); a message after login (`/etc/motd`) |
 

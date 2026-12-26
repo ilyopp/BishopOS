@@ -1,0 +1,11 @@
+s/^font=\(.*Mono.*\)/initial-color-theme=light\nfont=\1/
+s/=151617f2/=f6f6f4f5/
+s/=c3c6c8ff/=2a2d30ff/
+s/=8f9398ff/=6b7078ff/
+s/=ffffffff/=0d0e0fff/
+s/=303338ff/=d2d5d9ff/
+s/=565a60ff/=a9adb3ff/
+s/#151617f2/#f6f6f4f5/
+s/#d6d8dc/#1e2022/
+s/#565a60/#a9adb3/
+s/dark-theme=1/dark-theme=0/

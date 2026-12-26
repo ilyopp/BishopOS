@@ -1,0 +1,19 @@
+. "$RECIPE/../common.sh"
+name=cursor-bishop
+version=1.0
+desc="Bishop's mouse pointers, dark with a light edge"
+makedepends="binutils gcc glibc-dev"
+source="../../branding/cursor.c"
+sha256sums="SKIP"
+split=
+build() {
+	cd "$SRC"
+	gcc -O2 -o cursor cursor.c -lm
+}
+package() {
+	theme=$PKG/usr/share/icons/Bishop
+	mkdir -p "$theme/cursors"
+	"$SRC/cursor" "$theme/cursors"
+	printf '[Icon Theme]\nName=Bishop\nComment=Pointers of Bishop OS\n' > "$theme/index.theme"
+}
+finish() { :; }

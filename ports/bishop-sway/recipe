@@ -3,15 +3,17 @@ name=bishop-sway
 version=0.9
 release=3
 desc="Bishop's look and shortcuts for Sway"
-depends="sway desktop-base fuzzel swaylock swayidle slurp wallpaper font-dejavu"
-source="config start status menu shot keys foot.ini fuzzel.ini mako.conf post bishop-sway.desktop gtk.ini uca.xml"
-sha256sums="SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP"
-backup="etc/xdg/bishop/gtk-3.0/settings.ini etc/xdg/bishop/foot/foot.ini etc/xdg/bishop/fuzzel/fuzzel.ini etc/xdg/bishop/mako.conf etc/sway/bishop etc/xdg/bishop/Thunar/uca.xml"
+depends="sway desktop-base fuzzel swaylock swayidle slurp wallpaper font-dejavu cursor-bishop"
+source="config start status menu shot keys foot.ini fuzzel.ini mako.conf post bishop-sway.desktop gtk.ini uca.xml dark light light.sed"
+sha256sums="SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP"
+backup="etc/xdg/bishop/gtk-3.0/settings.ini etc/xdg/bishop/foot/foot.ini etc/xdg/bishop/fuzzel/fuzzel.ini etc/xdg/bishop/mako.conf etc/sway/bishop etc/xdg/bishop/Thunar/uca.xml etc/sway/bishop-dark etc/sway/bishop-light etc/xdg/bishop/light/foot/foot.ini etc/xdg/bishop/light/fuzzel/fuzzel.ini etc/xdg/bishop/light/gtk-3.0/settings.ini etc/xdg/bishop/light/mako.conf"
 split=
 build() { :; }
 package() {
 	cd "$SRC"
 	install -Dm 644 config "$PKG/etc/sway/bishop"
+	install -Dm 644 dark "$PKG/etc/sway/bishop-dark"
+	install -Dm 644 light "$PKG/etc/sway/bishop-light"
 	install -Dm 755 start "$PKG/usr/bin/bishop-sway"
 	for f in status menu shot keys; do
 		install -Dm 755 $f "$PKG/usr/lib/bishop-sway/$f"
@@ -22,6 +24,15 @@ package() {
 	install -Dm 644 gtk.ini "$PKG/etc/xdg/bishop/gtk-3.0/settings.ini"
 	install -Dm 644 uca.xml "$PKG/etc/xdg/bishop/Thunar/uca.xml"
 	install -Dm 644 mako.conf "$PKG/etc/xdg/bishop/mako.conf"
+	cp -a "$PKG/etc/xdg/bishop" pale
+	for f in foot/foot.ini fuzzel/fuzzel.ini gtk-3.0/settings.ini mako.conf; do
+		sed -i -f "light.sed" "pale/$f"
+	done
+	for f in Thunar; do
+		rm -r "pale/$f"
+		ln -s "../$f" "pale/$f"
+	done
+	mv pale "$PKG/etc/xdg/bishop/light"
 	install -Dm 644 bishop-sway.desktop "$PKG/usr/share/wayland-sessions/bishop-sway.desktop"
 	install -Dm 644 post "$PKG/usr/lib/bpk/post/bishop-sway"
 }

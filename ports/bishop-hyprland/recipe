@@ -2,10 +2,10 @@
 name=bishop-hyprland
 version=0.1
 desc="Bishop's look and shortcuts for Hyprland"
-depends="hyprland desktop-base mitre fuzzel swaybg swaylock swayidle slurp grim wallpaper font-inter font-dejavu"
+depends="hyprland desktop-base mitre fuzzel swaybg swaylock swayidle slurp grim wallpaper font-inter font-dejavu cursor-bishop"
 source="hyprland.lua mitre.lua start post bishop-hyprland.desktop"
 sha256sums="SKIP SKIP SKIP SKIP SKIP"
-backup="etc/hypr/bishop.lua etc/xdg/bishop-hyprland/mitre/mitre.lua etc/xdg/bishop-hyprland/gtk-3.0/settings.ini etc/xdg/bishop-hyprland/foot/foot.ini etc/xdg/bishop-hyprland/fuzzel/fuzzel.ini etc/xdg/bishop-hyprland/mako.conf etc/xdg/bishop-hyprland/Thunar/uca.xml"
+backup="etc/hypr/bishop.lua etc/xdg/bishop-hyprland/mitre/mitre.lua etc/xdg/bishop-hyprland/gtk-3.0/settings.ini etc/xdg/bishop-hyprland/foot/foot.ini etc/xdg/bishop-hyprland/fuzzel/fuzzel.ini etc/xdg/bishop-hyprland/mako.conf etc/xdg/bishop-hyprland/Thunar/uca.xml etc/xdg/bishop-hyprland/light/foot/foot.ini etc/xdg/bishop-hyprland/light/fuzzel/fuzzel.ini etc/xdg/bishop-hyprland/light/gtk-3.0/settings.ini etc/xdg/bishop-hyprland/light/mako.conf"
 split=
 build() { :; }
 package() {
@@ -27,6 +27,15 @@ on) exec hyprctl dispatch 'hl.dsp.dpms({ action = \"enable\" })' ;;/" "$PKG/usr/
 	install -Dm 644 "$look/gtk.ini" "$etc/gtk-3.0/settings.ini"
 	install -Dm 644 "$look/uca.xml" "$etc/Thunar/uca.xml"
 	install -Dm 644 "$look/mako.conf" "$etc/mako.conf"
+	cp -a "$PKG/etc/xdg/bishop-hyprland" pale
+	for f in foot/foot.ini fuzzel/fuzzel.ini gtk-3.0/settings.ini mako.conf; do
+		sed -i -f "$look/light.sed" "pale/$f"
+	done
+	for f in Thunar mitre; do
+		rm -r "pale/$f"
+		ln -s "../$f" "pale/$f"
+	done
+	mv pale "$PKG/etc/xdg/bishop-hyprland/light"
 	install -Dm 644 bishop-hyprland.desktop "$PKG/usr/share/wayland-sessions/bishop-hyprland.desktop"
 	install -Dm 644 post "$PKG/usr/lib/bpk/post/bishop-hyprland"
 }

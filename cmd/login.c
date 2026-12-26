@@ -6,7 +6,6 @@
 #include <termios.h>
 #include "../init/greet.h"
 
-#define BACKDROP "/usr/share/backgrounds/bishop/backdrop"
 #define SESSIONS "/usr/share/wayland-sessions"
 #define LAST "/var/lib/login"
 #define USERS 32
@@ -355,14 +354,14 @@ static void draw(int len, int note, int full)
 	for (i = 0, w = x + 26; nusers > 1 && i < nusers && w + 26 < greet.wide - 60; i++) {
 		if (i == user)
 			continue;
-		greet_face(w, y + 778, 24, users[i], 105 + (int)(75 * glow(KEY_USER + i)));
+		greet_face(w, y + 778, 24, users[i], (greet.day ? 170 : 105) + (int)(75 * glow(KEY_USER + i)));
 		greet_text(&greet.text, 15, w - greet_wide(&greet.text, 15, users[i]) / 2, y + 826, users[i], 190 + (int)(55 * glow(KEY_USER + i)));
 		spot(w - 26, y + 750, 52, 84, KEY_USER + i);
 		w += 92;
 	}
 	w = greet_wide(&greet.text, 18, desktops[desktop].name) + 78;
 	p = view.list ? greet_ease(MOVE_LIST) : 1 - greet_ease(MOVE_LIST);
-	greet_box(x, end, w, 44, 22, 0, 255, 0.09f + 0.10f * glow(KEY_LIST));
+	greet_glass(x, end, w, 44, 22, 0.09f + 0.10f * glow(KEY_LIST));
 	greet_text(&greet.text, 18, x + 24, end + 28, desktops[desktop].name, 236);
 	{
 		float turn = 1 - 2 * p, down[] = { -6, -3 * turn, 0, 3 * turn, 6, -3 * turn };
@@ -373,13 +372,13 @@ static void draw(int len, int note, int full)
 		map[2] = 0;
 		for (i = 0; i < 2; i++)
 			map[i] -= map[i] >= 'a' && map[i] <= 'z' ? 32 : 0;
-		greet_text(&greet.text, 18, x + w + 24, end + 28, map, 190);
+		greet_text(&greet.text, 18, x + w + 24, end + 28, map, greet.day ? 25 : 190);
 	}
-	greet_box(right - 86, end - 2, 48, 48, 24, 0, 255, 0.09f + 0.13f * glow(KEY_F2));
+	greet_glass(right - 86, end - 2, 48, 48, 24, 0.09f + 0.13f * glow(KEY_F2));
 	greet_arc(right - 62, end + 22, 9.5f, 0.6f, 5.76f, 2.4f, 230);
 	greet_stroke(right - 62, end + 22, tip, 3, 2.4f, 230);
 	spot(right - 86, end - 2, 48, 48, KEY_F2);
-	greet_box(right - 24, end - 2, 48, 48, 24, 0, 255, 0.09f + 0.13f * glow(KEY_F3));
+	greet_glass(right - 24, end - 2, 48, 48, 24, 0.09f + 0.13f * glow(KEY_F3));
 	greet_arc(right, end + 23, 9.5f, -0.85f, 3.99f, 2.4f, 230);
 	greet_stroke(right, end + 22, stem, 2, 2.4f, 230);
 	spot(right - 24, end - 2, 48, 48, KEY_F3);
@@ -548,7 +547,7 @@ static int graphical(char *name, size_t size)
 		*exec++ = 0;
 		pick(last, exec);
 	}
-	picture_read(&view.im, BACKDROP);
+	picture_read(&view.im, greet_backdrop());
 	if (look() < 0)
 		return 0;
 	view.x = view.s.w / 2;

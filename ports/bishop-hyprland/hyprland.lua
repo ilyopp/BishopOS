@@ -1,26 +1,24 @@
 local tools = "/usr/lib/bishop-hyprland/"
+local light = os.getenv("BISHOP_THEME") == "light"
 
 hl.monitor({ output = "", mode = "preferred", position = "auto", scale = "auto" })
 
 hl.on("hyprland.start", function()
-	hl.exec_cmd("swaybg -m fill -i /usr/share/backgrounds/bishop/dark.png")
+	hl.exec_cmd("swaybg -m fill -i /usr/share/backgrounds/bishop/" .. (light and "light" or "dark") .. ".png")
 	hl.exec_cmd("mitre")
 	hl.exec_cmd("pipewire")
 	hl.exec_cmd("sleep 1 && wireplumber")
 	hl.exec_cmd("pipewire -c pipewire-pulse.conf")
-	hl.exec_cmd("mako -c /etc/xdg/bishop-hyprland/mako.conf")
+	hl.exec_cmd("mako -c /etc/xdg/bishop-hyprland/" .. (light and "light/" or "") .. "mako.conf")
 	hl.exec_cmd("swayidle -w timeout 600 '" .. tools .. "keys lock' timeout 660 '" .. tools .. "keys off' resume '" .. tools .. "keys on'")
 end)
-
-hl.env("XCURSOR_SIZE", "24")
-hl.env("HYPRCURSOR_SIZE", "24")
 
 hl.config({
 	general = {
 		gaps_in = 4,
 		gaps_out = 8,
 		border_size = 1,
-		col = { active_border = "rgba(8f9398ff)", inactive_border = "rgba(303338ff)" },
+		col = { active_border = light and "rgba(6b7078ff)" or "rgba(8f9398ff)", inactive_border = light and "rgba(c3c6c8ff)" or "rgba(303338ff)" },
 		layout = "dwindle",
 	},
 	decoration = {
@@ -30,7 +28,7 @@ hl.config({
 	},
 	animations = { enabled = true },
 	dwindle = { preserve_split = true },
-	misc = { force_default_wallpaper = 0, disable_hyprland_logo = true, background_color = "rgb(0d0e0f)" },
+	misc = { force_default_wallpaper = 0, disable_hyprland_logo = true, background_color = light and "rgb(e2e3e2)" or "rgb(0d0e0f)" },
 	ecosystem = { no_update_news = true, no_donation_nag = true },
 	input = {
 		kb_layout = os.getenv("XKB_DEFAULT_LAYOUT") or "us",

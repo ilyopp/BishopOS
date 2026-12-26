@@ -1,0 +1,19 @@
+#!/bin/sh
+own=${XDG_CONFIG_HOME:-$HOME/.config}/theme
+case $1 in
+'')
+	now=
+	[ "$(id -u)" != 0 ] && [ -s "$own" ] && read -r now < "$own"
+	[ -z "$now" ] && [ -s /etc/theme ] && read -r now < /etc/theme
+	[ "$now" = light ] || now=dark
+	echo "$now" ;;
+dark | light)
+	if [ "$(id -u)" = 0 ]; then
+		echo "$1" > /etc/theme && echo "The login screen and the desktops in Bishop's style are $1 from the next login"
+	else
+		mkdir -p "${own%/*}" && echo "$1" > "$own" && echo "Your desktop is $1 from the next login"
+	fi ;;
+*)
+	echo "usage: theme [dark | light]" >&2
+	exit 1 ;;
+esac

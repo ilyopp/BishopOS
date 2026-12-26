@@ -118,7 +118,7 @@ int main(int n, char **v)
 			double d = rnd(x, y, 1) - rnd(x, y, 2), e[3] = { enc(s.r), enc(s.g), enc(s.b) };
 			for (i = 0; i < 3; i++) o[(y * w + x) * 3 + i] = (unsigned char)fmin(255, fmax(0, floor(e[i] * 255 + .5 + d)));
 		}
-	if (*v[1] == 'g') {
+	if (*v[1] == 'g' || *v[1] == 'p') {
 		unsigned char head[4] = { w & 255, w >> 8, h & 255, h >> 8 };
 		fwrite(head, 1, 4, stdout);
 		for (i = 0; i < w * h; i++)

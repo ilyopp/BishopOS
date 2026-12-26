@@ -7,6 +7,7 @@
 #include "ui.h"
 
 #define GREET_FONTS "/usr/share/fonts/inter/"
+#define BACKDROP "/usr/share/backgrounds/bishop/backdrop"
 
 static const char *const greet_days[] = { "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday" };
 static const char *const greet_months[] = { "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December" };
@@ -19,7 +20,7 @@ static struct {
 	struct screen *s;
 	struct font light, text, bold;
 	float k, wide, high, fade, glow;
-	int still, level, charging, wifi;
+	int still, day, level, charging, wifi;
 	long began[MOVES];
 } greet;
 
@@ -79,6 +80,21 @@ static int greet_line(const char *path, char *buf, size_t size)
 	return *buf != 0;
 }
 
+static const char *greet_backdrop(void)
+{
+	char line[16];
+	const char *now = getenv("BISHOP_THEME");
+	if (!now)
+		now = greet_line("/etc/theme", line, sizeof line) ? line : "";
+	greet.day = plain = !strcmp(now, "light") && access(BACKDROP "-light", R_OK) == 0;
+	return greet.day ? BACKDROP "-light" : BACKDROP;
+}
+
+static unsigned int greet_ink(int light)
+{
+	return shade(greet.s, greet.day ? 255 - light : light);
+}
+
 static int greet_open(void)
 {
 	greet.fade = 1;
@@ -102,7 +118,7 @@ static void greet_size(struct screen *s, unsigned int *px)
 
 static float greet_text(const struct font *f, float size, float x, float y, const char *s, int light)
 {
-	return ui_text(&greet.c, f, size * greet.k, x * greet.k, y * greet.k, s, shade(greet.s, light), greet.fade) / greet.k;
+	return ui_text(&greet.c, f, size * greet.k, x * greet.k, y * greet.k, s, greet_ink(light), greet.fade) / greet.k;
 }
 
 static float greet_wide(const struct font *f, float size, const char *s)
@@ -113,7 +129,12 @@ static float greet_wide(const struct font *f, float size, const char *s)
 static void greet_box(float x, float y, float w, float h, float r, float line, int light, float alpha)
 {
 	float k = greet.k;
-	ui_box(&greet.c, x * k, y * k, w * k, h * k, r * k, line * k, shade(greet.s, light), alpha * greet.fade);
+	ui_box(&greet.c, x * k, y * k, w * k, h * k, r * k, line * k, greet_ink(light), alpha * greet.fade);
+}
+
+static void greet_glass(float x, float y, float w, float h, float r, float alpha)
+{
+	greet_box(x, y, w, h, r, 0, greet.day ? 0 : 255, greet.day ? 0.6f + 2 * alpha : alpha);
 }
 
 static void greet_stroke(float x, float y, const float *p, int n, float width, int light)
@@ -122,13 +143,13 @@ static void greet_stroke(float x, float y, const float *p, int n, float width, i
 	int i;
 	for (i = 0; i < 2 * n; i++)
 		q[i] = (p[i] + (i & 1 ? y : x)) * greet.k;
-	ui_stroke(&greet.c, q, n, width * greet.k, shade(greet.s, light), greet.fade);
+	ui_stroke(&greet.c, q, n, width * greet.k, greet_ink(light), greet.fade);
 }
 
 static void greet_arc(float x, float y, float r, float from, float to, float width, int light)
 {
 	float k = greet.k;
-	ui_arc(&greet.c, x * k, y * k, r * k, from, to, width * k, shade(greet.s, light), greet.fade);
+	ui_arc(&greet.c, x * k, y * k, r * k, from, to, width * k, greet_ink(light), greet.fade);
 }
 
 static void greet_clock(float x, float y, float size, float date)
@@ -240,7 +261,7 @@ static void greet_status(void)
 				ui_shape.end[i] = i == 5;
 			}
 			ui_shape.n = 6;
-			ui_fill(&greet.c, shade(greet.s, 250), greet.fade);
+			ui_fill(&greet.c, greet_ink(250), greet.fade);
 		}
 		x -= 12;
 	}
