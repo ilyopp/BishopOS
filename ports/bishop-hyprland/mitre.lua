@@ -1,22 +1,40 @@
+local ink = "#e6ebf2"
+
+local function round(options)
+	local look = {
+		color = ink, background = "#33373ce6", hover = { background = "#4a5057f2" },
+		radius = 14, inset = 5, padding = 12, min = 28,
+	}
+	for key, value in pairs(options or {}) do look[key] = value end
+	return look
+end
+
 bar {
 	position = "top",
-	height = 30,
-	color = "#0d0e0fcc",
-	text = "#c3c6c8",
+	height = 38,
+	color = "#00000000",
+	text = ink,
 	font = "Inter 10",
-	left = { workspaces() },
-	center = { title({ color = "#8f9398" }) },
+	padding = 10,
+	spacing = 6,
+	left = {
+		workspaces(round {
+			color = "#a9afb8", padding = 9,
+			active = { color = "#14171a", background = "#c9d1de", hover = { background = "#e6ebf2" } },
+			urgent = { color = "#ffffff", background = "#8a2f2f" },
+		}),
+	},
+	center = { title(round { hover = {}, most = 60 }) },
 	right = {
-		network(),
-		volume(),
-		battery(),
-		clock("%d/%m   %H:%M", { color = "#ffffff" }),
-		{
-			width = 14,
-			hover = { background = "#303338" }, radius = 6, inset = 4,
+		network(round { padding = 6 }),
+		volume(round()),
+		battery(round { hover = {} }),
+		clock("%d/%m   %H:%M", round { hover = {} }),
+		round {
+			width = 14, padding = 7,
 			draw = function(c, w, h)
-				c:ring("#c3c6c8", 1.5, w / 2, h / 2 + 0.5, 5, 35, 325)
-				c:line("#c3c6c8", 1.5, w / 2, h / 2 - 6, w / 2, h / 2)
+				c:ring(ink, 1.6, w / 2, h / 2 + 0.5, 5.5, 35, 325)
+				c:line(ink, 1.6, w / 2, h / 2 - 7, w / 2, h / 2)
 			end,
 			click = "/usr/lib/bishop-hyprland/menu",
 		},

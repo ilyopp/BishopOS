@@ -334,7 +334,7 @@ static void add(struct view *v)
 	char name[128];
 	const char *text;
 	double every, least;
-	int item = lua_gettop(L), draw, w = 0, h;
+	int item = lua_gettop(L), draw, empty, w = 0, h;
 	if (lua_isstring(L, item)) {
 		lua_newtable(L);
 		lua_insert(L, item);
@@ -355,8 +355,10 @@ static void add(struct view *v)
 	text = lua_tostring(L, -1);
 	lua_getfield(L, item, "draw");
 	draw = lua_isfunction(L, -1);
-	lua_pop(L, 1);
-	if (!text && !draw) {
+	lua_getfield(L, item, "text");
+	empty = !text && (!draw || !lua_isnil(L, -1));
+	lua_pop(L, 2);
+	if (empty) {
 		lua_pop(L, 2);
 		return;
 	}

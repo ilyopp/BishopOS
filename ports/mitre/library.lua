@@ -141,6 +141,7 @@ local function hyprland(dir)
 		rest = rest:match("[^\n]*$")
 		if changed then look() end
 	end)
+	desktop.title = (parsed(ask(dir .. "/.socket.sock", "j/activewindow")) or {}).title or ""
 	look()
 end
 
@@ -178,6 +179,16 @@ local function sway(path)
 			end
 		end
 	end, message(2, '["workspace","window"]'))
+	local function active(node)
+		if node.focused then return node.pid and node.name end
+		for _, kind in ipairs { "nodes", "floating_nodes" } do
+			for _, child in ipairs(node[kind] or {}) do
+				local name = active(child)
+				if name then return name end
+			end
+		end
+	end
+	desktop.title = active(tell(4) or {}) or ""
 	look()
 end
 
