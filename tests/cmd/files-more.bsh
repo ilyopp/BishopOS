@@ -15,3 +15,5 @@ chown $(id -u) r; echo chown=$?
 test 3 -gt 5; echo $?
 printf '%s-%02d\n' a 3
 find . -name inst -exec [ -s {} ] \; -print
+mkdir -p rel/a/b/c rel/ax
+for t in "rel/a rel/a/b/c" "rel/a/b/c rel/a" "rel/a rel/a" "rel/a rel/ax" "rel rel/new" "/ /"; do set -- $t; realpath --relative-to=$1 $2; done
