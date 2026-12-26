@@ -4,7 +4,7 @@ case $1 in
 '')
 	now=
 	[ "$(id -u)" != 0 ] && [ -s "$own" ] && read -r now < "$own"
-	[ -z "$now" ] && [ -s /etc/theme ] && read -r now < /etc/theme
+	case $now in dark | light) ;; *) now=; [ -s /etc/theme ] && read -r now < /etc/theme ;; esac
 	[ "$now" = light ] || now=dark
 	echo "$now" ;;
 dark | light)
