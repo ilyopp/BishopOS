@@ -18,6 +18,7 @@ package() {
 	echo "PRETTY_NAME=\"Bishop OS $version\"" >> "$PKG/etc/os-release"
 	echo 'HOME_URL="https://bishop.ilyop.fr"' >> "$PKG/etc/os-release"
 	printf '127.0.0.1 localhost\n' > "$PKG/etc/hosts"
+	ln -s ../proc/self/mounts "$PKG/etc/mtab"
 	cat > "$PKG/etc/passwd" <<'PW'
 root:x:0:0:root:/root:/bin/sh
 daemon:x:1:1:daemon:/usr/sbin:/sbin/nologin

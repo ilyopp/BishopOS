@@ -1,0 +1,6 @@
+. "$RECIPE/../kde.sh"
+name=kcrash
+version=6.32.0
+desc="Handles programs that crash"
+sha256sums="fe627df1797fa92a24e53a7f33de07111c7556070028d39f258035a0c3bdb5df"
+needs libx11 libxext libxfixes kcoreaddons

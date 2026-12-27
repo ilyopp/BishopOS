@@ -1,0 +1,12 @@
+. "$RECIPE/../common.sh"
+name=libsass
+version=3.6.6
+desc="Compiles Sass style sheets"
+depends="gcc-libs"
+makedepends="binutils gcc gnumake linux-headers glibc-dev autoconf automake libtool m4 perl"
+source="libsass-$version.tar.gz::https://github.com/sass/libsass/archive/$version.tar.gz"
+sha256sums="11f0bb3709a4f20285507419d7618f3877a425c0131ea8df40fe6196129df15d"
+prepare() {
+	echo "$version" > VERSION
+	autoreconf -fi
+}

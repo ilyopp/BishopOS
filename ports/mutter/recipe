@@ -1,0 +1,13 @@
+. "$RECIPE/../gnome.sh"
+name=mutter
+version=51.2
+desc="Window manager of GNOME"
+source="https://download.gnome.org/sources/mutter/51/mutter-$version.tar.xz"
+sha256sums="6dbdcb65e7ee8b7821ca97875347d804ba9207720169eba307a321f025181b3d"
+also="gsettings-desktop-schemas xkeyboard-config xwayland"
+tools="gsettings-desktop-schemas gnome-settings-daemon-dev wayland wayland-protocols xwayland xkeyboard-config python-docutils libxcvt xorgproto"
+options="-Dlibwacom=false -Dbash_completion=false -Dintrospection=true -Dprofiler=false -Dtests=disabled -Dcogl_tests=false -Dclutter_tests=false -Dmutter_tests=false -Dinstalled_tests=false -Ddevkit=disabled"
+needs gnome-desktop graphene pixman gtk4 libadwaita libxkbcommon at-spi2-core colord lcms2 libei libdisplay-info libdrm pango cairo harfbuzz fribidi libx11 libxcomposite libxcursor libxdamage libxext libxfixes libxi libxrandr libxinerama libxau libxcb libxkbfile libxtst libcanberra mesa wayland elogind eudev libgudev libinput startup-notification pipewire libevdev glycin gdk-pixbuf
+prepare() {
+	sed -i '/^install_data(/,/^)/d' tools/meson.build
+}

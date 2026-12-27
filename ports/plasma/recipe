@@ -1,0 +1,20 @@
+. "$RECIPE/../common.sh"
+name=plasma
+version=1.0
+release=2
+desc="KDE Plasma, as its makers ship it"
+depends="desktop-session plasma-desktop systemsettings kscreen powerdevil plasma-pa kde-gtk-config breeze-gtk xdg-desktop-portal-kde kmenuedit plasma-systemmonitor dolphin konsole kate ark spectacle qt6-qtimageformats qt6-qttranslations kimageformats swayimg mpv udisks2 upower xwayland wifi-menu fuzzel"
+source="plasma-session plasma.desktop post mimeapps.list polkit-ask.desktop"
+sha256sums="SKIP SKIP SKIP SKIP SKIP"
+backup="etc/xdg/kde-mimeapps.list"
+split=
+build() { :; }
+package() {
+	cd "$SRC"
+	install -Dm 755 plasma-session "$PKG/usr/bin/plasma-session"
+	install -Dm 644 plasma.desktop "$PKG/usr/share/wayland-sessions/plasma.desktop"
+	install -Dm 644 post "$PKG/usr/lib/bpk/post/plasma"
+	install -Dm 644 mimeapps.list "$PKG/etc/xdg/kde-mimeapps.list"
+	install -Dm 644 polkit-ask.desktop "$PKG/etc/xdg/autostart/polkit-ask.desktop"
+}
+finish() { :; }

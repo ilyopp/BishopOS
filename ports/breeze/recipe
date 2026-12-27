@@ -1,0 +1,8 @@
+. "$RECIPE/../kde.sh"
+name=breeze
+version=6.8.4
+desc="Look of KDE"
+from=plasma
+sha256sums="ebda867fc134719273291839ae05ea1e678989b5c822d724549d59612be907c5"
+options="-DBUILD_QT5=OFF"
+needs frameworkintegration kcmutils qt6-qtsvg kcoreaddons kcolorscheme kconfig kguiaddons ki18n kiconthemes kwindowsystem qt6-qtdeclarative kdecoration

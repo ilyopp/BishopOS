@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=Password window
+Exec=/usr/lib/polkit-ask/polkit-ask
+Type=Application
+OnlyShowIn=KDE;
+NoDisplay=true

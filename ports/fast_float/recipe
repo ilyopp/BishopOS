@@ -1,0 +1,10 @@
+. "$RECIPE/../common.sh"
+name=fast_float
+version=8.4.0
+desc="Fast number reading for C++"
+depends=""
+makedepends="binutils gcc gnumake linux-headers glibc-dev cmake ninja"
+source="https://github.com/fastfloat/fast_float/archive/v$version/fast_float-$version.tar.gz"
+sha256sums="0bf4277827259720028bbef6c11d400f07482608bea5952b289baaef6af141a4"
+cmake_options="-DFASTFLOAT_TEST=OFF"
+split=

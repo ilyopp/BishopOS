@@ -1,0 +1,7 @@
+. "$RECIPE/../kde.sh"
+name=kguiaddons
+version=6.32.0
+desc="Colours, fonts and pictures helpers"
+sha256sums="ea1bf879d181e498d1786451234a0e58827f35cfb4c667661412cd551741e81a"
+tools="plasma-wayland-protocols-dev"
+needs libx11 libxext libxfixes libxcb wayland

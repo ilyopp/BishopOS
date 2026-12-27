@@ -1,0 +1,8 @@
+. "$RECIPE/../gnome.sh"
+name=graphene
+version=1.10.8
+desc="Vectors and matrices for GTK"
+source="https://github.com/ebassi/graphene/archive/$version/graphene-$version.tar.gz"
+sha256sums="922dc109d2dc5dc56617a29bd716c79dd84db31721a8493a13a5f79109a4a4ed"
+options="-Dgtk_doc=false -Dintrospection=enabled -Dtests=false -Dinstalled_tests=false"
+needs

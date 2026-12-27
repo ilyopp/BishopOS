@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=GNOME
+Comment=One panel, workspaces and a settings program
+Exec=gnome-bishop
+Type=Application
+DesktopNames=GNOME

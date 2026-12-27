@@ -1,0 +1,51 @@
+. "$RECIPE/../common.sh"
+name=mozjs
+version=140.17.0
+desc="JavaScript engine of Firefox, for GNOME"
+depends="gcc-libs icu zlib nspr readline"
+makedepends="binutils gcc gnumake linux-headers glibc-dev python perl m4 pkgconf rust llvm cbindgen icu-dev zlib-dev nspr-dev readline-dev"
+devdepends="nspr-dev icu-dev"
+source="https://ftp.mozilla.org/pub/firefox/releases/${version}esr/source/firefox-${version}esr.source.tar.xz python-3.14-fixes.patch XP_UNIX.patch"
+sha256sums="4d6ed3b18b2069c55bab12d8ba95da6013ac0b036d8a031df8b9f39a25d05c33 SKIP SKIP"
+dir=firefox-$version
+prepare() {
+	for crate in libc cc; do
+		sed -i 's/\("files":{\)[^}]*/\1/' third_party/rust/$crate/.cargo-checksum.json
+	done
+	cat > .mozconfig <<END
+ac_add_options --enable-application=js
+mk_add_options MOZ_OBJDIR=$PWD/obj
+mk_add_options MOZ_MAKE_FLAGS="-j${JOBS:-$(nproc)}"
+ac_add_options --prefix=/usr
+ac_add_options --libdir=/usr/lib
+ac_add_options --enable-release
+ac_add_options --enable-hardening
+ac_add_options --enable-optimize=-O2
+ac_add_options --enable-linker=bfd
+ac_add_options --disable-bootstrap
+ac_add_options --disable-debug
+ac_add_options --disable-debug-symbols
+ac_add_options --disable-jemalloc
+ac_add_options --disable-strip
+ac_add_options --disable-tests
+ac_add_options --with-system-icu
+ac_add_options --with-system-nspr
+ac_add_options --with-system-zlib
+ac_add_options --with-intl-api
+ac_add_options --enable-shared-js
+END
+}
+build() {
+	enter
+	export CC=clang CXX=clang++ MACH_BUILD_PYTHON_NATIVE_PACKAGE_SOURCE=none MOZBUILD_STATE_PATH=$SRC/mozbuild MOZ_NOSPAM=1
+	export LDFLAGS="$LDFLAGS -Wl,-z,stack-size=1048576" CARGO_HOME=$SRC/cargo-home SHELL=/bin/sh
+	unset MAKEFLAGS
+	gcc=$(dirname "$(gcc -print-libgcc-file-name)")
+	export CFLAGS="$CFLAGS --gcc-install-dir=$gcc" CXXFLAGS="$CXXFLAGS --gcc-install-dir=$gcc"
+	python3 ./mach build
+}
+package() {
+	top
+	make -C obj DESTDIR="$PKG" install
+	rm -f "$PKG"/usr/lib/*.ajs "$PKG"/usr/bin/js*[0-9]
+}

@@ -1,0 +1,14 @@
+. "$RECIPE/../gnome.sh"
+name=libgdm
+version=48.0
+desc="Lets GNOME ask for the password, the library only"
+source="https://download.gnome.org/sources/gdm/48/gdm-$version.tar.xz meson.build switch.c"
+sha256sums="1bc06daff093ec7b5e37ecb4f92e5da3474a1b1ba076edb9151ee967d1c30adf SKIP SKIP"
+dir=gdm-$version
+needs elogind
+prepare() {
+	cp "$SRC/meson.build" meson.build
+	cp "$SRC/switch.c" libgdm/switch.c
+	sed -i -e '/name="enable-\(fingerprint\|smartcard\)/,/default/s/true/false/' \
+		-e 's|^  </schema>|    <key name="enable-switchable-authentication" type="b">\n      <default>false</default>\n    </key>\n&|' data/org.gnome.login-screen.gschema.xml
+}

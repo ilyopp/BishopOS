@@ -1,0 +1,8 @@
+. "$RECIPE/../kde.sh"
+name=kactivitymanagerd
+version=6.8.4
+desc="Keeps the activities"
+from=plasma
+sha256sums="42c4a8da0068870c16a06cfc4396e3162859317815d7129df98fd4efd35ed88c"
+tools="boost"
+needs kdbusaddons ki18n kcrash kio kconfig kcoreaddons kglobalaccel kwindowsystem kxmlgui kservice qt6-qtdeclarative

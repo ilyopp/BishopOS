@@ -1,8 +1,9 @@
 . "$RECIPE/../common.sh"
 name=elfutils
 version=0.195
+release=2
 desc="ELF libraries"
-depends="zlib zstd"
+depends="zlib zstd gcc-libs"
 makedepends="binutils gcc gnumake linux-headers glibc-dev m4 pkgconf zlib-dev zstd-dev"
 devdepends="zlib-dev zstd-dev"
 source="https://sourceware.org/elfutils/ftp/$version/elfutils-$version.tar.bz2"

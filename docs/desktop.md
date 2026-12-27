@@ -1,29 +1,35 @@
 # Desktop and sound
 
-## A desktop in one command
+## KDE Plasma
 
-    bishop-desktop kde
-    bishop-desktop hyprland
+    bpk install plasma firefox
 
-installs the desktop from Alpine with everything around it: the SDDM login screen, elogind (seats
-and sessions), graphics (Mesa), PipeWire for the sound of every application, fonts, icons and
-wallpapers. It gives the desktop Bishop's keyboard layout (`/etc/keymap`), enables `elogind` and
-`sddm` (see [services](services.md)), and the login screen opens at the next start, or at once with
-`service start sddm`. `bishop-desktop keyboard` gives the desktop Bishop's layout again after a
-change.
+Windows, a panel with a menu, and a settings program for everything, as KDE ships it. It comes with
+Dolphin (files), Konsole (terminal), Kate (text), Ark (archives), Spectacle (screenshots), the system monitor, `mpv` and
+`swayimg`. Everything is compiled by Bishop: no Alpine package, no systemd.
 
-These desktops need a network, a user and 12 GiB for the system. Bishop also compiles Hyprland itself, see below: `bpk install hyprland`.
+- `Super` opens the menu, `Super+L` locks, `Print` takes a screenshot. System Settings changes all of it.
+- The network icon of the panel lists the Wi-Fi networks and joins one (package `wifi-menu`, Bishop's own). It uses the
+  same `wifi` command and remembers the same networks.
+- Brightness, sleep, restart and shut down need no password for the person at the screen. What changes the system asks
+  for one.
+- Programs come from `bpk`, not from KDE's store.
+- Not there: Bluetooth, printing and KDE's password wallet.
 
-The first Hyprland session writes `~/.config/hypr/hyprland.conf` from Hyprland's own example, with
-Bishop's keyboard layout, number keys that work on every layout, `wofi` as the menu (Super+R),
-`kitty` as the terminal (Super+Q), `thunar` for files (Super+E) and `waybar`. The file is yours
-afterwards.
+## GNOME
 
-USB sticks and disks appear in the file manager through `udisks2`. Bluetooth runs as the `bluetooth`
-service, with KDE's own settings panel or `blueman-manager` under Hyprland.
+    bpk install gnome firefox
 
-The desktop runs from the `alpine` source like any foreign program (see [packages](packages.md)):
-it sees Bishop's accounts, devices ([devices](devices.md)), `/run` and `/home`.
+One bar at the top, workspaces and a settings program, as GNOME ships it. It comes with Files, Console, Text Editor,
+Settings, `mpv` and `swayimg`. Everything is compiled by Bishop: no Alpine package, no systemd, no GDM.
+
+- `Super` shows the windows and the programs, type to search, `Super+L` locks, `Print` takes a screenshot.
+- The menu at the top right lists the Wi-Fi networks and joins one (package `wifi-menu`, Bishop's own, the same as in
+  KDE).
+- Sleep, restart and shut down need no password for the person at the screen. What changes the system asks for one.
+- The language, the time zone and the name of the computer are Bishop's: Settings does not change them.
+- Not there: Bluetooth, printing, online accounts, screen recording, GNOME's program store and the search inside the
+  files.
 
 ## Sway
 

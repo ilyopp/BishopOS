@@ -1,0 +1,7 @@
+. "$RECIPE/../kde.sh"
+name=kfilemetadata
+version=6.32.0
+desc="Reads the details of files"
+sha256sums="f74fcb857e52613095d9b264ac6e8ddf0eca326c884e8c83fd536e70b111241a"
+options="-DXATTR_INCLUDE_DIRS=/usr/include -DXATTR_LIBRARIES=c"
+needs karchive kcodecs kconfig kcoreaddons ki18n exiv2 ffmpeg

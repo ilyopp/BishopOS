@@ -1,0 +1,20 @@
+. "$RECIPE/../common.sh"
+name=lm-sensors
+version=3.6.2
+desc="Reads temperatures, fans and voltages"
+depends="glibc"
+makedepends="binutils gcc gnumake linux-headers glibc-dev perl flex bison m4"
+source="lm-sensors-$version.tar.gz::https://github.com/lm-sensors/lm-sensors/archive/V$(echo $version | tr . -).tar.gz"
+sha256sums="c6a0587e565778a40d88891928bf8943f27d353f382d5b745a997d635978a8f0"
+prepare() {
+	sed -i 's/^LIBICONV.*/LIBICONV :=/' prog/sensors/Module.mk
+}
+build() {
+	enter
+	make CC=gcc PREFIX=/usr BUILD_STATIC_LIB=0 EXLDFLAGS="$LDFLAGS" user
+}
+package() {
+	top
+	make CC=gcc PREFIX=/usr BUILD_STATIC_LIB=0 EXLDFLAGS="$LDFLAGS" DESTDIR="$PKG" user_install
+	rm "$PKG/usr/bin/sensors-conf-convert" "$PKG/usr/sbin/sensors-detect" "$PKG/usr/sbin/fancontrol" "$PKG/usr/sbin/pwmconfig"
+}

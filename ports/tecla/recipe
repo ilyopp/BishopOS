@@ -1,0 +1,7 @@
+. "$RECIPE/../gnome.sh"
+name=tecla
+version=51.0
+desc="Shows the keyboard"
+source="https://download.gnome.org/sources/tecla/51/tecla-$version.tar.xz"
+sha256sums="ddf1a8555044171d0d84b580d6d541c3c621ae77996f6bc5edde598de2f8625b"
+needs libadwaita libxkbcommon

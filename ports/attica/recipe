@@ -1,0 +1,6 @@
+. "$RECIPE/../kde.sh"
+name=attica
+version=6.32.0
+desc="Talks to online add-on stores"
+sha256sums="4f2b525649c6a23924bdf2647e9cd6c591285d33d8d4f01db45b37622e3b839b"
+needs

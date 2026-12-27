@@ -1,0 +1,6 @@
+. "$RECIPE/../qt.sh"
+name=qt6-qtsvg
+version=6.12.1
+desc="Qt 6: SVG pictures"
+sha256sums="6a7157a9a0556a129ae6582c7fbe57a0d6c0b83083cfcbd38d5d4a93b30c46e1"
+module qtsvg 

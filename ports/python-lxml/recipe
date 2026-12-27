@@ -1,0 +1,21 @@
+. "$RECIPE/../common.sh"
+name=python-lxml
+version=6.2.1
+desc="XML for Python"
+depends="glibc python libxml2 libxslt"
+makedepends="binutils gcc linux-headers glibc-dev pkgconf python libxml2-dev libxslt-dev"
+source="https://files.pythonhosted.org/packages/source/l/lxml/lxml-$version.tar.gz"
+sha256sums="6cb01e7459e7a99d0e446ef323ec4e2c50549407d606756d1ed5f3e0dc82b8c6"
+split=
+build() {
+	top
+	$CC $CFLAGS $LDFLAGS -w -fPIC -shared -DCYTHON_CLINE_IN_TRACEBACK=0 -Isrc -Isrc/lxml/includes \
+		$(pkg-config --cflags python3 libxslt libexslt) src/lxml/etree.c -o etree.so $(pkg-config --libs libexslt libxslt libxml-2.0)
+}
+package() {
+	top
+	lib=$PKG/usr/lib/python3.14/site-packages/lxml
+	mkdir -p "$lib"
+	cp src/lxml/__init__.py src/lxml/_elementpath.py "$lib/"
+	cp etree.so "$lib/"
+}

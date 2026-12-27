@@ -1,0 +1,15 @@
+. "$RECIPE/../kde.sh"
+name=xdg-desktop-portal-kde
+version=6.8.4
+release=2
+desc="File windows and screen sharing for any program, by KDE"
+from=plasma
+source="qcups_p.h"
+sha256sums="e3eb79c27aee104ae8e69bca5f1e1e0265b32803051b1947d7352b412f4e23d4 e7fb910ea7b8f7b424dbbcce079055b4753bad215e38e50ef15cca5659011007"
+also="xdg-desktop-portal"
+tools="plasma-wayland-protocols-dev"
+needs qt6-qtdeclarative kcoreaddons kconfig ki18n kglobalaccel kio kirigami knotifications kservice kwidgetsaddons kwindowsystem kiconthemes kstatusnotifieritem kcrash kwayland wayland libxkbcommon kpipewire pipewire
+prepare() {
+	cp "$SRC/qcups_p.h" src/
+	sed -i 's|<QtPrintSupport/private/qcups_p.h>|"qcups_p.h"|' src/print.cpp
+}

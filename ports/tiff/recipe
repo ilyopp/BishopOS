@@ -1,0 +1,9 @@
+. "$RECIPE/../gnome.sh"
+name=tiff
+version=4.7.2
+desc="TIFF pictures"
+source="https://download.osgeo.org/libtiff/tiff-$version.tar.gz"
+sha256sums="672bd7d10aee4606171afb864f3570b83340f6a33e2c186dc0512f7145ffdf6a"
+options="--disable-docs --disable-tests --disable-contrib"
+also="gcc-libs"
+needs libjpeg-turbo zlib zstd

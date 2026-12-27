@@ -1,0 +1,10 @@
+. "$RECIPE/../common.sh"
+name=libqalculate
+version=5.11.0
+desc="Calculates, with units and currencies"
+depends="glibc gcc-libs gmp mpfr libxml2 icu"
+makedepends="binutils gcc gnumake linux-headers glibc-dev pkgconf perl gettext gmp-dev mpfr-dev libxml2-dev icu-dev"
+devdepends="gmp-dev mpfr-dev libxml2-dev"
+source="https://github.com/Qalculate/libqalculate/releases/download/v$version/libqalculate-$version.tar.gz"
+sha256sums="6217a634eeb9659ebb4080c265dfab47d8f8dd4c33394b48fd5a1f83ef4538c4"
+options="--without-libcurl --without-gnuplot-call"

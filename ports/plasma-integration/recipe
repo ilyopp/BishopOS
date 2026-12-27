@@ -1,0 +1,10 @@
+. "$RECIPE/../kde.sh"
+name=plasma-integration
+version=6.8.4
+desc="Gives Qt programs the settings of Plasma"
+from=plasma
+sha256sums="5e276ef81c74d4dc3202e6b36f9080d8a2eb44408ec5a7f8f77fc116ca6c8c67"
+also="font-hack font-noto-emoji qqc2-desktop-style qqc2-breeze-style breeze xdg-desktop-portal-kde"
+tools="plasma-wayland-protocols-dev"
+options="-DBUILD_QT5=OFF"
+needs wayland libxcb libx11 libxext libxfixes kconfig kcolorscheme kcompletion kguiaddons ki18n kiconthemes kio knotifications kstatusnotifieritem kwidgetsaddons kwindowsystem kxmlgui qt6-qtdeclarative breeze libxcursor

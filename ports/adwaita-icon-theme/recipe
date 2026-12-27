@@ -1,0 +1,10 @@
+. "$RECIPE/../gnome.sh"
+name=adwaita-icon-theme
+version=51.0
+desc="Icons and pointers of GNOME"
+source="https://download.gnome.org/sources/adwaita-icon-theme/51/adwaita-icon-theme-$version.tar.xz"
+sha256sums="ba561cf3c96305a47179fa5605856ad695c9238ea07f7093aebd9ba80c4e323b"
+tools="gtk3"
+also="hicolor-icon-theme librsvg"
+split=
+needs

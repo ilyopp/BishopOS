@@ -1,0 +1,10 @@
+. "$RECIPE/../common.sh"
+name=corrosion
+version=0.6.1
+desc="Rust inside CMake"
+depends="cmake rust"
+makedepends="binutils gcc gnumake linux-headers glibc-dev cmake ninja rust"
+source="https://github.com/corrosion-rs/corrosion/archive/v$version/corrosion-$version.tar.gz"
+sha256sums="e9e95b1ee2bad52681f347993fb1a5af5cce458c5ce8a2636c9e476e4babf8e3"
+cmake_options="-DCORROSION_BUILD_TESTS=OFF"
+split=

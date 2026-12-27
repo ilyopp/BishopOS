@@ -1,0 +1,10 @@
+. "$RECIPE/../gnome.sh"
+name=libgtop
+version=2.41.5
+desc="Measures the system"
+source="https://download.gnome.org/sources/libgtop/2.41/libgtop-$version.tar.xz"
+sha256sums="e23e58345c8cd4db99138ca4fd68ea9030f8f68f74cca9d5a88dd480e5d42482"
+tools="perl"
+options="--disable-introspection --disable-documentation"
+with="configure"
+needs

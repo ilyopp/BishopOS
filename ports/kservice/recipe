@@ -1,0 +1,6 @@
+. "$RECIPE/../kde.sh"
+name=kservice
+version=6.32.0
+desc="Knows the installed programs"
+sha256sums="495545ac7120305e3c13d5d1c7760c5607527db5816c6ceedf8c9a623b051e2e"
+needs kconfig kcoreaddons ki18n

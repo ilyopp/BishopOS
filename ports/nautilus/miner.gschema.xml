@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.freedesktop.Tracker3.Miner.Files" path="/org/freedesktop/tracker/miner/files/">
+    <key name="index-recursive-directories" type="as">
+      <default>[]</default>
+    </key>
+    <key name="index-single-directories" type="as">
+      <default>[]</default>
+    </key>
+  </schema>
+</schemalist>

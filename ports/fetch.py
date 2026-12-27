@@ -48,7 +48,7 @@ def read(name):
     if text is None:
         return None
     known = {}
-    for match in re.finditer(r'^(_?[a-zA-Z]\w*)=("([^"]*)"|\S*)', text, re.M):
+    for match in re.finditer(r'^(?:\s+\*\) )?(_?[a-zA-Z]\w*)=("([^"]*)"|[^\s;]*)', text, re.M):
         value = match.group(3) if match.group(3) is not None else match.group(2)
         known[match.group(1)] = expand(value, known)
     sums = dict((n, s) for s, n in re.findall(r"^([0-9a-f]{128})  (\S+)", text, re.M))

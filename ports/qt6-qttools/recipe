@@ -1,0 +1,8 @@
+. "$RECIPE/../qt.sh"
+name=qt6-qttools
+version=6.12.1
+desc="Qt 6: translations, D-Bus and interface files"
+sha256sums="0d3d1a7eba32d1477f36211fb527c2c75f60cb10f3ddc41fdb804fd94147b640"
+options="-DQT_FEATURE_assistant=OFF -DQT_FEATURE_designer=ON -DQT_FEATURE_qdoc=OFF -DQT_FEATURE_clang=OFF -DQT_FEATURE_qtattributionsscanner=OFF -DQT_FEATURE_distancefieldgenerator=OFF"
+keep="usr/bin/qdbus6 usr/lib/qt6/bin/qdbus"
+module qttools 

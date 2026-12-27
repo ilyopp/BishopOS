@@ -1,9 +1,10 @@
 . "$RECIPE/../common.sh"
 name=librsvg
 version=2.63.5
+release=2
 desc="Draws SVG pictures"
 depends="glibc gcc-libs cairo pango glib gdk-pixbuf harfbuzz freetype libxml2"
-makedepends="binutils gcc gnumake linux-headers glibc-dev pkgconf rust cairo-dev pango-dev glib glib-dev gdk-pixbuf-dev harfbuzz-dev freetype-dev libxml2-dev"
+makedepends="binutils gcc gnumake linux-headers glibc-dev pkgconf rust cairo-dev pango-dev glib glib-dev gdk-pixbuf-dev harfbuzz-dev freetype-dev libxml2-dev glib-gir-dev"
 devdepends="cairo-dev glib-dev gdk-pixbuf-dev"
 source="https://download.gnome.org/sources/librsvg/2.63/librsvg-$version.tar.xz"
 sha256sums="66c5f04477d5a7b12da2d14fc7d7f4773b43ad3db77746d97d5d4c53c9858b2d"
@@ -43,4 +44,12 @@ package() {
 	mkdir -p "$PKG/usr/lib/bpk/post"
 	echo 'gdk-pixbuf-query-loaders --update-cache' > "$PKG/usr/lib/bpk/post/librsvg"
 	printf 'Name: librsvg\nDescription: Draws SVG pictures\nVersion: %s\nRequires: glib-2.0 gio-2.0 gdk-pixbuf-2.0 cairo\nLibs: -L/usr/lib -lrsvg-2\nCflags: -I/usr/include/librsvg-2.0\n' "$version" > "$PKG/usr/lib/pkgconfig/librsvg-2.0.pc"
+	mkdir -p "$PKG/usr/share/gir-1.0" "$PKG/usr/lib/girepository-1.0"
+	export LD_LIBRARY_PATH=$PKG/usr/lib
+	g-ir-scanner --warn-all --namespace=Rsvg --nsversion=2.0 --symbol-prefix=rsvg --symbol-prefix=librsvg --identifier-prefix=Rsvg \
+		--include=GLib-2.0 --include=GObject-2.0 --include=Gio-2.0 --include=GdkPixbuf-2.0 --include=cairo-1.0 --pkg-export=librsvg-2.0 \
+		--pkg=gio-2.0 --pkg=gdk-pixbuf-2.0 --pkg=cairo --c-include=librsvg/rsvg.h -I"$PKG/usr/include/librsvg-2.0" -L"$PKG/usr/lib" --library=rsvg-2 \
+		--output="$PKG/usr/share/gir-1.0/Rsvg-2.0.gir" "$PKG"/usr/include/librsvg-2.0/librsvg/*.h librsvg-c/src/*.rs
+	g-ir-compiler -o "$PKG/usr/lib/girepository-1.0/Rsvg-2.0.typelib" "$PKG/usr/share/gir-1.0/Rsvg-2.0.gir"
+	unset LD_LIBRARY_PATH
 }

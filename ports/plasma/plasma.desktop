@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=KDE Plasma
+Comment=Windows, menus and a settings panel
+Exec=plasma-session
+Type=Application
+DesktopNames=KDE

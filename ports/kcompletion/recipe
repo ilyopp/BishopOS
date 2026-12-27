@@ -1,0 +1,6 @@
+. "$RECIPE/../kde.sh"
+name=kcompletion
+version=6.32.0
+desc="Completes what is typed"
+sha256sums="1ec8c0f952af1b18b07c30265610c220acadf429ef1a16558d2c64679b93dcc7"
+needs kcodecs kconfig kwidgetsaddons

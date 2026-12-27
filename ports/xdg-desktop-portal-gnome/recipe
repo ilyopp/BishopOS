@@ -1,0 +1,10 @@
+. "$RECIPE/../gnome.sh"
+name=xdg-desktop-portal-gnome
+version=51.0
+desc="File windows and screen sharing for any program, by GNOME"
+source="https://download.gnome.org/sources/xdg-desktop-portal-gnome/51/xdg-desktop-portal-gnome-$version.tar.xz"
+sha256sums="ec228b305091b649c16c690e102aa1d66fc10e9834888d51e411913c82c1430d"
+also="xdg-desktop-portal nautilus gsettings-desktop-schemas"
+tools="xdg-desktop-portal-dev gsettings-desktop-schemas wayland wayland-protocols"
+options="-Dsystemd=disabled"
+needs libadwaita gnome-desktop fontconfig

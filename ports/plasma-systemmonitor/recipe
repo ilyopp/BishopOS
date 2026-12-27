@@ -1,0 +1,14 @@
+. "$RECIPE/../kde.sh"
+name=plasma-systemmonitor
+version=6.8.4
+release=2
+desc="Shows what the computer does"
+from=plasma
+sha256sums="754807bb2b8a365b9362d1a2af1d3acba96b97be3cd78073830118da7e795541"
+also="ksystemstats"
+needs qt6-qtdeclarative ki18n kconfig kcrash kservice kglobalaccel kio kdbusaddons knewstuff kitemmodels kwindowsystem kpackage libksysguard kirigami kquickcharts kirigami-addons
+prepare() {
+	sed -i '/applicationstable$/,/^Title=/s/showTitle=true/showTitle=false/; s/applicationstable/processtable/' src/pages/overview.page
+	sed -i '/pages\/applications.page/d' src/CMakeLists.txt
+	sed -i 's/overview.page,applications.page,/overview.page,/' src/page/systemmonitor.kcfg
+}

@@ -1,0 +1,6 @@
+. "$RECIPE/../qt.sh"
+name=qt6-qtdeclarative
+version=6.12.1
+desc="Qt 6: QML, the language of KDE's interfaces"
+sha256sums="91853e52d7ba958bfd85ea46b5efcf4a3b28b02e7bcd0e7c97a7b797ed6d1ecc"
+module qtdeclarative qt6-qtshadertools qt6-qtsvg

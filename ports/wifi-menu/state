@@ -1,0 +1,22 @@
+#!/bin/sh
+kind=none signal=0 radio=no
+for dir in /sys/class/net/*; do
+	name=${dir##*/}
+	wireless=
+	[ -d "$dir/wireless" ] || [ -d "$dir/phy80211" ] && wireless=1 radio=yes
+	read -r up < "$dir/operstate" || up=down
+	[ "$name" != lo ] && [ "$up" = up ] || continue
+	if [ -z "$wireless" ]; then
+		kind=wired
+	elif [ $kind = none ]; then
+		kind=wifi
+		while read -r card _ quality _; do
+			[ "$card" = "$name:" ] && signal=$((${quality%.} * 100 / 70))
+		done < /proc/net/wireless
+	fi
+done 2> /dev/null
+name=
+[ $kind != wifi ] || read -r word name 2> /dev/null < /run/wifi.status
+[ "$word" = connected ] || name=
+[ "$signal" -le 100 ] || signal=100
+printf '%s\t%s\t%s\t%s\n' $kind $radio $signal "$name"

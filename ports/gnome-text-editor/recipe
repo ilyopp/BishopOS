@@ -1,0 +1,11 @@
+. "$RECIPE/../gnome.sh"
+name=gnome-text-editor
+version=51.0
+desc="Text editor, by GNOME"
+source="https://gitlab.gnome.org/GNOME/gnome-text-editor/-/archive/$version/gnome-text-editor-$version.tar.gz"
+sha256sums="438bf492db7a98589d0c00fb4edcc7fda7cceaf99bf30ee022b1423e54e1f35d"
+options="-Deditorconfig=disabled"
+needs libadwaita gtksourceview libspelling
+prepare() {
+	sed -i "/^subdir(.help.)/d" meson.build
+}

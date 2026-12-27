@@ -1,0 +1,13 @@
+. "$RECIPE/../kde.sh"
+name=plasma-desktop
+version=6.8.4
+release=2
+desc="Plasma desktop"
+from=plasma
+sha256sums="b97fd9e0d7dc188b3f1f52bc09ac2896d07c0f69dfe445789fae29ffce83b910"
+also="plasma-workspace qqc2-desktop-style kirigami-addons font-noto-emoji"
+options="-DBUILD_KCM_TABLET=OFF"
+needs qt6-qtdeclarative qt6-qtsvg qt6-qt5compat qt6-qtshadertools kauth kcrash kconfig ki18n kcmutils knewstuff kio knotifications knotifyconfig attica krunner kglobalaccel kcoreaddons kguiaddons kdbusaddons kwidgetsaddons kcodecs sonnet kpackage kiconthemes kxmlgui ksvg plasma5support libplasma plasma-activities plasma-activities-stats polkit-qt kirigami kirigami-addons qqc2-desktop-style libcanberra wayland plasma-workspace kwin kscreenlocker kitemmodels libksysguard kded libx11 libxext libxfixes eudev libxcb libxkbcommon libxkbfile libxi libxcursor
+prepare() {
+	grep -rl 'applications:org.kde.discover.desktop,' applets | xargs sed -i 's/applications:org.kde.discover.desktop,//g'
+}

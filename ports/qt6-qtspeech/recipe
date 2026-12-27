@@ -1,0 +1,6 @@
+. "$RECIPE/../qt.sh"
+name=qt6-qtspeech
+version=6.12.1
+desc="Qt 6: reads text aloud"
+sha256sums="9df7bab664597abf09d5f3a012a487545125e2a2f8b585681ccfd184d9eacdbd"
+module qtspeech qt6-qtdeclarative qt6-qtmultimedia

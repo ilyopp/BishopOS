@@ -1,0 +1,6 @@
+. "$RECIPE/../kde.sh"
+name=qqc2-desktop-style
+version=6.32.0
+desc="Gives QML programs the look of the desktop"
+sha256sums="57269c662c25d0ccea96e128a54bc57c3abe0b6b97ef586ea1195c147afc3a38"
+needs qt6-qtdeclarative kconfig kirigami kiconthemes kcolorscheme libx11 libxext libxfixes sonnet

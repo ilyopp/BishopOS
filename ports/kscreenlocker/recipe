@@ -1,0 +1,7 @@
+. "$RECIPE/../kde.sh"
+name=kscreenlocker
+version=6.8.4
+desc="Locks the screen of KDE"
+from=plasma
+sha256sums="e8fac565c4d97a2805ebb89991f8fc67329bad74f4999cb3c722fe5848875393"
+needs qt6-qtdeclarative kcrash kcmutils kio kglobalaccel ki18n kidletime knotifications solid kwindowsystem kxmlgui ksvg libplasma layer-shell-qt libkscreen pam

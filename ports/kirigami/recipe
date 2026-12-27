@@ -1,0 +1,6 @@
+. "$RECIPE/../kde.sh"
+name=kirigami
+version=6.32.0
+desc="Interfaces for small and large screens"
+sha256sums="1cb13ef3ad1885726c383bcd1a35c494db3e9c2cf87b49398ea34d63129cf6d7"
+needs qt6-qtdeclarative qt6-qtsvg qt6-qtshadertools

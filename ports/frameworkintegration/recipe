@@ -1,0 +1,7 @@
+. "$RECIPE/../kde.sh"
+name=frameworkintegration
+version=6.32.0
+desc="Ties Qt programs to the KDE desktop"
+sha256sums="874e13434e808cb0b2081af0f993e09236d0c3e44a6ae37d4fe724ee7547a912"
+options="-DBUILD_KPACKAGE_INSTALL_HANDLERS=OFF"
+needs kconfig kcolorscheme kiconthemes knotifications kwidgetsaddons knewstuff kpackage ki18n

@@ -1,0 +1,6 @@
+. "$RECIPE/../kde.sh"
+name=kcolorscheme
+version=6.32.0
+desc="Colour schemes of KDE"
+sha256sums="235c73afa46669c41cbe2e3a14c5a6ae1f8ad8cbb386b3f65261f65449d2b915"
+needs kconfig kguiaddons ki18n

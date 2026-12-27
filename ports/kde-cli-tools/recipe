@@ -1,0 +1,7 @@
+. "$RECIPE/../kde.sh"
+name=kde-cli-tools
+version=6.8.4
+desc="KDE from the command line"
+from=plasma
+sha256sums="c69c9620ad54b96761a9d2353e1b9895bbb2bda0bc3d90e622aa24b6526b5d4b"
+needs qt6-qtsvg kconfig kiconthemes ki18n kcmutils kio kservice kwindowsystem kparts kcoreaddons kdesu kwidgetsaddons

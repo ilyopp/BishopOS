@@ -1,0 +1,6 @@
+. "$RECIPE/../kde.sh"
+name=knotifications
+version=6.32.0
+desc="Notifications of KDE programs"
+sha256sums="5da86674bfbe532427f2ea52c86e6d5220cdfb8d0fadb8cbec2ba53d48ec5be9"
+needs qt6-qtdeclarative kconfig libcanberra

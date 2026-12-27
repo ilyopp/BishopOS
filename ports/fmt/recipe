@@ -1,0 +1,10 @@
+. "$RECIPE/../common.sh"
+name=fmt
+version=12.2.1
+desc="Text formatting for C++"
+depends=""
+makedepends="binutils gcc gnumake linux-headers glibc-dev cmake ninja"
+source="https://github.com/fmtlib/fmt/archive/$version/fmt-$version.tar.gz"
+sha256sums="449374d74f31b67796dece454d59b93e6f1538efcce0e9ac78000c98142c139e"
+cmake_options="-DFMT_TEST=OFF -DFMT_DOC=OFF"
+split=

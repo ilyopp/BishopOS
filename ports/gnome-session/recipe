@@ -1,0 +1,15 @@
+. "$RECIPE/../gnome.sh"
+name=gnome-session
+version=48.0
+desc="Starts GNOME"
+source="https://download.gnome.org/sources/gnome-session/48/gnome-session-$version.tar.xz drop-gsd-wacom.patch"
+sha256sums="dd909fbc5b22cdbdb2fc4df1a47d78d1b5943ccc5e61e6a20a1846246347c417 SKIP"
+also="gnome-settings-daemon dconf"
+tools="xtrans"
+options="-Ddocbook=false -Dman=false -Dsystemduserunitdir=/usr/lib/systemd/user"
+needs gtk3 gnome-desktop json-glib elogind libsm libice libx11 libepoxy
+prepare() {
+	sed -i "s/dependency('libsystemd', version: '>= 209'/dependency('libelogind'/" meson.build
+	sed -i 's/gnome-desktop-3.0/gnome-desktop-4/' meson.build
+	sed -i "/\.\(Smartcard\|UsbProtection\|PrintNotifications\)',/d" data/meson.build
+}

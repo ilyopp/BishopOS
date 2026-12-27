@@ -9,8 +9,12 @@ NAMES = {
     "gnumake": "make", "ninja": "samurai", "python": "python3", "python-packaging": "py3-packaging",
     "mpfr": "mpfr4", "mpc": "mpc1", "wlroots": "wlroots0.20",
     "abseil": "abseil-cpp", "lua55": "lua5.5", "python-jinja2": "py3-jinja2", "tomlplusplus": "toml++",
+    "python-setuptools": "py3-setuptools", "python-docutils": "py3-docutils", "python-lxml": "py3-lxml", "python-gobject": "py3-gobject3", "python-cairo": "py3-cairo",
+    "gtk4": "gtk4.0", "gcr": "gcr4", "libsoup": "libsoup3", "libgweather": "libgweather4", "glycin": "libglycin",
+    "vte": "vte3", "gtksourceview": "gtksourceview5", "enchant": "enchant2", "libgdm": "gdm", "libnl": "libnl3",
 }
-OWN = {"bishop-hyprland", "bishop-sway", "cursor-bishop", "mitre", "desktop-base", "hyprland-plugins", "wallpaper", "linux-headers"}
+OWN = {"bishop-hyprland", "bishop-sway", "cursor-bishop", "mitre", "desktop-base", "hyprland-plugins", "wallpaper", "linux-headers",
+       "desktop-session", "gnome", "pam", "plasma", "unlock", "wifi-menu"}
 
 
 def key(version):
@@ -30,7 +34,7 @@ def main():
     newer, flaws, unknown = [], [], []
     for path in sorted(glob.glob(os.path.join(PORTS, "*", "recipe"))):
         name = os.path.basename(os.path.dirname(path))
-        if name in OWN:
+        if name in OWN or name == "glib-gir":
             continue
         with open(path) as file:
             ours = re.search(r"^version=(\S+)", file.read(), re.M).group(1)

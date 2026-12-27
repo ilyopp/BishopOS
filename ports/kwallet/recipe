@@ -1,0 +1,7 @@
+. "$RECIPE/../kde.sh"
+name=kwallet
+version=6.32.0
+desc="Asks for stored passwords"
+sha256sums="d68f74617519d1ebc88f152c29d51333f600b9f0aa8757c0a4fe49a40a5107fa"
+options="-DBUILD_KSECRETD=OFF -DBUILD_KWALLETD=OFF -DBUILD_KWALLET_QUERY=OFF"
+needs kconfig kwindowsystem kcoreaddons ki18n

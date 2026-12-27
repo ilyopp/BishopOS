@@ -1,0 +1,18 @@
+{
+    "KPlugin": {
+        "Id": "org.bishop.wifi",
+        "Name": "Network",
+        "Name[fr]": "Réseau",
+        "Description": "Wi-Fi networks in range",
+        "Description[fr]": "Réseaux Wi-Fi à portée",
+        "Icon": "network-wireless",
+        "Category": "Online Services",
+        "EnabledByDefault": true,
+        "License": "MIT",
+        "Version": "1.0"
+    },
+    "KPackageStructure": "Plasma/Applet",
+    "X-Plasma-API-Minimum-Version": "6.0",
+    "X-Plasma-NotificationArea": "true",
+    "X-Plasma-NotificationAreaCategory": "Hardware"
+}

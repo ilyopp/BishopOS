@@ -1,0 +1,7 @@
+. "$RECIPE/../kde.sh"
+name=kio
+version=6.32.0
+desc="Files near and far for KDE programs"
+sha256sums="d16d302a3db7a140703082f0a9a7c7127a5bff795c497f2ae7f8cbb53b100b59"
+tools="libxml2"
+needs kconfig kcoreaddons ki18n kservice solid kcrash kwindowsystem kbookmarks kcolorscheme kcompletion kguiaddons kiconthemes kitemviews kjobwidgets kwidgetsaddons kded kdbusaddons util-linux

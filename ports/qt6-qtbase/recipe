@@ -1,0 +1,16 @@
+. "$RECIPE/../qt.sh"
+name=qt6-qtbase
+version=6.12.1
+desc="Qt 6: windows, drawing, files and network for C++ programs"
+source="https://download.qt.io/official_releases/qt/${version%.*}/$version/submodules/qtbase-everywhere-src-$version.tar.xz fix-wayland-deadlock.patch"
+sha256sums="cd837bb9fd631e20439a04eaa0c2f252f19ad92fdf5adf10229d0fbc2fab2d53 SKIP"
+dir=qtbase-everywhere-src-$version
+libs="zlib zstd openssl pcre2 icu sqlite glib dbus eudev libinput libxkbcommon fontconfig freetype harfbuzz libpng libjpeg-turbo at-spi2-core mesa libdrm wayland libx11 libxcb libxext libxi xcb-util xcb-util-cursor xcb-util-image xcb-util-keysyms xcb-util-renderutil xcb-util-wm"
+depends="gcc-libs shared-mime-info tzdata $libs"
+devdepends="gcc glibc-dev"
+for need in $libs; do
+	devdepends="$devdepends $need-dev"
+done
+devdepends="$devdepends vulkan-headers"
+makedepends="binutils gcc gnumake linux-headers glibc-dev cmake ninja pkgconf python perl wayland-protocols $devdepends"
+options="-DINSTALL_BINDIR=lib/qt6/bin -DINSTALL_PUBLICBINDIR=bin -DINSTALL_LIBEXECDIR=lib/qt6/libexec -DINSTALL_ARCHDATADIR=lib/qt6 -DINSTALL_DATADIR=share/qt6 -DINSTALL_INCLUDEDIR=include/qt6 -DINSTALL_MKSPECSDIR=lib/qt6/mkspecs -DINSTALL_DOCDIR=share/doc/qt6 -DINSTALL_SYSCONFDIR=/etc/xdg -DQT_FEATURE_openssl_linked=ON -DQT_FEATURE_system_sqlite=ON -DQT_FEATURE_journald=OFF -DQT_FEATURE_syslog=OFF -DQT_FEATURE_reduce_relocations=OFF -DQT_FEATURE_vulkan=ON -DQT_FEATURE_xcb=ON -DQT_FEATURE_relocatable=OFF -DQT_FEATURE_cups=OFF -DQT_FEATURE_gtk3=OFF -DQT_FEATURE_libproxy=OFF -DQT_FEATURE_glib=ON -DQT_FEATURE_sql_mysql=OFF -DQT_FEATURE_sql_psql=OFF -DQT_FEATURE_sql_odbc=OFF"

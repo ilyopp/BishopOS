@@ -1,0 +1,8 @@
+. "$RECIPE/../kde.sh"
+name=kde-gtk-config
+version=6.8.4
+desc="Gives GTK programs the settings of Plasma"
+from=plasma
+sha256sums="99a6068dded808cf3daccdb2204086ede978024b6083c465f123100f2858260c"
+tools="sassc gsettings-desktop-schemas"
+needs qt6-qtsvg kcolorscheme kcoreaddons kconfig kguiaddons kdbusaddons kwindowsystem kdecoration gtk3 glib

@@ -1,0 +1,6 @@
+. "$RECIPE/../kde.sh"
+name=krunner
+version=6.32.0
+desc="Finds and runs from a few letters"
+sha256sums="5f9729b5f160fdf17c676b8dd1c5edad861576d4793c1a20cd0cb23ff9d2052b"
+needs kconfig kcoreaddons ki18n kitemmodels kwindowsystem

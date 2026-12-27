@@ -1,0 +1,8 @@
+. "$RECIPE/../gnome.sh"
+name=geocode-glib
+version=3.26.4
+desc="Finds places"
+source="https://download.gnome.org/sources/geocode-glib/3.26/geocode-glib-$version.tar.xz"
+sha256sums="2d9a6826d158470449a173871221596da0f83ebdcff98b90c7049089056a37aa"
+options="-Denable-installed-tests=false -Denable-introspection=true -Denable-gtk-doc=false -Dsoup2=false"
+needs json-glib libsoup

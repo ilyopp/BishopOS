@@ -1,0 +1,10 @@
+. "$RECIPE/../kde.sh"
+name=kwin
+version=6.8.4
+desc="Window manager of KDE"
+from=plasma
+sha256sums="f5aab060c861f0961b747585da631d7bd781052d5096335af2afbec535daad2b"
+post="setcap cap_sys_nice=+ep /usr/bin/kwin_wayland"
+also="hwdata xwayland kirigami milou qt6-qtwayland"
+tools="vulkan-headers xwayland hwdata plasma-wayland-protocols-dev"
+needs qt6-qt5compat qt6-qtdeclarative qt6-qttools qt6-qtsvg kpipewire kauth kcolorscheme kconfig kcoreaddons kcrash kdbusaddons kglobalaccel kguiaddons ki18n kidletime kpackage kservice ksvg kwidgetsaddons kwindowsystem kdeclarative kcmutils knewstuff kxmlgui krunner knighttime kwayland plasma-activities kirigami libplasma kdecoration breeze mesa libepoxy wayland libxkbcommon libcanberra libxcb libx11 libxext libxfixes libinput libei eudev libdrm libxcvt lcms2 kglobalacceld libdisplay-info pipewire knotifications kscreenlocker libevdev xcb-util-wm xcb-util-keysyms xcb-util-cursor xcb-util-image vulkan-loader libxi libcap

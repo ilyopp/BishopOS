@@ -1,0 +1,14 @@
+. "$RECIPE/../common.sh"
+name=font-hack
+version=3.003
+desc="Letters for terminals"
+depends="fontconfig"
+source="https://github.com/source-foundry/Hack/releases/download/v$version/Hack-v$version-ttf.tar.xz"
+sha256sums="d9ed5d0a07525c7e7bd587b4364e4bc41021dd668658d09864453d9bb374a78d"
+split=
+build() { :; }
+package() {
+	cd "$SRC"
+	for f in Hack-*.ttf; do install -Dm 644 "$f" "$PKG/usr/share/fonts/hack/${f##*/}"; done
+}
+finish() { :; }

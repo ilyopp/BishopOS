@@ -1,0 +1,147 @@
+diff -ru a/panels/system/users/cc-realm-manager.c b/panels/system/users/cc-realm-manager.c
+--- a/panels/system/users/cc-realm-manager.c
++++ b/panels/system/users/cc-realm-manager.c
+@@ -22,7 +22,6 @@
+ 
+ #include "cc-realm-manager.h"
+ 
+-#include <krb5/krb5.h>
+ 
+ #include <glib.h>
+ #include <glib/gi18n.h>
+@@ -535,134 +534,12 @@
+     g_slice_free (LoginClosure, login);
+ }
+ 
+-static krb5_error_code
+-login_perform_kinit (krb5_context k5, const gchar *realm, const gchar *login, const gchar *password,
+-                     const gchar *filename)
+-{
+-    krb5_get_init_creds_opt *opts;
+-    krb5_error_code code;
+-    krb5_principal principal;
+-    krb5_ccache ccache;
+-    krb5_creds creds;
+-    g_autofree gchar *name = NULL;
+-
+-    name = g_strdup_printf ("%s@%s", login, realm);
+-    code = krb5_parse_name (k5, name, &principal);
+-
+-    if (code != 0) {
+-        g_debug ("Couldn't parse principal name: %s: %s", name, krb5_get_error_message (k5, code));
+-        return code;
+-    }
+-
+-    g_debug ("Using principal name to kinit: %s", name);
+-
+-    if (filename == NULL)
+-        code = krb5_cc_default (k5, &ccache);
+-    else
+-        code = krb5_cc_resolve (k5, filename, &ccache);
+-
+-    if (code != 0) {
+-        krb5_free_principal (k5, principal);
+-        g_debug ("Couldn't open credential cache: %s: %s", filename ? filename : "<default>",
+-                 krb5_get_error_message (k5, code));
+-        return code;
+-    }
+-
+-    code = krb5_get_init_creds_opt_alloc (k5, &opts);
+-    g_return_val_if_fail (code == 0, code);
+-
+-    code = krb5_get_init_creds_opt_set_out_ccache (k5, opts, ccache);
+-    g_return_val_if_fail (code == 0, code);
+-
+-    code = krb5_get_init_creds_password (k5, &creds, principal, (char *) password, NULL, 0, 0, NULL, opts);
+-
+-    krb5_get_init_creds_opt_free (k5, opts);
+-    krb5_cc_close (k5, ccache);
+-    krb5_free_principal (k5, principal);
+-
+-    if (code == 0) {
+-        g_debug ("kinit succeeded");
+-        krb5_free_cred_contents (k5, &creds);
+-    } else {
+-        g_debug ("kinit failed: %s", krb5_get_error_message (k5, code));
+-    }
+-
+-    return code;
+-}
+-
+ static void
+ kinit_thread_func (GTask *t, gpointer object, gpointer task_data, GCancellable *cancellable)
+ {
+     g_autoptr(GTask) task = t;
+-    LoginClosure *login = task_data;
+-    krb5_context k5 = NULL;
+-    krb5_error_code code;
+-    g_autofree gchar *filename = NULL;
+-    gchar *contents;
+-    gsize length;
+-    gint temp_fd;
+-
+-    filename = g_build_filename (g_get_user_runtime_dir (), "um-krb5-creds.XXXXXX", NULL);
+-    temp_fd = g_mkstemp_full (filename, O_RDWR, S_IRUSR | S_IWUSR);
+-    if (temp_fd == -1) {
+-        g_warning ("Couldn't create credential cache file: %s: %s", filename, g_strerror (errno));
+-        g_clear_pointer (&filename, g_free);
+-    } else {
+-        close (temp_fd);
+-    }
+-
+-    code = krb5_init_context (&k5);
+-    if (code == 0) {
+-        code = login_perform_kinit (k5, login->realm, login->user, login->password, filename);
+-    }
+-
+-    switch (code) {
+-    case 0:
+-        if (filename != NULL) {
+-            g_autoptr(GError) error = NULL;
+-
+-            if (g_file_get_contents (filename, &contents, &length, &error)) {
+-                g_debug ("Read in credential cache: %s", filename);
+-            } else {
+-                g_warning ("Couldn't read credential cache: %s: %s", filename, error->message);
+-            }
+-
+-            g_task_return_pointer (task, g_bytes_new_take (contents, length), (GDestroyNotify) g_bytes_unref);
+-        }
+-        break;
+-
+-    case KRB5KDC_ERR_C_PRINCIPAL_UNKNOWN:
+-    case KRB5KDC_ERR_POLICY:
+-        g_task_return_new_error (task, CC_REALM_ERROR, CC_REALM_ERROR_BAD_LOGIN,
+-                                 _("Cannot log in as %s at the %s domain"), login->user, login->domain);
+-        break;
+-    case KRB5KDC_ERR_PREAUTH_FAILED:
+-    case KRB5KRB_AP_ERR_BAD_INTEGRITY:
+-        g_task_return_new_error (task, CC_REALM_ERROR, CC_REALM_ERROR_BAD_PASSWORD,
+-                                 _("Invalid password, please try again"));
+-        break;
+-    case KRB5_PREAUTH_FAILED:
+-    case KRB5KDC_ERR_KEY_EXP:
+-    case KRB5KDC_ERR_CLIENT_REVOKED:
+-    case KRB5KDC_ERR_ETYPE_NOSUPP:
+-    case KRB5_PROG_ETYPE_NOSUPP:
+-        g_task_return_new_error (task, CC_REALM_ERROR, CC_REALM_ERROR_CANNOT_AUTH,
+-                                 _("Cannot log in as %s at the %s domain"), login->user, login->domain);
+-        break;
+-    default:
+-        g_task_return_new_error (task, CC_REALM_ERROR, CC_REALM_ERROR_GENERIC,
+-                                 _("Couldn’t connect to the %s domain: %s"), login->domain,
+-                                   krb5_get_error_message (k5, code));
+-        break;
+-    }
+-
+-    if (filename) {
+-        g_unlink (filename);
+-        g_debug ("Deleted credential cache: %s", filename);
+-    }
+ 
+-    if (k5)
+-        krb5_free_context (k5);
++    g_task_return_new_error (task, CC_REALM_ERROR, CC_REALM_ERROR_GENERIC, "Kerberos is not available");
+ }
+ 
+ void

@@ -1,6 +1,4 @@
 #!/bin/sh
-pipewire &
-(sleep 1; exec wireplumber) &
-pipewire -c pipewire-pulse.conf &
+/usr/lib/desktop-base/sound
 mako &
 /usr/lib/polkit-ask/polkit-ask &

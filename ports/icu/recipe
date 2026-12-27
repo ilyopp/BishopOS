@@ -1,0 +1,17 @@
+. "$RECIPE/../common.sh"
+name=icu
+version=78.3
+desc="Unicode, dates and languages"
+depends="gcc-libs"
+makedepends="binutils gcc gnumake linux-headers glibc-dev pkgconf python"
+source="https://github.com/unicode-org/icu/releases/download/release-$version/icu4c-$version-sources.tgz"
+sha256sums="3a2e7a47604ba702f345878308e6fefeca612ee895cf4a5f222e7955fabfe0c0"
+dir=icu/source
+options="--disable-samples --disable-tests --with-data-packaging=library"
+finish() {
+	rm -rf usr/share/man usr/share/icu usr/lib/icu
+	strip --strip-unneeded usr/lib/*.so.*.*
+	mkdir -p "$PKG.dev/usr"
+	mv usr/bin "$PKG.dev/usr/bin"
+	[ ! -d usr/sbin ] || mv usr/sbin "$PKG.dev/usr/sbin"
+}

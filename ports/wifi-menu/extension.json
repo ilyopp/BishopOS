@@ -1,0 +1,6 @@
+{
+	"uuid": "wifi@bishop",
+	"name": "Bishop Wi-Fi",
+	"description": "Wi-Fi networks in range, in the quick settings",
+	"shell-version": ["51"]
+}

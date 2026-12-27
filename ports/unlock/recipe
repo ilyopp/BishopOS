@@ -1,0 +1,20 @@
+. "$RECIPE/../common.sh"
+name=unlock
+version=1.0
+desc="Checks the password when GNOME is locked, without GDM"
+depends="glib dbus pam elogind"
+makedepends="binutils gcc glibc-dev linux-headers pkgconf glib-dev pam-dev"
+source="unlock.c unlock.conf"
+sha256sums="SKIP SKIP"
+split=
+build() {
+	cd "$SRC"
+	gcc $CFLAGS -Wall -Wextra -fPIE -pie $LDFLAGS $(pkgconf --cflags gio-2.0) -o unlock unlock.c $(pkgconf --libs gio-2.0) -lpam
+}
+package() {
+	cd "$SRC"
+	install -Dm 755 unlock "$PKG/usr/lib/unlock/unlock"
+	install -Dm 644 unlock.conf "$PKG/usr/share/dbus-1/system.d/org.gnome.DisplayManager.conf"
+	mkdir -p "$PKG/usr/share/dbus-1/system-services"
+	printf '[D-BUS Service]\nName=org.gnome.DisplayManager\nExec=/usr/lib/unlock/unlock\nUser=root\n' > "$PKG/usr/share/dbus-1/system-services/org.gnome.DisplayManager.service"
+}

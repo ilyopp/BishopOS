@@ -1,0 +1,6 @@
+. "$RECIPE/../kde.sh"
+name=kjobwidgets
+version=6.32.0
+desc="Follows long tasks"
+sha256sums="98eaee2846181b82b357067db00ac65e3bcf02c11322bb636aa6021a6eb65dd2"
+needs kcoreaddons kwidgetsaddons knotifications

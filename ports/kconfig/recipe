@@ -1,0 +1,6 @@
+. "$RECIPE/../kde.sh"
+name=kconfig
+version=6.32.0
+desc="Settings files of KDE"
+sha256sums="5ec91eeb6b02db8a8c2e31e3ffdd85165bfa815729a45ca11922369098fd3fcf"
+needs qt6-qtdeclarative

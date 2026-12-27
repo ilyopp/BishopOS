@@ -1,0 +1,7 @@
+. "$RECIPE/../kde.sh"
+name=kglobalacceld
+version=6.8.4
+desc="Keeps the global shortcuts"
+from=plasma
+sha256sums="da2fe2a661c4e113ccdb9bdd322a9097f1827909f8fc79d8e879dea817846e57"
+needs kconfig kcoreaddons kglobalaccel kservice kio kjobwidgets xcb-util-keysyms libxtst

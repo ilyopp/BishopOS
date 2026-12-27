@@ -1,0 +1,9 @@
+. "$RECIPE/../gnome.sh"
+name=vte
+version=0.85.0
+desc="Terminals inside programs"
+source="https://gitlab.gnome.org/GNOME/vte/-/archive/$version/vte-$version.tar.gz"
+sha256sums="8ec1ebb99f98af79f2281f3af80faab02fc1c689bffdde520d8cdcd881d194ff"
+options="-Dgtk3=false -Dgtk4=true -Dapp=false -Dgir=false -Dvapi=false -Dglade=false -Dsysprof=disabled -D_systemd=false"
+tools="fmt fast_float"
+needs gtk4 simdutf gnutls pcre2 icu fribidi libxml2 lz4

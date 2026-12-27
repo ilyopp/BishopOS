@@ -1,11 +1,22 @@
 . "$RECIPE/../common.sh"
 name=libcap
 version=2.78
+release=2
 desc="Capabilities"
 depends="glibc"
 makedepends="binutils gcc gnumake linux-headers glibc-dev"
 source="https://kernel.org/pub/linux/libs/security/linux-privs/libcap2/libcap-$version.tar.xz"
 sha256sums="0d621e562fd932ccf67b9660fb018e468a683d7b827541df27813228c996bb11"
 conf() { :; }
-build() { enter; make -C libcap BUILD_CC=gcc CC=gcc COPTS="$CFLAGS" LDFLAGS="$LDFLAGS" prefix=/usr lib=lib; }
-package() { top; make -C libcap prefix=/usr lib=lib DESTDIR="$PKG" RAISE_SETFCAP=no install; rm -f "$PKG"/usr/lib/*.a; }
+build() {
+	enter
+	make -C libcap BUILD_CC=gcc CC=gcc COPTS="$CFLAGS" LDFLAGS="$LDFLAGS" prefix=/usr lib=lib
+	gcc $CFLAGS $LDFLAGS -Ilibcap/include progs/setcap.c -o setcap -Llibcap -lcap
+}
+package() {
+	top
+	make -C libcap prefix=/usr lib=lib DESTDIR="$PKG" RAISE_SETFCAP=no install
+	rm -f "$PKG"/usr/lib/*.a
+	mkdir -p "$PKG/usr/bin"
+	cp setcap "$PKG/usr/bin/"
+}

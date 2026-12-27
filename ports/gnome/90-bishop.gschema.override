@@ -1,0 +1,4 @@
+[org.gnome.shell]
+favorite-apps=['org.gnome.Nautilus.desktop', 'firefox.desktop', 'org.gnome.Console.desktop', 'org.gnome.TextEditor.desktop', 'org.gnome.Settings.desktop']
+enabled-extensions=['wifi@bishop']
+welcome-dialog-last-shown-version='99.0'

@@ -1,14 +1,14 @@
 . "$RECIPE/../common.sh"
 name=polkit
 version=128
-release=2
+release=3
 desc="Decides which programs may do what as root"
 depends="glib expat duktape dbus elogind libxcrypt"
-makedepends="binutils gcc gnumake linux-headers glibc-dev meson ninja pkgconf perl python gettext glib glib-dev expat-dev duktape-dev libxcrypt-dev dbus-dev elogind-dev"
+makedepends="binutils gcc gnumake linux-headers glibc-dev meson ninja pkgconf perl python gettext glib glib-dev expat-dev duktape-dev libxcrypt-dev dbus-dev elogind-dev glib-gir-dev"
 devdepends="glib-dev"
 source="polkit-$version.tar.gz::https://github.com/polkit-org/polkit/archive/refs/tags/$version.tar.gz"
 sha256sums="6edb06bf1448e49e428f9597a97af6a05d62146dd0b58f86eeaebcee3f5ecfaa"
-options="-Dsession_tracking=elogind -Dauthfw=shadow -Dprivileged_group=wheel -Dos_type=lfs -Dintrospection=false -Dman=false -Dtests=false"
+options="-Dsession_tracking=elogind -Dauthfw=shadow -Dprivileged_group=wheel -Dos_type=lfs -Dintrospection=true -Dman=false -Dtests=false"
 package() {
 	top
 	DESTDIR="$PKG" ninja -C build install

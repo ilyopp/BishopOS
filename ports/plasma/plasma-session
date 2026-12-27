@@ -1,0 +1,4 @@
+#!/bin/sh
+[ "$1" = in ] || exec /usr/lib/desktop-base/session KDE "$0" in
+/usr/lib/desktop-base/sound
+startplasma-wayland

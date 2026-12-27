@@ -1,0 +1,27 @@
+--- a/js/ui/main.js
++++ b/js/ui/main.js
+@@ -380,12 +380,23 @@
+ async function _notifyGnomeSessionReady() {
+     try {
+         let params = GLib.Variant.new('(ss)', ['org.gnome.Shell.desktop', '']);
+-        await Gio.DBus.session.call(
++        const reply = await Gio.DBus.session.call(
+             'org.gnome.SessionManager',
+             '/org/gnome/SessionManager',
+             'org.gnome.SessionManager',
+             'RegisterClient', params, null,
+             Gio.DBusCallFlags.NONE, -1, null);
++        const [client] = reply.deepUnpack();
++        const iface = 'org.gnome.SessionManager.ClientPrivate';
++        for (const question of ['QueryEndSession', 'EndSession']) {
++            Gio.DBus.session.signal_subscribe(
++                'org.gnome.SessionManager', iface, question, client, null,
++                Gio.DBusSignalFlags.NONE,
++                () => Gio.DBus.session.call(
++                    'org.gnome.SessionManager', client, iface,
++                    'EndSessionResponse', GLib.Variant.new('(bs)', [true, '']), null,
++                    Gio.DBusCallFlags.NONE, -1, null).catch(logError));
++        }
+     } catch (e) {
+         log(`Error notifying gnome-session that we're ready: ${e.message}`);
+     }

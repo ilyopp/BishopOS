@@ -1,0 +1,14 @@
+. "$RECIPE/../common.sh"
+name=font-noto-emoji
+version=2.051
+desc="Emojis in colour"
+depends="fontconfig"
+source="https://github.com/googlefonts/noto-emoji/archive/v$version/font-noto-emoji-$version.tar.gz"
+sha256sums="04f3d1e5605edebebac00a7a0becb390a4a3ead015066905b27935b30c18e745"
+split=
+build() { :; }
+package() {
+	cd "$SRC"
+	install -Dm 644 noto-emoji-*/fonts/NotoColorEmoji.ttf "$PKG/usr/share/fonts/noto/NotoColorEmoji.ttf"
+}
+finish() { :; }

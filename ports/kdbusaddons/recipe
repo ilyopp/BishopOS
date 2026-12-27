@@ -1,0 +1,6 @@
+. "$RECIPE/../kde.sh"
+name=kdbusaddons
+version=6.32.0
+desc="D-Bus helpers of KDE"
+sha256sums="84dd9e0775ccff18eb751f6a86ea909bf9eb4a95596baef097684b6646e33764"
+needs
