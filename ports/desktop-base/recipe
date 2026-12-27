@@ -13,6 +13,7 @@ package() {
 	for f in services keys archive; do
 		install -Dm 755 $f "$PKG/usr/lib/desktop-base/$f"
 	done
+	ln -s ../desktop-session/session "$PKG/usr/lib/desktop-base/session"
 	install -Dm 644 mimeapps.list "$PKG/etc/xdg/mimeapps.list"
 	for f in desktop-extract desktop-edit; do
 		install -Dm 644 $f.desktop "$PKG/usr/share/applications/$f.desktop"

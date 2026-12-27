@@ -20,7 +20,7 @@ package() {
 	else
 		make DESTDIR="$PKG" install
 	fi
-	rm -rf "$PKG/usr/lib/systemd" "$PKG/usr/share/installed-tests" "$PKG/usr/lib/installed-tests" "$PKG/usr/share/help"
+	rm -rf "$PKG/usr/lib/systemd" "$PKG/usr/share/installed-tests" "$PKG/usr/lib/installed-tests" "$PKG/usr/share/help" "$PKG/usr/share/wayland-sessions" "$PKG/usr/share/xsessions"
 	post=
 	[ -d "$PKG/usr/share/glib-2.0/schemas" ] && post="glib-compile-schemas /usr/share/glib-2.0/schemas\n"
 	[ -d "$PKG/usr/lib/gio/modules" ] && post="${post}gio-querymodules /usr/lib/gio/modules\n"

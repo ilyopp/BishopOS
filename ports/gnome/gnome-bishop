@@ -1,5 +1,5 @@
 #!/bin/sh
-[ "$1" = in ] || exec /usr/lib/desktop-base/session GNOME "$0" in
-/usr/lib/desktop-base/sound
+[ "$1" = in ] || exec /usr/lib/desktop-session/session GNOME "$0" in
+/usr/lib/desktop-session/sound
 export XDG_MENU_PREFIX=gnome- QT_QPA_PLATFORM=wayland
 /usr/lib/gnome-session-binary --session=gnome

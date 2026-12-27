@@ -1,4 +1,4 @@
 #!/bin/sh
-/usr/lib/desktop-base/sound
+/usr/lib/desktop-session/sound
 mako &
 /usr/lib/polkit-ask/polkit-ask &

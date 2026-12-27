@@ -44,12 +44,12 @@ static const struct desk {
 	int mib;
 } desks[] = {
 	{ "none", "None: the text console", "", 4096 },
-	{ "KDE Plasma", "KDE Plasma: windows, menus and a settings panel, with Firefox (downloaded, needs a network)", "bpk -y install plasma firefox", 12288 },
+	{ "KDE Plasma", "KDE Plasma: windows, menus and a settings panel, with Firefox", "bpk -y install plasma firefox", 12288 },
 	{ "Hyprland", "Hyprland: tiling windows with animations, as its makers ship it, with Firefox", "bpk -y install hyprland firefox", 8192 },
 	{ "Sway, Bishop style", "Sway, Bishop style: the same with Bishop's look, shortcuts and lock screen", "bpk -y install bishop-sway firefox", 8192 },
 	{ "Sway", "Sway: light, tiling windows, as its makers ship it, with Firefox", "bpk -y install sway firefox", 8192 },
 	{ "Hyprland, Bishop style", "Hyprland, Bishop style: the same with Bishop's look, shortcuts and bar", "bpk -y install bishop-hyprland firefox", 8192 },
-	{ "GNOME", "GNOME: one panel, workspaces and a settings program, with Firefox (downloaded, needs a network)", "bpk -y install gnome firefox", 12288 },
+	{ "GNOME", "GNOME: one panel, workspaces and a settings program, with Firefox", "bpk -y install gnome firefox", 12288 },
 };
 #define NEXTRA (int)(sizeof extras / sizeof *extras)
 
@@ -870,19 +870,38 @@ static void choose_packages(void)
 	}
 }
 
+static int on_stick(int desk)
+{
+	const char *name = strstr(desks[desk].add, "install ");
+	char *line = NULL;
+	size_t cap = 0, len;
+	int found = 0;
+	FILE *f;
+	if (!name || !(f = fopen(DESKTOP "/INDEX", "r")))
+		return 0;
+	name += 8;
+	len = strcspn(name, " ");
+	while (!found && getline(&line, &cap, f) > 0)
+		found = !strncmp(line, name, len) && line[len] == '\t';
+	free(line);
+	fclose(f);
+	return found;
+}
+
 static void choose_desktop(void)
 {
 	static const int order[] = { D_NONE, D_KDE, D_GNOME, D_SWAY, D_SWAY_BISHOP, D_HYPRLAND, D_HYPRLAND_BISHOP };
 	enum { COUNT = sizeof order / sizeof *order };
-	char *items[COUNT];
+	char *items[COUNT], lines[COUNT][160];
 	int i, r, cur = 0;
 	for (i = 0; i < COUNT; i++) {
-		items[i] = (char *)desks[order[i]].what;
+		snprintf(lines[i], sizeof lines[i], "%s%s", desks[order[i]].what,
+			 order[i] == D_NONE || on_stick(order[i]) ? "" : " (downloaded)");
+		items[i] = lines[i];
 		if (order[i] == c.desktop)
 			cur = i;
 	}
-	r = pick(access(DESKTOP "/INDEX", F_OK) ? "Desktop  (downloaded during the installation, needs a network)" :
-		 "Desktop  (Sway and Hyprland are on this stick)", items, COUNT, cur, 0);
+	r = pick("Desktop  (what is downloaded needs a network)", items, COUNT, cur, 0);
 	if (r >= 0)
 		c.desktop = order[r];
 }
@@ -1334,7 +1353,7 @@ static int install(void)
 			return failed("Setting a password failed");
 	}
 	if (c.desktop) {
-		int bad, here = c.desktop != D_KDE && c.desktop != D_GNOME && access(DESKTOP "/INDEX", F_OK) == 0;
+		int bad, here = on_stick(c.desktop);
 		step(here ? "Installing the desktop (a few minutes)" : "Downloading and installing the desktop (several minutes)");
 		mkdir(T "/proc", 0755);
 		mkdir(T "/sys", 0755);
