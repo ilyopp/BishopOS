@@ -1,9 +1,9 @@
 . "$RECIPE/../common.sh"
 name=plasma
 version=1.0
-release=2
+release=3
 desc="KDE Plasma, as its makers ship it"
-depends="desktop-session plasma-desktop systemsettings kscreen powerdevil plasma-pa kde-gtk-config breeze-gtk xdg-desktop-portal-kde kmenuedit plasma-systemmonitor dolphin konsole kate ark spectacle qt6-qtimageformats qt6-qttranslations kimageformats swayimg mpv udisks2 upower xwayland wifi-menu fuzzel"
+depends="desktop-session plasma-desktop systemsettings kscreen powerdevil plasma-pa kde-gtk-config breeze-gtk xdg-desktop-portal-kde kmenuedit plasma-systemmonitor dolphin konsole kate ark spectacle qt6-qtimageformats qt6-qttranslations kimageformats swayimg mpv udisks2 upower xwayland wifi-menu fuzzel font-noto"
 source="plasma-session plasma.desktop post mimeapps.list polkit-ask.desktop"
 sha256sums="SKIP SKIP SKIP SKIP SKIP"
 backup="etc/xdg/kde-mimeapps.list"

@@ -40,18 +40,19 @@ static const struct extra {
 	{ "firmware", "firmware for Wi-Fi, Bluetooth and graphics cards" },
 };
 static const struct desk {
-	const char *name, *what, *add;
+	const char *name, *what, *package;
 	int mib;
 } desks[] = {
 	{ "none", "None: the text console", "", 4096 },
-	{ "KDE Plasma", "KDE Plasma: windows, menus and a settings panel, with Firefox", "bpk -y install plasma firefox", 12288 },
-	{ "Hyprland", "Hyprland: tiling windows with animations, as its makers ship it, with Firefox", "bpk -y install hyprland firefox", 8192 },
-	{ "Sway, Bishop style", "Sway, Bishop style: the same with Bishop's look, shortcuts and lock screen", "bpk -y install bishop-sway firefox", 8192 },
-	{ "Sway", "Sway: light, tiling windows, as its makers ship it, with Firefox", "bpk -y install sway firefox", 8192 },
-	{ "Hyprland, Bishop style", "Hyprland, Bishop style: the same with Bishop's look, shortcuts and bar", "bpk -y install bishop-hyprland firefox", 8192 },
-	{ "GNOME", "GNOME: one panel, workspaces and a settings program, with Firefox", "bpk -y install gnome firefox", 12288 },
+	{ "KDE Plasma", "KDE Plasma: windows, menus and a settings panel, with Firefox", "plasma", 12288 },
+	{ "Hyprland", "Hyprland: tiling windows with animations, as its makers ship it, with Firefox", "hyprland", 8192 },
+	{ "Sway, Bishop style", "Sway, Bishop style: the same with Bishop's look, shortcuts and lock screen", "bishop-sway", 8192 },
+	{ "Sway", "Sway: light, tiling windows, as its makers ship it, with Firefox", "sway", 8192 },
+	{ "Hyprland, Bishop style", "Hyprland, Bishop style: the same with Bishop's look, shortcuts and bar", "bishop-hyprland", 8192 },
+	{ "GNOME", "GNOME: one panel, workspaces and a settings program, with Firefox", "gnome", 12288 },
 };
 #define NEXTRA (int)(sizeof extras / sizeof *extras)
+#define NDESK (int)(sizeof desks / sizeof *desks)
 
 struct user {
 	char name[33], hash[200];
@@ -61,7 +62,7 @@ struct user {
 static struct config {
 	char keymap[32], disk[64], esp[64], host[64], roothash[200], tz[64], iface[32], addr[64], gw[64], dns[64];
 	char more[256], kopts[256], autologin[33], motd[256];
-	int layout, swap, net, entry, desktop, light, nusers, nparts, extra[NEXTRA];
+	int layout, swap, net, entry, desktops, light, nusers, nparts, extra[NEXTRA];
 	long rootgib, swapmib;
 	struct user users[MAXU];
 	struct {
@@ -872,15 +873,13 @@ static void choose_packages(void)
 
 static int on_stick(int desk)
 {
-	const char *name = strstr(desks[desk].add, "install ");
+	const char *name = desks[desk].package;
 	char *line = NULL;
-	size_t cap = 0, len;
+	size_t cap = 0, len = strlen(name);
 	int found = 0;
-	FILE *f;
-	if (!name || !(f = fopen(DESKTOP "/INDEX", "r")))
+	FILE *f = fopen(DESKTOP "/INDEX", "r");
+	if (!f)
 		return 0;
-	name += 8;
-	len = strcspn(name, " ");
 	while (!found && getline(&line, &cap, f) > 0)
 		found = !strncmp(line, name, len) && line[len] == '\t';
 	free(line);
@@ -888,22 +887,33 @@ static int on_stick(int desk)
 	return found;
 }
 
-static void choose_desktop(void)
+static const char *desktop_names(void)
+{
+	static char names[160];
+	int i;
+	*names = 0;
+	for (i = 1; i < NDESK; i++)
+		if (c.desktops & 1 << i)
+			snprintf(names + strlen(names), sizeof names - strlen(names), "%s%s", *names ? " + " : "", desks[i].name);
+	return *names ? names : desks[D_NONE].name;
+}
+
+static void choose_desktops(void)
 {
 	static const int order[] = { D_NONE, D_KDE, D_GNOME, D_SWAY, D_SWAY_BISHOP, D_HYPRLAND, D_HYPRLAND_BISHOP };
 	enum { COUNT = sizeof order / sizeof *order };
 	char *items[COUNT], lines[COUNT][160];
-	int i, r, cur = 0;
-	for (i = 0; i < COUNT; i++) {
-		snprintf(lines[i], sizeof lines[i], "%s%s", desks[order[i]].what,
-			 order[i] == D_NONE || on_stick(order[i]) ? "" : " (downloaded)");
-		items[i] = lines[i];
-		if (order[i] == c.desktop)
-			cur = i;
+	int i, r = 0;
+	for (;;) {
+		for (i = 0; i < COUNT; i++) {
+			snprintf(lines[i], sizeof lines[i], "[%c] %s%s", (order[i] ? c.desktops & 1 << order[i] : !c.desktops) ? 'x' : ' ',
+				 desks[order[i]].what, order[i] == D_NONE || on_stick(order[i]) ? "" : " (downloaded)");
+			items[i] = lines[i];
+		}
+		if ((r = pick("Desktops  (Enter: add or remove, several can be chosen; Esc: done)", items, COUNT, r, 0)) < 0)
+			return;
+		c.desktops = order[r] ? c.desktops ^ 1 << order[r] : 0;
 	}
-	r = pick("Desktop  (what is downloaded needs a network)", items, COUNT, cur, 0);
-	if (r >= 0)
-		c.desktop = order[r];
 }
 
 static void choose_theme(void)
@@ -951,7 +961,10 @@ static int save(const char *path)
 		c.disk, c.layout, c.rootgib, c.swap, c.swapmib, c.host, c.roothash, c.tz);
 	fprintf(f, "net=%d\niface=%s\naddr=%s\ngw=%s\ndns=%s\nmore=%s\nentry=%d\nkopts=%s\nautologin=%s\nmotd=%s\n", c.net,
 		c.iface, c.addr, c.gw, c.dns, c.more, c.entry, c.kopts, c.autologin, c.motd);
-	fprintf(f, "desktop=%d\ntheme=%s\n", c.desktop, c.light ? "light" : "dark");
+	fprintf(f, "theme=%s\n", c.light ? "light" : "dark");
+	for (i = 1; i < NDESK; i++)
+		if (c.desktops & 1 << i)
+			fprintf(f, "desktop=%d\n", i);
 	for (i = 0; i < NEXTRA; i++)
 		fprintf(f, "extra=%s:%d\n", extras[i].name, c.extra[i]);
 	for (i = 0; i < c.nusers; i++)
@@ -971,7 +984,7 @@ static int load(const char *path)
 	int i;
 	if (!f)
 		return -1;
-	c.nusers = c.nparts = 0;
+	c.nusers = c.nparts = c.desktops = 0;
 	while (fgets(line, sizeof line, f)) {
 		line[strcspn(line, "\n")] = 0;
 		if (!(val = strchr(line, '=')))
@@ -982,9 +995,15 @@ static int load(const char *path)
 		STR("keymap", c.keymap); STR("disk", c.disk); NUM("layout", c.layout); NUM("rootgib", c.rootgib);
 		NUM("swap", c.swap); NUM("swapmib", c.swapmib); STR("host", c.host); STR("root", c.roothash);
 		STR("tz", c.tz); NUM("net", c.net); STR("iface", c.iface); STR("addr", c.addr); STR("gw", c.gw);
-		STR("dns", c.dns); STR("more", c.more); NUM("entry", c.entry); NUM("desktop", c.desktop); STR("kopts", c.kopts);
+		STR("dns", c.dns); STR("more", c.more); NUM("entry", c.entry); STR("kopts", c.kopts);
 		STR("autologin", c.autologin); STR("motd", c.motd);
-		else if (!strcmp(line, "theme"))
+		else if (!strcmp(line, "desktop")) {
+			if ((i = atoi(val)) < D_NONE || i >= NDESK) {
+				fclose(f);
+				return -1;
+			}
+			c.desktops |= i ? 1 << i : 0;
+		} else if (!strcmp(line, "theme"))
 			c.light = !strcmp(val, "light");
 		else if (!strcmp(line, "extra")) {
 			char *colon = strrchr(val, ':');
@@ -1010,8 +1029,7 @@ static int load(const char *path)
 		}
 	}
 	fclose(f);
-	if (c.layout < L_WHOLE || c.layout > L_FREE || c.swap < S_NONE || c.swap > S_PART || c.desktop < D_NONE ||
-	    c.desktop > D_GNOME)
+	if (c.layout < L_WHOLE || c.layout > L_FREE || c.swap < S_NONE || c.swap > S_PART)
 		return -1;
 	if (*c.disk && c.layout == L_FREE)
 		find_esp(c.disk, c.esp, sizeof c.esp);
@@ -1022,9 +1040,12 @@ static const char *problem(void)
 {
 	static char why[200];
 	int i, admin = 0, rest = 0;
-	long root_min = desks[c.desktop].mib;
+	long root_min = desks[D_NONE].mib;
 	struct stat st;
 	char path[128];
+	for (i = 1; i < NDESK; i++)
+		if (c.desktops & 1 << i && desks[i].mib > root_min)
+			root_min = desks[i].mib;
 	if (!*c.disk)
 		return "choose the disk";
 	if (stat(c.disk, &st) < 0 || !S_ISBLK(st.st_mode))
@@ -1033,7 +1054,7 @@ static const char *problem(void)
 		return "the chosen disk is in use: choose another one";
 	if (!*c.roothash)
 		return "choose the root password, or no root login";
-	if (c.desktop && !c.nusers)
+	if (c.desktops && !c.nusers)
 		return "a desktop needs a user: add one";
 	for (i = 0; i < c.nusers; i++)
 		admin |= c.users[i].admin;
@@ -1115,7 +1136,7 @@ static void summary(char *buf, size_t size)
 		 "Root:        %s\nUsers:       %s\n"
 		 "Network:     %s %s %s\n"
 		 "Packages:    base%s %s\n"
-		 "Desktop:     %s, %s theme\n"
+		 "Desktops:    %s, %s theme\n"
 		 "Boot entry:  %s %s\nAuto login:  %s\n",
 		 c.disk, dsize,
 		 c.layout == L_FREE ? "             ONLY THE FREE SPACE IS USED, the other systems stay"
@@ -1123,7 +1144,7 @@ static void summary(char *buf, size_t size)
 		 c.swap == S_NONE ? "none" : c.swap == S_FILE ? "file" : "partition", c.swap ? c.swapmib : 0, c.host, c.keymap,
 		 c.tz, !strcmp(c.roothash, "!") ? "no login" : "password set", *users ? users : "none",
 		 c.net == 1 ? "fixed" : "DHCP", c.net == 1 ? c.iface : "", c.net == 1 ? c.addr : "", extra, c.more,
-		 desks[c.desktop].name, c.light ? "light" : "dark", c.entry ? "yes" : "no", c.kopts, *c.autologin ? c.autologin : "nobody");
+		 desktop_names(), c.light ? "light" : "dark", c.entry ? "yes" : "no", c.kopts, *c.autologin ? c.autologin : "nobody");
 }
 
 static int step_row = 3;
@@ -1133,6 +1154,27 @@ static void step(const char *what)
 	at(step_row++, 3);
 	printf("%s", what);
 	fflush(stdout);
+}
+
+static void add_desktops(int here)
+{
+	char cmd[400], names[200] = "";
+	int i, bad;
+	for (i = 1; i < NDESK; i++)
+		if (c.desktops & 1 << i && on_stick(i) == here)
+			snprintf(names + strlen(names), sizeof names - strlen(names), "%s ", desks[i].package);
+	if (!*names)
+		return;
+	step(here ? "Installing the desktops (a few minutes)" : "Downloading and installing the desktops (several minutes)");
+	bad = here && (mkdir(T "/run/desktop", 0755) < 0 || mount(DESKTOP, T "/run/desktop", NULL, MS_BIND, NULL) < 0);
+	snprintf(cmd, sizeof cmd, "chroot " T " bpk %s -y install %sfirefox", here ? "-R /run/desktop" : "", names);
+	bad = bad || sh(cmd);
+	if (here)
+		umount2(T "/run/desktop", MNT_DETACH);
+	if (bad) {
+		snprintf(cmd, sizeof cmd, "Not installed. After the restart, run: bpk -y install %sfirefox", names);
+		step(cmd);
+	}
 }
 
 static int failed(const char *what)
@@ -1352,27 +1394,21 @@ static int install(void)
 		if (account_put(T "/etc/shadow", c.users[i].name, cmd) < 0)
 			return failed("Setting a password failed");
 	}
-	if (c.desktop) {
-		int bad, here = on_stick(c.desktop);
-		step(here ? "Installing the desktop (a few minutes)" : "Downloading and installing the desktop (several minutes)");
+	if (c.desktops) {
 		mkdir(T "/proc", 0755);
 		mkdir(T "/sys", 0755);
 		mkdir(T "/run", 0755);
-		bad = mount("proc", T "/proc", "proc", 0, NULL) < 0 || mount("sysfs", T "/sys", "sysfs", 0, NULL) < 0 ||
-		      mount("tmpfs", T "/run", "tmpfs", 0, "mode=755") < 0 ||
-		      (c.net != 1 && access("/etc/resolv.conf", F_OK) == 0 && sh("cp /etc/resolv.conf " T "/etc/resolv.conf")) ||
-		      (here && (mkdir(T "/run/desktop", 0755) < 0 || mount(DESKTOP, T "/run/desktop", NULL, MS_BIND, NULL) < 0));
-		snprintf(cmd, sizeof cmd, "chroot " T " %s%s", here ? "bpk -R /run/desktop" : "", desks[c.desktop].add + (here ? 3 : 0));
-		bad = bad || sh(cmd);
-		if (here)
-			umount2(T "/run/desktop", MNT_DETACH);
+		if (mount("proc", T "/proc", "proc", 0, NULL) < 0 || mount("sysfs", T "/sys", "sysfs", 0, NULL) < 0 ||
+		    mount("tmpfs", T "/run", "tmpfs", 0, "mode=755") < 0 ||
+		    (c.net != 1 && access("/etc/resolv.conf", F_OK) == 0 && sh("cp /etc/resolv.conf " T "/etc/resolv.conf")))
+			step("The desktops were not installed: add them with bpk after the restart");
+		else {
+			add_desktops(1);
+			add_desktops(0);
+		}
 		umount2(T "/run", MNT_DETACH);
 		umount2(T "/sys", MNT_DETACH);
 		umount2(T "/proc", MNT_DETACH);
-		if (bad) {
-			snprintf(cmd, sizeof cmd, "The desktop was not installed. After the restart, run: %s", desks[c.desktop].add);
-			step(cmd);
-		}
 	}
 	umount(T "/dev");
 	step("Making the computer start Bishop");
@@ -1438,7 +1474,7 @@ static void menu(void)
 		ITEM("%-22s %s%s", "Network", c.net == 1 ? "fixed address on " : "automatic (DHCP)", c.net == 1 ? c.iface : "");
 		ITEM("%-22s base + %d %s", "Packages", c.extra[0] + c.extra[1] + c.extra[2] + c.extra[3] + c.extra[4],
 		     *c.more ? "+ more" : "");
-		ITEM("%-22s %s", "Desktop", desks[c.desktop].name);
+		ITEM("%-22s %s", "Desktops", desktop_names());
 		ITEM("%-22s %s", "Theme", c.light ? "light" : "dark");
 		ITEM("%-22s %s%s%s", "Boot", c.entry ? "boot menu entry" : "no boot menu entry", *c.kopts ? ", options: " : "", c.kopts);
 		ITEM("%-22s %s", "Login", *c.autologin ? c.autologin : "ask for the password");
@@ -1461,7 +1497,7 @@ static void menu(void)
 		case 7: choose_tz(); break;
 		case 8: choose_network(); break;
 		case 9: choose_packages(); break;
-		case 10: choose_desktop(); break;
+		case 10: choose_desktops(); break;
 		case 11: choose_theme(); break;
 		case 12: choose_boot(); break;
 		case 13: choose_comfort(); break;
