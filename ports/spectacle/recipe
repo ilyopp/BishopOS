@@ -2,7 +2,7 @@
 name=spectacle
 version=6.8.4
 desc="Pictures of the screen, by KDE"
-from=apps
+from=plasma
 source="capi.h"
 sha256sums="4418a8b7e0fafcbf3360c9d431804be812abb22ee6f3e5eacba94c5a611db419 6f25769f0753993ff77bad1cd9c453694e4ed9333758e6083b6755b140f11e5a"
 options="-DWITH_X11=OFF"
