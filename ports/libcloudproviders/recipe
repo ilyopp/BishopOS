@@ -1,8 +1,0 @@
-. "$RECIPE/../gnome.sh"
-name=libcloudproviders
-version=0.4.2
-desc="Online folders in the file manager"
-source="https://download.gnome.org/sources/libcloudproviders/0.4/libcloudproviders-$version.tar.xz"
-sha256sums="935e3768a7e549a40ffc8a26c0de719c6c36ad9c055a13ecefe3ea9a9bc9feab"
-options="-Dintrospection=false -Dvapigen=false"
-needs
