@@ -30,7 +30,7 @@ which is what `udisks2` needs to offer them in a file manager.
 | Graphics | AMD (`amdgpu`, `radeon`), Intel (`i915`, `xe`), NVIDIA (`nouveau` only), virtual machines |
 | Wi-Fi | Intel, Realtek (`rtw88`, `rtw89`), MediaTek, Qualcomm Atheros, Broadcom |
 | Ethernet | Intel (`e1000e`, `igc`), Realtek, Broadcom |
-| Input | USB, PS/2, Bluetooth, laptop touchpads on I2C (AMD and Intel) |
+| Input | USB, PS/2, Bluetooth, laptop touchpads on I2C (AMD and Intel) and PS/2 (Synaptics, ALPS, Elantech, Sentelic) |
 | Sound | HD Audio and USB. Not yet: recent Intel laptops that need Sound Open Firmware |
 
 A driver in this list is built into the kernel; it does not mean that every model was tried on a real computer.
