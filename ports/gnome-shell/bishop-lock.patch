@@ -1,0 +1,374 @@
+--- a/src/meson.build
++++ b/src/meson.build
+@@ -111,6 +111,7 @@
+   'shell-app.h',
+   'shell-app-system.h',
+   'shell-app-usage.h',
++  'shell-bishop-lock.h',
+   'shell-blur-effect.h',
+   'shell-camera-monitor.h',
+   'shell-edge-drag-gesture.h',
+@@ -161,6 +162,7 @@
+   'shell-app.c',
+   'shell-app-system.c',
+   'shell-app-usage.c',
++  'shell-bishop-lock.c',
+   'shell-blur-effect.c',
+   'shell-camera-monitor.c',
+   'shell-edge-drag-gesture.c',
+@@ -228,6 +230,7 @@
+ )
+ 
+ libshell_no_gir_sources += dbus_generated
++libshell_no_gir_sources += files('bishop/lock.c')
+ 
+ libshell_link_with = []
+ if have_xwayland
+--- a/src/shell-bishop-lock.c
++++ b/src/shell-bishop-lock.c
+@@ -0,0 +1,75 @@
++#include "config.h"
++
++#include "shell-bishop-lock.h"
++
++int bishop_lock_draw (unsigned int *px, int w, int h, int dots, int ask, int wrong, int caps, int over, int open);
++int bishop_lock_news (void);
++int bishop_lock_over (double w, double h, double x, double y);
++int bishop_lock_open (void);
++
++/**
++ * shell_bishop_lock_draw:
++ * @cr: context of an image surface
++ *
++ * Returns: whether an animation is running
++ */
++gboolean
++shell_bishop_lock_draw (cairo_t *cr,
++                        int      dots,
++                        gboolean ask,
++                        gboolean wrong,
++                        gboolean caps,
++                        gboolean over,
++                        gboolean open)
++{
++  cairo_surface_t *surface = cairo_get_target (cr);
++  int width = cairo_image_surface_get_width (surface);
++  int height = cairo_image_surface_get_height (surface);
++  gboolean busy;
++
++  if (width <= 0 || height <= 0 ||
++      cairo_image_surface_get_stride (surface) != width * 4)
++    return FALSE;
++
++  cairo_surface_flush (surface);
++  busy = bishop_lock_draw ((unsigned int *) cairo_image_surface_get_data (surface),
++                           width, height, dots, ask, wrong, caps, over, open);
++  cairo_surface_mark_dirty (surface);
++  return busy;
++}
++
++/**
++ * shell_bishop_lock_news:
++ *
++ * Returns: whether the time, the battery or the network changed
++ */
++gboolean
++shell_bishop_lock_news (void)
++{
++  return bishop_lock_news ();
++}
++
++/**
++ * shell_bishop_lock_over:
++ *
++ * Returns: whether the point is on the arrow
++ */
++gboolean
++shell_bishop_lock_over (double width,
++                        double height,
++                        double x,
++                        double y)
++{
++  return bishop_lock_over (width, height, x, y);
++}
++
++/**
++ * shell_bishop_lock_open:
++ *
++ * Returns: whether the account has no password
++ */
++gboolean
++shell_bishop_lock_open (void)
++{
++  return bishop_lock_open ();
++}
+--- a/src/shell-bishop-lock.h
++++ b/src/shell-bishop-lock.h
+@@ -0,0 +1,22 @@
++#pragma once
++
++#include <cairo.h>
++#include <glib-object.h>
++
++G_BEGIN_DECLS
++
++gboolean shell_bishop_lock_draw (cairo_t *cr,
++                                 int      dots,
++                                 gboolean ask,
++                                 gboolean wrong,
++                                 gboolean caps,
++                                 gboolean over,
++                                 gboolean open);
++gboolean shell_bishop_lock_news (void);
++gboolean shell_bishop_lock_over (double width,
++                                 double height,
++                                 double x,
++                                 double y);
++gboolean shell_bishop_lock_open (void);
++
++G_END_DECLS
+--- a/js/ui/sessionMode.js
++++ b/js/ui/sessionMode.js
+@@ -73,7 +73,7 @@
+         panel: {
+             left: [],
+             center: [],
+-            right: ['dwellClick', 'a11y', 'keyboard', 'quickSettings'],
++            right: [],
+         },
+         panelStyle: 'unlock-screen',
+     },
+--- a/js/ui/unlockDialog.js
++++ b/js/ui/unlockDialog.js
+@@ -9,7 +9,6 @@
+ import Shell from 'gi://Shell';
+ import St from 'gi://St';
+ 
+-import * as Background from './background.js';
+ import * as Layout from './layout.js';
+ import * as Main from './main.js';
+ import * as MessageTray from './messageTray.js';
+@@ -34,9 +33,6 @@
+ const FADE_OUT_TRANSLATION = 200;
+ const FADE_OUT_SCALE = 0.3;
+ 
+-const BLUR_BRIGHTNESS = 0.65;
+-const BLUR_RADIUS = 90;
+-
+ const NotificationsBox = GObject.registerClass({
+     Signals: {'wake-up-screen': {}},
+ }, class NotificationsBox extends St.BoxLayout {
+@@ -669,18 +665,32 @@
+         this._activePage = null;
+ 
+         const clickGesture = new Clutter.ClickGesture();
+-        clickGesture.connect('recognize', () => this._showPrompt());
++        clickGesture.connect('recognize', () => {
++            if (this._onArrow())
++                this._authPrompt?._activateNext();
++            else
++                this._wake();
++        });
+         this.add_action(clickGesture);
+ 
+         // Background
+         this._backgroundGroup = new Clutter.Actor();
+         this.add_child(this._backgroundGroup);
+ 
+-        this._bgManagers = [];
++        this._wrong = false;
++        this._over = false;
++        this._open = Shell.bishop_lock_open();
++        this._keymap = this.get_context().get_backend().get_default_seat().get_keymap();
++        this._keymap.connectObject('state-changed', () => this._redraw(), this);
++        this._newsId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 2, () => {
++            if (Shell.bishop_lock_news())
++                this._redraw();
++            return GLib.SOURCE_CONTINUE;
++        });
+ 
+-        const themeContext = St.ThemeContext.get_for_stage(global.stage);
+-        themeContext.connectObject('notify::scale-factor',
+-            () => this._updateBackgroundEffects(), this);
++        const motion = new Clutter.MotionController();
++        motion.connect('motion', () => this._onMotion());
++        this.add_action(motion);
+ 
+         this._updateBackgrounds();
+         Main.layoutManager.connectObject('monitors-changed',
+@@ -790,6 +800,8 @@
+             this._authIndicatorButton,
+             this._bottomButtonGroup);
+         this.add_child(mainBox);
++        this._bottomButtonGroup.hide();
++        this.set_child_above_sibling(this._backgroundGroup, mainBox);
+ 
+         this._idleMonitor = global.backend.get_core_idle_monitor();
+         this._idleWatchId = this._idleMonitor.add_idle_watch(IDLE_TIMEOUT * 1000, this._escape.bind(this));
+@@ -809,10 +821,7 @@
+             keyval === Clutter.KEY_Caps_Lock)
+             return Clutter.EVENT_PROPAGATE;
+ 
+-        this._showPrompt();
+-
+-        if (GLib.unichar_isgraph(unichar))
+-            this._authPrompt.startPreemptiveInput(unichar);
++        this._wake(GLib.unichar_isgraph(unichar) ? unichar : null);
+ 
+         return Clutter.EVENT_PROPAGATE;
+     }
+@@ -833,53 +842,68 @@
+         this._clock.selectAuthHint(authMechanism?.hint);
+     }
+ 
+-    _createBackground(monitorIndex) {
+-        const monitor = Main.layoutManager.monitors[monitorIndex];
+-        const widget = new St.Widget({
+-            style_class: 'screen-shield-background',
++    _createPage(monitor) {
++        const page = new St.DrawingArea({
++            reactive: true,
+             x: monitor.x,
+             y: monitor.y,
+             width: monitor.width,
+             height: monitor.height,
+-            effect: new Shell.BlurEffect({name: 'blur'}),
+         });
+-
+-        const bgManager = new Background.BackgroundManager({
+-            container: widget,
+-            monitorIndex,
+-            controlPosition: false,
++        page.connect('repaint', () => {
++            const cr = page.get_context();
++            const text = this._authPrompt?._entry?.text ?? '';
++            const busy = Shell.bishop_lock_draw(cr, [...text].length,
++                this._activePage === this._promptBox, this._wrong,
++                this._keymap.get_caps_lock_state(), this._over, this._open);
++            cr.$dispose();
++            if (busy && !this._frameId) {
++                this._frameId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 16, () => {
++                    this._frameId = 0;
++                    this._redraw();
++                    return GLib.SOURCE_REMOVE;
++                });
++            }
+         });
++        this._backgroundGroup.add_child(page);
++    }
+ 
+-        this._bgManagers.push(bgManager);
++    _redraw() {
++        for (const page of this._backgroundGroup)
++            page.queue_repaint();
++    }
+ 
+-        this._backgroundGroup.add_child(widget);
++    _wake(unichar) {
++        if (this._activePage === this._promptBox)
++            return;
++        this._showPrompt();
++        this._authPrompt.startPreemptiveInput(unichar);
+     }
+ 
+-    _updateBackgroundEffects() {
+-        const themeContext = St.ThemeContext.get_for_stage(global.stage);
++    _onArrow() {
++        const [x, y] = global.get_pointer();
++        return this._activePage === this._promptBox &&
++            Main.layoutManager.monitors.some(m =>
++                Shell.bishop_lock_over(m.width, m.height, x - m.x, y - m.y));
++    }
+ 
+-        for (const widget of this._backgroundGroup) {
+-            const effect = widget.get_effect('blur');
++    _onMotion() {
++        if (this._moved)
++            this._wake();
++        this._moved = true;
+ 
+-            if (effect) {
+-                effect.set({
+-                    brightness: BLUR_BRIGHTNESS,
+-                    radius: BLUR_RADIUS * themeContext.scale_factor,
+-                });
+-            }
+-        }
++        const over = this._onArrow();
++        if (over === this._over)
++            return;
++        this._over = over;
++        this._redraw();
+     }
+ 
+     _updateBackgrounds() {
+-        for (let i = 0; i < this._bgManagers.length; i++)
+-            this._bgManagers[i].destroy();
+-
+-        this._bgManagers = [];
+         this._backgroundGroup.destroy_all_children();
+ 
+-        for (let i = 0; i < Main.layoutManager.monitors.length; i++)
+-            this._createBackground(i);
+-        this._updateBackgroundEffects();
++        for (const monitor of Main.layoutManager.monitors)
++            this._createPage(monitor);
+     }
+ 
+     _ensureAuthPrompt() {
+@@ -891,6 +915,17 @@
+             this._authPrompt.connect('reset', this._onReset.bind(this));
+             this._authPrompt.connect('loading', this._onLoading.bind(this));
+             this._authPrompt.connect('mechanisms-changed', this._onMechanismsChanged.bind(this));
++            for (const entry of [this._authPrompt._textEntry, this._authPrompt._passwordEntry]) {
++                entry.clutter_text.connect('text-changed', () => {
++                    if (entry.text)
++                        this._wrong = false;
++                    this._redraw();
++                });
++            }
++            this._authPrompt._userVerifier.connectObject('verification-failed', () => {
++                this._wrong = true;
++                this._redraw();
++            }, this._authPrompt);
+             this._promptBox.add_child(this._authPrompt);
+         }
+ 
+@@ -926,6 +961,9 @@
+             return;
+ 
+         this._activePage = this._clock;
++        this._wrong = false;
++        this._over = false;
++        this._redraw();
+ 
+         this._adjustment.ease(0, {
+             duration: CROSSFADE_TIME,
+@@ -941,6 +979,7 @@
+             return;
+ 
+         this._activePage = this._promptBox;
++        this._redraw();
+ 
+         this._adjustment.ease(1, {
+             duration: CROSSFADE_TIME,
+@@ -1081,6 +1120,7 @@
+         this._activePage = endProgress
+             ? this._promptBox
+             : this._clock;
++        this._redraw();
+ 
+         this._adjustment.ease(endProgress, {
+             mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
+@@ -1110,6 +1150,11 @@
+             delete this._gdmClient;
+         }
+ 
++        if (this._frameId)
++            GLib.source_remove(this._frameId);
++        GLib.source_remove(this._newsId);
++        this._frameId = this._newsId = 0;
++
+         this._swipeTracker.destroy();
+     }
+ 

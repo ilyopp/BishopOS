@@ -1,6 +1,7 @@
 . "$RECIPE/../common.sh"
 name=pam
 version=1.0
+release=2
 desc="Checks passwords for programs that expect PAM"
 depends="glibc libxcrypt"
 makedepends="binutils gcc glibc-dev linux-headers libxcrypt-dev"

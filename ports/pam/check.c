@@ -21,11 +21,15 @@ int main(int argc, char **argv)
 	setrlimit(RLIMIT_CORE, &none);
 	prctl(PR_SET_DUMPABLE, 0);
 	mlock(word, sizeof word);
-	if (argc != 2 || geteuid())
+	if (argc < 2 || argc > 3 || (argc == 3 && strcmp(argv[2], "open")) || geteuid())
 		return 2;
 	pw = getpwnam(argv[1]);
 	if (getuid() && (!pw || pw->pw_uid != getuid()))
 		return 2;
+	if (argc == 3) {
+		sp = pw ? getspnam(argv[1]) : NULL;
+		return !(sp && sp->sp_pwdp && !*sp->sp_pwdp);
+	}
 	while (len < sizeof word) {
 		ssize_t n = read(0, word + len, sizeof word - len);
 		if (n < 0 && errno == EINTR)

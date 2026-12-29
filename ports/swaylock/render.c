@@ -6,38 +6,10 @@
 #include "log.h"
 #include "loop.h"
 #include "swaylock.h"
-#include "greet.h"
-
-#define SIZES 4
+#include "lock.h"
 
 static int over, faced;
 static struct swaylock_surface *under;
-static struct picture picture;
-static struct screen screen;
-static struct {
-	long w, h;
-	unsigned int *px;
-} backs[SIZES];
-
-static const unsigned int *back(long w, long h)
-{
-	static int next;
-	long y;
-	int i;
-	for (i = 0; i < SIZES; i++)
-		if (backs[i].px && backs[i].w == w && backs[i].h == h)
-			return backs[i].px;
-	i = next++ % SIZES;
-	free(backs[i].px);
-	backs[i].w = w;
-	backs[i].h = h;
-	if (!(backs[i].px = calloc(w * h, 4)))
-		return NULL;
-	for (y = 0; picture.w && y < h; y++)
-		picture_line(&picture, &screen, y, backs[i].px + y * w);
-	return backs[i].px;
-}
-
 static int late;
 
 static void check(void *data)
@@ -77,14 +49,8 @@ static void setup(struct swaylock_state *state)
 	int fd;
 	if (ready++)
 		return;
-	screen.var[8] = 16;
-	screen.var[11] = 8;
-	screen.var[14] = 0;
-	picture_read(&picture, greet_backdrop());
-	if (greet_open() < 0)
+	if (lock_setup() < 0)
 		swaylock_log(LOG_ERROR, "The font of the lock screen is missing");
-	greet_sense();
-	greet_move(MOVE_IN);
 	if ((fd = greet_power()) >= 0)
 		loop_add_fd(state->eventloop, fd, POLLIN, news, state);
 	if ((fd = greet_links()) >= 0)
@@ -136,23 +102,16 @@ void pointer_enter(struct swaylock_state *state, struct wl_pointer *pointer, uin
 void pointer_move(struct swaylock_state *state, double x, double y)
 {
 	struct swaylock_surface *surface;
-	float k, wide, high;
 	int now = 0;
 	wl_list_for_each(surface, &state->surfaces, link)
 		now |= surface == under;
 	if (!now || !under->width || !under->height)
 		return;
 	wake(state);
-	k = under->height / 1080.0f < under->width / 1500.0f ? under->height / 1080.0f : under->width / 1500.0f;
-	wide = under->width / k;
-	high = under->height / k;
-	x = x / k - wide * 0.103f - 390;
-	y = y / k - (high - 1080) / 2 - 659;
-	now = faced && x * x + y * y < 26 * 26;
+	now = faced && lock_over(under->width, under->height, x, y);
 	if (now == over)
 		return;
 	over = now;
-	greet_move(MOVE_HOVER);
 	damage_state(state);
 }
 
@@ -166,53 +125,14 @@ void pointer_press(struct swaylock_state *state)
 
 static void draw(struct swaylock_state *state, struct pool_buffer *buffer)
 {
-	long i, size = (long)buffer->width * buffer->height;
-	unsigned int *px = buffer->data;
-	const unsigned int *base;
 	const char *c;
-	struct passwd *pw;
-	static int asked, typed, wrong;
-	float x, y, p, in;
-	int dots = 0, ask, bad = state->auth_state == AUTH_STATE_INVALID;
-	screen.w = buffer->width;
-	screen.h = buffer->height;
-	if ((base = back(screen.w, screen.h)))
-		memcpy(px, base, size * 4);
-	else
-		memset(px, 0, size * 4);
-	greet_size(&screen, px);
-	x = greet.wide * 0.103f;
-	y = (greet.high - 1080) / 2;
+	int dots = 0;
 	for (c = state->password.buffer; c < state->password.buffer + state->password.len; c++)
 		dots += (*c & 0xc0) != 0x80;
-	ask = dots || state->input_state != INPUT_STATE_IDLE || state->auth_state != AUTH_STATE_IDLE;
-	if (ask != asked)
-		greet_move(MOVE_ASK);
-	if (dots > typed)
-		greet_move(MOVE_DOT);
-	if (bad && !wrong)
-		greet_move(MOVE_SHAKE);
-	asked = faced = ask;
-	over = over && ask;
-	typed = dots;
-	wrong = bad;
-	p = ask ? greet_ease(MOVE_ASK) : 1 - greet_ease(MOVE_ASK);
-	greet.fade = in = greet_ease(MOVE_IN);
-	greet_status();
-	greet_clock(x, y + 560 - 230 * p, 190 - 40 * p, 34 - 4 * p);
-	greet.fade = in * (1 - p);
-	if (p < 1)
-		greet_text(&greet.text, 18, x + 4, greet.high - 60, "Press a key to unlock", 176);
-	greet.fade = in * p;
-	greet.glow = over ? greet_ease(MOVE_HOVER) : 1 - greet_ease(MOVE_HOVER);
-	if (p > 0) {
-		pw = getpwuid(getuid());
-		greet_who(x, y + 560 + 16 * (1 - p), pw ? pw->pw_name : "?", account_open, dots,
-			  bad ? NOTE_WRONG : state->xkb.caps_lock ? NOTE_CAPS : NOTE_NONE);
-	}
-	greet_settle();
-	for (i = 0; i < size; i++)
-		px[i] |= 0xff000000;
+	faced = dots || state->input_state != INPUT_STATE_IDLE || state->auth_state != AUTH_STATE_IDLE;
+	over = over && faced;
+	lock_page(buffer->data, buffer->width, buffer->height, dots, faced,
+		  state->auth_state == AUTH_STATE_INVALID ? NOTE_WRONG : state->xkb.caps_lock ? NOTE_CAPS : NOTE_NONE, over, account_open);
 }
 
 static void framed(void *data, struct wl_callback *callback, uint32_t when)

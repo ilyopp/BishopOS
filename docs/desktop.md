@@ -55,8 +55,9 @@ desktop and no shortcuts, except the volume and brightness keys.
 With both installed, the login screen lets you choose each time. Bishop's additions to the first one are in
 `/etc/sway/config.d/50-bishop.conf`; keep the last line of `/etc/sway/config` in your own copy to have them too.
 
-The lock screen of the Bishop style (Super+L) is swaylock with its drawing replaced by the page of the login screen: the
-time, then the password as soon as a key is pressed.
+The lock screen is the same in every desktop: the page of the login screen, with the time, then the password as soon as a
+key is pressed. KDE and GNOME keep their own way of locking and checking the password; only the page is Bishop's. In the
+Bishop style it is swaylock.
 
 ## Hyprland
 
