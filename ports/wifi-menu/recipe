@@ -1,6 +1,7 @@
 . "$RECIPE/../common.sh"
 name=wifi-menu
 version=1.0
+release=2
 desc="Wi-Fi in the panel of KDE Plasma and GNOME"
 depends="utils"
 source="state metadata.json main.qml extension.json extension.js ../mitre/join"

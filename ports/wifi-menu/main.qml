@@ -76,6 +76,8 @@ PlasmoidItem {
             joining = false;
             note = /refused/.test(out) ? say("Wrong password", "Mot de passe refusé")
                 : /failed/.test(out) ? say("The network does not answer", "Le réseau ne répond pas") : "";
+            if (note)
+                expanded = true;
             shell.start("/usr/lib/wifi-menu/state", showState);
             look();
         });

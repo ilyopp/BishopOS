@@ -127,6 +127,7 @@ then boot `target.img` alone with the same `vars.fd`, which keeps the boot entry
     wifi forget "My network"
     wifi off
 
+When a new network refuses the password or does not answer, `wifi` says so and does not keep it.
 A saved network is joined again without asking the password. An ordinary user can run `wifi` too:
 it goes through `doas`. With a desktop installed, the users of the machine need no password for it, so that the bar can join a
 network; to ask for it again, change

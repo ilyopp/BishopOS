@@ -1055,6 +1055,8 @@ static void daemon_loop(void)
 		struct bss *best = NULL;
 		struct net *bn = NULL;
 		int r;
+		if (reload)
+			memset(fails, 0, sizeof fails);
 		reload = 0;
 		n = read_conf(nets, 32);
 		if (!n) {
@@ -1350,11 +1352,25 @@ static int forget(const char *ssid, int quiet)
 	return 0;
 }
 
+static int ask_password(char *pass, size_t n)
+{
+	size_t len = 0;
+	char ch;
+	ssize_t r;
+	if (isatty(0))
+		return account_ask("Password of the network: ", pass, n);
+	while ((r = read(0, &ch, 1)) == 1 && ch != '\n')
+		if (len + 1 < n)
+			pass[len++] = ch;
+	pass[len] = 0;
+	return r == 1 || len ? 0 : -1;
+}
+
 static int connect_to(const char *ssid)
 {
 	struct net nets[32], one;
 	char pass[128], st[128];
-	int n, i, j, b, t;
+	int n, i, j, b, t, known;
 	if (!*ssid || strlen(ssid) > 32 || strchr(ssid, '\n'))
 		die("%s", "a network name has 1 to 32 characters");
 	memset(&one, 0, sizeof one);
@@ -1369,13 +1385,14 @@ static int connect_to(const char *ssid)
 	n = read_conf(nets, 31);
 	for (i = 0; i < n && strcmp(nets[i].ssid, ssid); i++)
 		;
-	if (i < n && nets[i].open == (found[b].sec == OPEN))
+	known = i < n && nets[i].open == (found[b].sec == OPEN);
+	if (known)
 		one = nets[i];
 	else if (found[b].sec == WPA2) {
 		one.open = 0;
 		for (;;) {
 			size_t l;
-			if (account_ask("Password of the network: ", pass, sizeof pass) < 0)
+			if (ask_password(pass, sizeof pass) < 0)
 				return 1;
 			l = strlen(pass);
 			if (l == 64 && strspn(pass, "0123456789abcdefABCDEF") == 64) {
@@ -1408,6 +1425,9 @@ static int connect_to(const char *ssid)
 		if (fd >= 0)
 			close(fd);
 		st[r > 0 ? r : 0] = 0;
+		st[strcspn(st, "\n")] = 0;
+		if (!strchr(st, ' ') || strcmp(strchr(st, ' ') + 1, ssid))
+			*st = 0;
 		if (!strncmp(st, "connected ", 10)) {
 			char ip[INET_ADDRSTRLEN];
 			for (t = 0; t < 30 && !ipv4(ip, sizeof ip); t++)
@@ -1423,13 +1443,16 @@ static int connect_to(const char *ssid)
 			fprintf(stderr, "wifi: the network refused the key exchange: wrong password?\n");
 			return 1;
 		}
-		if (!strncmp(st, "unreachable ", 12) && t > 20) {
-			fprintf(stderr, "wifi: %s does not answer; still trying in the background\n", ssid);
-			return 1;
-		}
+		if (!strncmp(st, "unreachable ", 12) && t > 20)
+			break;
 		nap(500);
 	}
-	fprintf(stderr, "wifi: still not connected; still trying in the background\n");
+	if (known || strncmp(st, "unreachable ", 12)) {
+		fprintf(stderr, "wifi: %s does not answer; still trying in the background\n", ssid);
+	} else {
+		forget(ssid, 1);
+		fprintf(stderr, "wifi: %s does not answer; it was not saved\n", ssid);
+	}
 	return 1;
 }
 
