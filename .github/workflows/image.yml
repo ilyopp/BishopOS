@@ -38,7 +38,7 @@ jobs:
           sudo sysctl -q kernel.apparmor_restrict_unprivileged_userns=0
           sudo chmod 666 /dev/kvm
           sudo apt-get update -q
-          sudo apt-get install -yq bc bison cpio e2fsprogs flex libarchive13t64 libelf-dev libssl-dev ovmf qemu-system-x86 xorriso zstd
+          sudo apt-get install -yq bc bison cpio e2fsprogs flex libarchive13t64 libelf-dev libssl-dev ovmf parallel qemu-system-x86 xorriso zstd
           mkdir -p "$OVMF"
           for f in CODE VARS; do cp "/usr/share/OVMF/OVMF_${f}_4M.fd" "$OVMF/OVMF_$f.4m.fd"; done
       - name: Firmware
@@ -48,7 +48,7 @@ jobs:
           echo "$FIRMWARE_SUM  firmware.tar.xz" | sha256sum -c -
           tar -xf firmware.tar.xz
           cd "linux-firmware-$FIRMWARE_DATE"
-          ./copy-firmware.sh --zstd "$FIRMWARE"
+          ZSTD_CLEVEL=19 ./copy-firmware.sh -j"$(nproc)" --zstd "$FIRMWARE"
           mkdir -p "$FIRMWARE_LICENSES/linux-firmware"
           cp WHENCE "$FIRMWARE_LICENSES/linux-firmware/"
           find . -type f \( -name 'LICEN[CS]E*' -o -name 'NOTICE*' -o -path './LICENSES/*' \) -exec cp {} "$FIRMWARE_LICENSES/linux-firmware/" \;

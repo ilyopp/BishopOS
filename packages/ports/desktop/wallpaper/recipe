@@ -1,6 +1,7 @@
 . "$RECIPE/../../common.sh"
 name=wallpaper
 version=1.2
+release=2
 desc="Bishop's wallpaper, dark and light, for every screen, and the choice between them"
 makedepends="binutils gcc glibc-dev python"
 source="../../../../branding/wallpaper.c png.py theme"

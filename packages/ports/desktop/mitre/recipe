@@ -1,6 +1,7 @@
 . "$RECIPE/../../common.sh"
 name=mitre
 version=0.1
+release=2
 desc="Bishop's bar for Wayland desktops, set up in Lua"
 depends="wayland cairo pango glib fuzzel font-dejavu"
 makedepends="binutils gcc gnumake linux-headers glibc-dev pkgconf wayland wayland-dev wayland-protocols cairo-dev pango-dev glib-dev lua55"
