@@ -2415,177 +2415,218 @@ static void write_package(struct pkg *p, const char *tree, const char *outdir, i
 	free(epoch);
 }
 
-static int cmd_build(int argc, char **argv)
+struct build {
+	char *recipe, *work, *src, *tree, *vars;
+	const char *outdir;
+	int zip;
+};
+
+static void prepare_build(struct build *b, const char *dir)
 {
-	const char *outdir = ".";
-	char *recipe, *work, *src, *pkgdir, *vars_path, *vars, *srcs, *sums;
-	char **srcv, **sumv;
-	int nsrc, nsum, i, zip = 0, only_sources = 0;
-	struct pkg *p;
 	const char *tmpdir = getenv("TMPDIR");
-	while (argc > 1) {
-		int used = 1;
-		if (!strcmp(argv[0], "-z"))
-			zip = 1;
-		else if (!strcmp(argv[0], "-s"))
-			only_sources = 1;
-		else if (argc > 2 && !strcmp(argv[0], "-o")) {
-			outdir = argv[1];
-			used = 2;
-		} else
-			break;
-		argc -= used;
-		argv += used;
+	char *file;
+	mkdir_p(b->outdir, 0755);
+	b->recipe = realpath(dir, NULL);
+	if (!b->recipe)
+		die("%s: %s", dir, strerror(errno));
+	file = fmt("%s/recipe", b->recipe);
+	if (access(file, F_OK) < 0)
+		die("%s: no recipe file", dir);
+	free(file);
+	b->work = make_temp_dir(tmpdir && *tmpdir ? tmpdir : "/tmp");
+	b->src = fmt("%s/src", b->work);
+	b->tree = fmt("%s/pkg", b->work);
+	mkdir_p(b->src, 0755);
+	mkdir_p(b->tree, 0755);
+	setenv("RECIPE", b->recipe, 1);
+	setenv("SRC", b->src, 1);
+	setenv("PKG", b->tree, 1);
+}
+
+static void read_recipe(struct build *b, const char *dir)
+{
+	char *path = fmt("%s/vars", b->work), *sh[] = { "sh", "-c", (char *)phase1, NULL };
+	if (run(sh, path)) {
+		rm_rf(b->work);
+		die("%s: the recipe could not be read", dir);
 	}
-	if (argc != 1)
-		die("usage: bpk build [-s] [-z] [-o dir] recipe-dir");
-	mkdir_p(outdir, 0755);
-	recipe = realpath(argv[0], NULL);
-	if (!recipe)
-		die("%s: %s", argv[0], strerror(errno));
-	{
-		char *r = fmt("%s/recipe", recipe);
-		struct stat st;
-		if (stat(r, &st) < 0)
-			die("%s: no recipe file", argv[0]);
-		free(r);
-	}
-	work = make_temp_dir(tmpdir && *tmpdir ? tmpdir : "/tmp");
-	src = fmt("%s/src", work);
-	pkgdir = fmt("%s/pkg", work);
-	vars_path = fmt("%s/vars", work);
-	mkdir_p(src, 0755);
-	mkdir_p(pkgdir, 0755);
-	setenv("RECIPE", recipe, 1);
-	setenv("SRC", src, 1);
-	setenv("PKG", pkgdir, 1);
-	{
-		char *a[] = { "sh", "-c", (char *)phase1, NULL };
-		if (run(a, vars_path)) {
-			rm_rf(work);
-			die("%s: the recipe could not be read", argv[0]);
-		}
-	}
-	vars = read_file(vars_path);
-	p = calloc(1, sizeof *p);
-	if (!vars || !p)
+	b->vars = read_file(path);
+	if (!b->vars)
 		die("out of memory");
-	p->name = var_value(vars, "name");
-	p->version = var_value(vars, "version");
-	p->release = var_value(vars, "release");
-	p->desc = var_value(vars, "desc");
+	free(path);
+}
+
+static char **recipe_words(const struct build *b, const char *name, int *n)
+{
+	char *value = var_value(b->vars, name), **words = split_words(value, n);
+	free(value);
+	return words;
+}
+
+static struct pkg *new_pkg(void)
+{
+	struct pkg *p = calloc(1, sizeof *p);
+	if (!p)
+		die("out of memory");
+	return p;
+}
+
+static struct pkg *described_pkg(const struct build *b)
+{
+	struct pkg *p = new_pkg();
+	p->name = var_value(b->vars, "name");
+	p->version = var_value(b->vars, "version");
+	p->release = var_value(b->vars, "release");
+	p->desc = var_value(b->vars, "desc");
 	if (!*p->release) {
 		free(p->release);
 		p->release = xstrdup("1");
 	}
-	{
-		char *d = var_value(vars, "depends"), *m = var_value(vars, "makedepends"), *bk = var_value(vars, "backup");
-		p->depends = split_words(d, &p->ndepends);
-		p->makedepends = split_words(m, &p->nmakedepends);
-		p->backup = split_words(bk, &p->nbackup);
-		free(d);
-		free(m);
-		free(bk);
-	}
+	p->depends = recipe_words(b, "depends", &p->ndepends);
+	p->makedepends = recipe_words(b, "makedepends", &p->nmakedepends);
+	p->backup = recipe_words(b, "backup", &p->nbackup);
 	if (!valid_name(p->name))
 		die("recipe: invalid or missing name");
 	if (!valid_version(p->version))
 		die("recipe: invalid or missing version");
 	if (!valid_release(p->release))
 		die("recipe: release must be a number");
-	for (i = 0; i < p->nmakedepends && !force && !only_sources; i++) {
-		char *dbdir = fmt("%s/" DB_DIR "/installed", root);
-		struct stat st;
-		struct pkg *d;
-		if (stat(dbdir, &st) == 0 && !(d = db_load(p->makedepends[i])))
+	return p;
+}
+
+static void check_makedepends(const struct pkg *p)
+{
+	char *db = fmt("%s/" DB_DIR "/installed", root);
+	int i;
+	for (i = 0; i < p->nmakedepends && access(db, F_OK) == 0; i++) {
+		struct pkg *d = db_load(p->makedepends[i]);
+		if (!d)
 			die("%s needs %s to build, which is not installed", p->name, p->makedepends[i]);
-		free(dbdir);
+		free_pkg(d);
 	}
-	srcs = var_value(vars, "source");
-	sums = var_value(vars, "sha256sums");
-	srcv = split_words(srcs, &nsrc);
-	sumv = split_words(sums, &nsum);
-	if (nsum != nsrc)
-		die("recipe: %d sources but %d checksums", nsrc, nsum);
-	for (i = 0; i < nsrc; i++) {
-		const char *sep = strstr(srcv[i], "::");
-		int remote = repo_remote(sep ? sep + 2 : srcv[i]);
-		char *path = remote ? remote_source(srcv[i], sumv[i]) : srcv[i][0] == '/' ? xstrdup(srcv[i]) :
-			     fmt("%s/%s", recipe, srcv[i]);
-		const char *base = strrchr(path, '/') + (remote ? 18 : 1);
-		char hex[65];
-		if (hash_file(path, hex) < 0)
-			die("%s: %s", path, strerror(errno));
-		if (strcmp(sumv[i], "SKIP") && strcmp(sumv[i], hex))
-			die("%s: checksum mismatch", srcv[i]);
-		if (is_archive(base)) {
-			char *a[] = { "tar", "-xf", path, "--no-same-owner", "-C", src, NULL };
-			if (run(a, NULL))
-				die("%s: cannot extract", srcv[i]);
-		} else {
-			char *dst = fmt("%s/%s", src, base);
-			copy_file(path, dst);
-			free(dst);
-		}
-		free(path);
+	free(db);
+}
+
+static void add_source(const struct build *b, const char *spec, const char *sum)
+{
+	const char *sep = strstr(spec, "::"), *base;
+	int remote = repo_remote(sep ? sep + 2 : spec);
+	char hex[65], *path;
+	if (remote)
+		path = remote_source(spec, sum);
+	else
+		path = *spec == '/' ? xstrdup(spec) : fmt("%s/%s", b->recipe, spec);
+	base = strrchr(path, '/') + (remote ? 18 : 1);
+	if (hash_file(path, hex) < 0)
+		die("%s: %s", path, strerror(errno));
+	if (strcmp(sum, "SKIP") && strcmp(sum, hex))
+		die("%s: checksum mismatch", spec);
+	if (is_archive(base)) {
+		char *tar[] = { "tar", "-xf", path, "--no-same-owner", "-C", b->src, NULL };
+		if (run(tar, NULL))
+			die("%s: cannot extract", spec);
+	} else {
+		char *to = fmt("%s/%s", b->src, base);
+		copy_file(path, to);
+		free(to);
 	}
-	if (only_sources) {
-		rm_rf(work);
-		return 0;
+	free(path);
+}
+
+static void add_sources(const struct build *b)
+{
+	int n, nsums, i;
+	char **specs = recipe_words(b, "source", &n), **sums = recipe_words(b, "sha256sums", &nsums);
+	if (n != nsums)
+		die("recipe: %d sources but %d checksums", n, nsums);
+	for (i = 0; i < n; i++)
+		add_source(b, specs[i], sums[i]);
+	free_words(specs, n);
+	free_words(sums, nsums);
+}
+
+static void run_build(const struct build *b, const char *name)
+{
+	char *sh[] = { "sh", "-c", (char *)phase2, NULL };
+	int status = run(sh, NULL);
+	if (!status)
+		return;
+	if (keep_build)
+		die("%s: build failed (status %d), its files are in %s", name, status, b->work);
+	rm_rf(b->work);
+	die("%s: build failed (status %d)", name, status);
+}
+
+static void write_part(const struct build *b, const struct pkg *p, const char *part)
+{
+	int dev = !strcmp(part, "dev");
+	char *tree = fmt("%s/pkg.%s", b->work, part), *key, *extra, *all;
+	struct pkg *d;
+	if (access(tree, F_OK) < 0) {
+		free(tree);
+		return;
 	}
-	{
-		char *a[] = { "sh", "-c", (char *)phase2, NULL };
-		int r = run(a, NULL);
-		if (r) {
-			if (!keep_build)
-				rm_rf(work);
-			die("%s: build failed (status %d)%s%s", p->name, r, keep_build ? ", its files are in " : "", keep_build ? work : "");
-		}
+	d = new_pkg();
+	d->name = fmt("%s-%s", p->name, part);
+	if (!valid_name(d->name))
+		die("recipe: invalid part name %s", part);
+	d->version = xstrdup(p->version);
+	d->release = xstrdup(p->release);
+	d->desc = fmt("%s (%s)", p->desc, dev ? "files to build with it" : part);
+	key = dev ? xstrdup("devdepends") : fmt("depends_%s", part);
+	extra = var_value(b->vars, key);
+	all = fmt("%s %s", dev ? p->name : "", extra);
+	d->depends = split_words(all, &d->ndepends);
+	write_package(d, tree, b->outdir, b->zip);
+	free(key);
+	free(extra);
+	free(all);
+	free(tree);
+	free_pkg(d);
+}
+
+static int cmd_build(int argc, char **argv)
+{
+	struct build b = { 0 };
+	struct pkg *p;
+	int only_sources = 0, nparts, i;
+	char **parts;
+	b.outdir = ".";
+	for (; argc > 1; argc--, argv++) {
+		if (!strcmp(argv[0], "-z"))
+			b.zip = 1;
+		else if (!strcmp(argv[0], "-s"))
+			only_sources = 1;
+		else if (argc > 2 && !strcmp(argv[0], "-o")) {
+			b.outdir = argv[1];
+			argc--;
+			argv++;
+		} else
+			break;
 	}
-	write_package(p, pkgdir, outdir, zip);
-	{
-		char *list = var_value(vars, "split"), **part;
-		int n, dev;
-		part = split_words(list, &n);
-		for (i = 0; i < n; i++) {
-			char *tree = fmt("%s/pkg.%s", work, part[i]), *key = fmt("depends_%s", part[i]), *extra, *all;
-			struct pkg *d;
-			if (access(tree, F_OK) == 0) {
-				if (!(d = calloc(1, sizeof *d)))
-					die("out of memory");
-				dev = !strcmp(part[i], "dev");
-				d->name = fmt("%s-%s", p->name, part[i]);
-				if (!valid_name(d->name))
-					die("recipe: invalid part name %s", part[i]);
-				d->version = xstrdup(p->version);
-				d->release = xstrdup(p->release);
-				d->desc = fmt("%s (%s)", p->desc, dev ? "files to build with it" : part[i]);
-				extra = var_value(vars, dev ? "devdepends" : key);
-				all = fmt("%s %s", dev ? p->name : "", extra);
-				d->depends = split_words(all, &d->ndepends);
-				write_package(d, tree, outdir, zip);
-				free(extra);
-				free(all);
-				free_pkg(d);
-			}
-			free(tree);
-			free(key);
-		}
-		free_words(part, n);
-		free(list);
+	if (argc != 1)
+		die("usage: bpk build [-s] [-z] [-o dir] recipe-dir");
+	prepare_build(&b, argv[0]);
+	read_recipe(&b, argv[0]);
+	p = described_pkg(&b);
+	if (!force && !only_sources)
+		check_makedepends(p);
+	add_sources(&b);
+	if (!only_sources) {
+		run_build(&b, p->name);
+		write_package(p, b.tree, b.outdir, b.zip);
+		parts = recipe_words(&b, "split", &nparts);
+		for (i = 0; i < nparts; i++)
+			write_part(&b, p, parts[i]);
+		free_words(parts, nparts);
 	}
-	rm_rf(work);
-	free(vars);
-	free(srcs);
-	free(sums);
-	free_words(srcv, nsrc);
-	free_words(sumv, nsum);
+	rm_rf(b.work);
 	free_pkg(p);
-	free(recipe);
-	free(work);
-	free(src);
-	free(pkgdir);
-	free(vars_path);
+	free(b.recipe);
+	free(b.work);
+	free(b.src);
+	free(b.tree);
+	free(b.vars);
 	return 0;
 }
 
