@@ -161,200 +161,264 @@ static void dirent(unsigned char *p, uint32_t ino, uint16_t rec, const char *nam
 	memcpy(p + 8, name, strlen(name));
 }
 
-static void ext4(uint64_t bytes, const char *label)
+struct layout {
+	uint32_t blocks, ngroups, ipg, itb, gdtb, jsize, jgroup, jstart, root, lost, now;
+	struct group *group;
+	unsigned char uuid[16];
+};
+
+static uint64_t at(uint32_t block)
+{
+	return (uint64_t)block * BS;
+}
+
+static uint32_t count_blocks(uint64_t bytes)
 {
 	uint64_t total = bytes / BS;
-	uint32_t blocks, ngroups, ipg, itb, gdtb, g, jsize, jg = 0, jstart, rootb, lfb, now = time(NULL);
-	uint64_t free_blocks = 0, free_inodes = 0;
-	unsigned char sb[1024], *gdt, *bitmap, block[BS], uuid[16], seed[16];
-	struct group *gr;
+	uint32_t n, last, meta;
 	if (total < 2048)
 		die("an ext4 filesystem needs at least 8 MiB");
 	if (total > 0xffffffffULL) {
 		fprintf(stderr, "mkfs: using the first 16 TiB\n");
 		total = 0xffffffffULL;
 	}
-	blocks = total;
-	ngroups = (blocks + BPG - 1) / BPG;
-	if (ngroups > 1) {
-		uint32_t g = ngroups - 1, meta = (has_super(g) ? 1 + (ngroups * 32 + BS - 1) / BS : 0) + 2 + 512;
-		if (blocks - g * BPG < meta + 64 || blocks - g * BPG < 1024) {
-			ngroups--;
-			blocks = ngroups * BPG;
-		}
+	n = ((uint32_t)total + BPG - 1) / BPG;
+	if (n < 2)
+		return total;
+	last = (uint32_t)total - (n - 1) * BPG;
+	meta = (has_super(n - 1) ? 1 + (n * 32 + BS - 1) / BS : 0) + 2 + 512;
+	return last < meta + 64 || last < 1024 ? (n - 1) * BPG : (uint32_t)total;
+}
+
+static void place_journal(struct layout *l)
+{
+	uint32_t first = l->ngroups > 2 ? l->ngroups / 2 : 0, i;
+	l->jsize = l->blocks < 32768 ? 1024 : l->blocks < 262144 ? 4096 : 16384;
+	for (i = 0; i < l->ngroups; i++) {
+		struct group *x = &l->group[(first + i) % l->ngroups];
+		if (x->blocks - x->used < l->jsize)
+			continue;
+		l->jgroup = (first + i) % l->ngroups;
+		l->jstart = x->start + x->used;
+		x->used += l->jsize;
+		return;
 	}
-	ipg = (uint32_t)(((uint64_t)blocks * BS / 16384 + ngroups - 1) / ngroups);
-	ipg = (ipg + 15) / 16 * 16;
-	if (ipg < 32)
-		ipg = 32;
-	if (ipg > 8192)
-		ipg = 8192;
-	itb = ipg * ISIZE / BS;
-	gdtb = (ngroups * 32 + BS - 1) / BS;
-	jsize = blocks < 32768 ? 1024 : blocks < 262144 ? 4096 : 16384;
-	if (!(gr = calloc(ngroups, sizeof *gr)) || !(gdt = calloc(gdtb, BS)) || !(bitmap = malloc(BS)))
+	die("no room for the journal");
+}
+
+static void plan(struct layout *l, uint64_t bytes)
+{
+	uint32_t g;
+	memset(l, 0, sizeof *l);
+	l->now = time(NULL);
+	l->blocks = count_blocks(bytes);
+	l->ngroups = (l->blocks + BPG - 1) / BPG;
+	l->ipg = (uint32_t)((at(l->blocks) / 16384 + l->ngroups - 1) / l->ngroups);
+	l->ipg = (l->ipg + 15) / 16 * 16;
+	if (l->ipg < 32)
+		l->ipg = 32;
+	if (l->ipg > 8192)
+		l->ipg = 8192;
+	l->itb = l->ipg * ISIZE / BS;
+	l->gdtb = (l->ngroups * 32 + BS - 1) / BS;
+	if (!(l->group = calloc(l->ngroups, sizeof *l->group)))
 		die("out of memory");
-	for (g = 0; g < ngroups; g++) {
-		struct group *x = &gr[g];
-		uint32_t off;
+	for (g = 0; g < l->ngroups; g++) {
+		struct group *x = &l->group[g];
 		x->start = g * BPG;
-		x->blocks = g == ngroups - 1 ? blocks - x->start : BPG;
-		off = x->start + (has_super(g) ? 1 + gdtb : 0);
-		x->bbitmap = off;
-		x->ibitmap = off + 1;
-		x->itable = off + 2;
-		x->data = off + 2 + itb;
+		x->blocks = g == l->ngroups - 1 ? l->blocks - x->start : BPG;
+		x->bbitmap = x->start + (has_super(g) ? 1 + l->gdtb : 0);
+		x->ibitmap = x->bbitmap + 1;
+		x->itable = x->bbitmap + 2;
+		x->data = x->itable + l->itb;
 		x->used = x->data - x->start;
 		if (x->used + 64 > x->blocks)
 			die("the last block group is too small, use a slightly different size");
 	}
-	rootb = gr[0].data;
-	lfb = rootb + 1;
-	gr[0].used += 2;
-	for (g = ngroups > 2 ? ngroups / 2 : 0;; g = (g + 1) % ngroups) {
-		if (gr[g].blocks - gr[g].used >= jsize)
-			break;
-		if (g == (ngroups > 2 ? ngroups / 2 : 0) - 1 || (ngroups <= 2 && g == ngroups - 1))
-			die("no room for the journal");
-	}
-	jg = g;
-	jstart = gr[jg].start + gr[jg].used;
-	gr[jg].used += jsize;
-	random_bytes(uuid, 16);
-	uuid[6] = (uuid[6] & 0x0f) | 0x40;
-	uuid[8] = (uuid[8] & 0x3f) | 0x80;
-	random_bytes(seed, 16);
-	for (g = 0; g < ngroups; g++) {
-		struct group *x = &gr[g];
-		unsigned char *d = gdt + 32 * g, le[4];
-		uint16_t crc, flags = 0;
-		uint32_t fb = x->blocks - x->used, fi = g ? ipg : ipg - 11;
+	l->root = l->group[0].data;
+	l->lost = l->root + 1;
+	l->group[0].used += 2;
+	place_journal(l);
+	random_bytes(l->uuid, 16);
+	l->uuid[6] = (l->uuid[6] & 0x0f) | 0x40;
+	l->uuid[8] = (l->uuid[8] & 0x3f) | 0x80;
+}
+
+static uint32_t free_inodes(const struct layout *l, uint32_t g)
+{
+	return g ? l->ipg : l->ipg - 11;
+}
+
+static unsigned char *group_table(const struct layout *l)
+{
+	unsigned char *gdt = calloc(l->gdtb, BS), le[4];
+	uint32_t g;
+	if (!gdt)
+		die("out of memory");
+	for (g = 0; g < l->ngroups; g++) {
+		const struct group *x = &l->group[g];
+		unsigned char *d = gdt + 32 * g;
+		int untouched = g && g != l->jgroup && g != l->ngroups - 1;
+		uint16_t crc;
 		put32(d, x->bbitmap);
 		put32(d + 4, x->ibitmap);
 		put32(d + 8, x->itable);
-		put16(d + 12, fb);
-		put16(d + 14, fi);
+		put16(d + 12, x->blocks - x->used);
+		put16(d + 14, free_inodes(l, g));
 		put16(d + 16, g ? 0 : 2);
-		if (g)
-			flags |= 1;
-		if (g && g != jg && g != ngroups - 1)
-			flags |= 2;
-		put16(d + 18, flags);
-		put16(d + 28, g ? ipg : ipg - 11);
+		put16(d + 18, (g ? 1 : 0) | (untouched ? 2 : 0));
+		put16(d + 28, free_inodes(l, g));
 		put32(le, g);
-		crc = crc16(0xffff, uuid, 16);
+		crc = crc16(0xffff, l->uuid, 16);
 		crc = crc16(crc, le, 4);
-		crc = crc16(crc, d, 30);
-		put16(d + 30, crc);
-		free_blocks += fb;
-		free_inodes += fi;
+		put16(d + 30, crc16(crc, d, 30));
 	}
-	memset(sb, 0, sizeof sb);
-	put32(sb, ipg * ngroups);
-	put32(sb + 4, blocks);
-	put32(sb + 8, blocks / 100);
-	put32(sb + 12, free_blocks);
-	put32(sb + 16, free_inodes);
+	return gdt;
+}
+
+static void journal_inode(const struct layout *l, unsigned char *inode)
+{
+	extent_inode(inode, 0100600, 1, at(l->jsize), l->jstart, l->jsize, l->now);
+}
+
+static void superblock(const struct layout *l, unsigned char *sb, const char *label)
+{
+	unsigned char inode[ISIZE];
+	uint64_t blocks = 0, inodes = 0;
+	uint32_t g;
+	for (g = 0; g < l->ngroups; g++) {
+		blocks += l->group[g].blocks - l->group[g].used;
+		inodes += free_inodes(l, g);
+	}
+	memset(sb, 0, 1024);
+	put32(sb, l->ipg * l->ngroups);
+	put32(sb + 4, l->blocks);
+	put32(sb + 8, l->blocks / 100);
+	put32(sb + 12, blocks);
+	put32(sb + 16, inodes);
 	put32(sb + 24, 2);
 	put32(sb + 28, 2);
 	put32(sb + 32, BPG);
 	put32(sb + 36, BPG);
-	put32(sb + 40, ipg);
-	put32(sb + 48, now);
+	put32(sb + 40, l->ipg);
+	put32(sb + 48, l->now);
 	put16(sb + 54, 0xffff);
 	put16(sb + 56, 0xef53);
 	put16(sb + 58, 1);
 	put16(sb + 60, 1);
-	put32(sb + 64, now);
+	put32(sb + 64, l->now);
 	put32(sb + 76, 1);
 	put32(sb + 84, 11);
 	put16(sb + 88, ISIZE);
 	put32(sb + 92, 0x4 | 0x8 | 0x20);
 	put32(sb + 96, 0x2 | 0x40);
 	put32(sb + 100, 0x1 | 0x2 | 0x8 | 0x10 | 0x20 | 0x40);
-	memcpy(sb + 104, uuid, 16);
+	memcpy(sb + 104, l->uuid, 16);
 	strncpy((char *)sb + 120, label, 16);
 	put32(sb + 224, 8);
-	memcpy(sb + 236, seed, 16);
+	random_bytes(sb + 236, 16);
 	sb[252] = 1;
 	sb[253] = 1;
 	put32(sb + 256, 0x4 | 0x8);
-	put32(sb + 264, now);
+	put32(sb + 264, l->now);
+	journal_inode(l, inode);
+	memcpy(sb + 268, inode + 40, 60);
+	put32(sb + 332, at(l->jsize));
 	put16(sb + 348, 32);
 	put16(sb + 350, 32);
 	put32(sb + 352, 1);
-	{
-		unsigned char ino[ISIZE];
-		extent_inode(ino, 0100600, 1, (uint64_t)jsize * BS, jstart, jsize, now);
-		memcpy(sb + 268, ino + 40, 60);
-		put32(sb + 268 + 64, (uint32_t)jsize * BS);
-	}
+}
+
+static int block_used(const struct layout *l, const struct group *x, uint32_t b)
+{
+	uint32_t block = x->start + b;
+	return b < x->data - x->start || b >= x->blocks || block == l->root || block == l->lost ||
+	       (block >= l->jstart && block < l->jstart + l->jsize);
+}
+
+static void write_groups(const struct layout *l, unsigned char *sb)
+{
+	unsigned char *gdt = group_table(l), map[BS];
+	uint32_t g, b;
 	zero(0, BS);
-	for (g = 0; g < ngroups; g++) {
-		struct group *x = &gr[g];
-		uint32_t b;
+	for (g = 0; g < l->ngroups; g++) {
+		const struct group *x = &l->group[g];
 		if (has_super(g)) {
 			put16(sb + 90, g);
-			out(sb, 1024, g ? (uint64_t)x->start * BS : 1024);
+			out(sb, 1024, g ? at(x->start) : 1024);
 			if (g)
-				zero((uint64_t)x->start * BS + 1024, BS - 1024);
-			out(gdt, (size_t)gdtb * BS, (uint64_t)(x->start + 1) * BS);
+				zero(at(x->start) + 1024, BS - 1024);
+			out(gdt, at(l->gdtb), at(x->start + 1));
 		}
-		if (g == 0 || g == jg || g == ngroups - 1) {
-			memset(bitmap, 0, BS);
-			for (b = 0; b < BPG; b++)
-				if (b < x->used || b >= x->blocks)
-					bitmap[b / 8] |= 1 << (b % 8);
-			if (g == jg && g) {
-				memset(bitmap, 0, BS);
-				for (b = 0; b < BPG; b++)
-					if (b < x->data - x->start || b >= x->blocks ||
-					    (x->start + b >= jstart && x->start + b < jstart + jsize))
-						bitmap[b / 8] |= 1 << (b % 8);
-			}
-			out(bitmap, BS, (uint64_t)x->bbitmap * BS);
-		}
+		if (g && g != l->jgroup && g != l->ngroups - 1)
+			continue;
+		memset(map, 0, BS);
+		for (b = 0; b < BPG; b++)
+			if (block_used(l, x, b))
+				map[b / 8] |= 1 << (b % 8);
+		out(map, BS, at(x->bbitmap));
 	}
-	memset(bitmap, 0, BS);
-	for (g = 0; g < 11; g++)
-		bitmap[g / 8] |= 1 << (g % 8);
-	for (g = ipg; g < BS * 8; g++)
-		bitmap[g / 8] |= 1 << (g % 8);
-	out(bitmap, BS, (uint64_t)gr[0].ibitmap * BS);
-	zero((uint64_t)gr[0].itable * BS, BS);
-	{
-		unsigned char ino[ISIZE];
-		extent_inode(ino, 040755, 3, BS, rootb, 1, now);
-		out(ino, ISIZE, (uint64_t)gr[0].itable * BS + 1 * ISIZE);
-		extent_inode(ino, 0100600, 1, (uint64_t)jsize * BS, jstart, jsize, now);
-		out(ino, ISIZE, (uint64_t)gr[0].itable * BS + 7 * ISIZE);
-		extent_inode(ino, 040700, 2, BS, lfb, 1, now);
-		out(ino, ISIZE, (uint64_t)gr[0].itable * BS + 10 * ISIZE);
-	}
-	memset(block, 0, BS);
+	free(gdt);
+}
+
+static void write_inodes(const struct layout *l)
+{
+	unsigned char inode[ISIZE], map[BS] = { 0 };
+	uint64_t table = at(l->group[0].itable);
+	uint32_t i;
+	for (i = 0; i < BS * 8; i++)
+		if (i < 11 || i >= l->ipg)
+			map[i / 8] |= 1 << (i % 8);
+	out(map, BS, at(l->group[0].ibitmap));
+	zero(table, BS);
+	extent_inode(inode, 040755, 3, BS, l->root, 1, l->now);
+	out(inode, ISIZE, table + 1 * ISIZE);
+	journal_inode(l, inode);
+	out(inode, ISIZE, table + 7 * ISIZE);
+	extent_inode(inode, 040700, 2, BS, l->lost, 1, l->now);
+	out(inode, ISIZE, table + 10 * ISIZE);
+}
+
+static void write_dirs(const struct layout *l)
+{
+	unsigned char block[BS] = { 0 };
 	dirent(block, 2, 12, ".");
 	dirent(block + 12, 2, 12, "..");
 	dirent(block + 24, 11, BS - 24, "lost+found");
-	out(block, BS, (uint64_t)rootb * BS);
+	out(block, BS, at(l->root));
 	memset(block, 0, BS);
 	dirent(block, 11, 12, ".");
 	dirent(block + 12, 2, BS - 12, "..");
-	out(block, BS, (uint64_t)lfb * BS);
-	zero((uint64_t)jstart * BS, (uint64_t)jsize * BS);
-	memset(block, 0, BS);
+	out(block, BS, at(l->lost));
+}
+
+static void write_journal(const struct layout *l)
+{
+	unsigned char block[BS] = { 0 };
+	zero(at(l->jstart), at(l->jsize));
 	be32(block, 0xc03b3998);
 	be32(block + 4, 4);
 	be32(block + 12, BS);
-	be32(block + 16, jsize);
+	be32(block + 16, l->jsize);
 	be32(block + 20, 1);
 	be32(block + 24, 1);
-	memcpy(block + 48, uuid, 16);
+	memcpy(block + 48, l->uuid, 16);
 	be32(block + 64, 1);
-	out(block, BS, (uint64_t)jstart * BS);
-	show_uuid(uuid);
-	free(gr);
-	free(gdt);
-	free(bitmap);
+	out(block, BS, at(l->jstart));
+}
+
+static void ext4(uint64_t bytes, const char *label)
+{
+	unsigned char sb[1024];
+	struct layout l;
+	plan(&l, bytes);
+	superblock(&l, sb, label);
+	write_groups(&l, sb);
+	write_inodes(&l);
+	write_dirs(&l);
+	write_journal(&l);
+	show_uuid(l.uuid);
+	free(l.group);
 }
 
 static uint32_t part_start(struct stat *st)
