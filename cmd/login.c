@@ -13,6 +13,10 @@
 #define DESKTOPS 24
 #define TERMINAL "none"
 #define CURSOR 40
+#define KDSETMODE 0x4B3A
+#define KDGETMODE 0x4B3B
+#define KD_TEXT 0
+#define KD_GRAPHICS 1
 
 enum { KEY_F1 = 256, KEY_F2, KEY_F3, KEY_UP, KEY_DOWN, KEY_NONE, KEY_LIST, KEY_USER, KEY_DESKTOP = KEY_USER + USERS };
 
@@ -86,8 +90,10 @@ static struct {
 	char name[48], exec[128];
 } desktops[DESKTOPS];
 static int nusers, ndesktops, user, desktop;
-static struct termios cooked;
+static struct termios cooked, typing;
 static char pass[256];
+static size_t typed;
+static int dots;
 
 static int by_name(const void *a, const void *b)
 {
@@ -455,7 +461,7 @@ static void leave(void)
 	if (view.links >= 0)
 		close(view.links);
 	view.up = 0;
-	ioctl(0, 0x4B3A, 0);
+	ioctl(0, KDSETMODE, KD_TEXT);
 	tcsetattr(0, TCSAFLUSH, &cooked);
 	printf("\033[H\033[2J");
 	fflush(stdout);
@@ -464,7 +470,7 @@ static void leave(void)
 static void quit(int sig)
 {
 	memset(pass, 0, sizeof pass);
-	ioctl(0, 0x4B3A, 0);
+	ioctl(0, KDSETMODE, KD_TEXT);
 	tcsetattr(0, TCSAFLUSH, &cooked);
 	_exit(128 + sig);
 }
@@ -525,24 +531,22 @@ static int event(int wait)
 	return p[1].revents ? moved() : KEY_NONE;
 }
 
-static int graphical(char *name, size_t size)
+static int open_screen(void)
 {
-	char last[256], *exec, want[128];
-	struct termios raw;
-	size_t len = 0;
 	static const int stops[] = { SIGTERM, SIGHUP, SIGINT, SIGQUIT, SIGPIPE, SIGSEGV, SIGBUS, SIGABRT, SIGFPE, SIGILL };
-	int mode, dirty = 1, here, c, dots = 0, i, note = NOTE_NONE;
-	long minute = -1, sensed = 0, busy = 0, until;
-	if (!isatty(0) || ioctl(0, 0x4B3B, &mode) < 0 || access("/etc/session", R_OK) < 0)
-		return 0;
-	ioctl(0, 0x4B3A, 0);
+	char last[256], *exec, want[128];
+	int mode;
+	size_t i;
+	if (!isatty(0) || ioctl(0, KDGETMODE, &mode) < 0 || access("/etc/session", R_OK) < 0)
+		return -1;
+	ioctl(0, KDSETMODE, KD_TEXT);
 	find_users();
 	usual(want, sizeof want);
 	if (strcmp(want, TERMINAL))
 		add_desktop(want, want);
 	add_desktop("Terminal", TERMINAL);
 	if (!nusers || tcgetattr(0, &cooked) < 0 || greet_open() < 0)
-		return 0;
+		return -1;
 	pick(NULL, want);
 	if (greet_line(LAST "/last", last, sizeof last) && (exec = strchr(last, ' '))) {
 		*exec++ = 0;
@@ -550,53 +554,151 @@ static int graphical(char *name, size_t size)
 	}
 	picture_read(&view.im, greet_backdrop());
 	if (look() < 0)
-		return 0;
+		return -1;
 	view.x = view.s.w / 2;
 	view.y = view.s.h / 2;
 	view.mouse = open("/dev/input/mice", O_RDONLY | O_NONBLOCK | O_CLOEXEC);
 	view.power = greet_power();
 	view.links = greet_links();
-	for (i = 0; i < (int)(sizeof stops / sizeof *stops); i++)
+	for (i = 0; i < sizeof stops / sizeof *stops; i++)
 		signal(stops[i], quit);
-	raw = cooked;
-	raw.c_iflag &= ~(ICRNL | IXON);
-	raw.c_lflag &= ~(ICANON | ECHO | ISIG);
-	raw.c_cc[VMIN] = 1;
-	raw.c_cc[VTIME] = 0;
-	tcsetattr(0, TCSAFLUSH, &raw);
-	ioctl(0, 0x4B3A, 1);
-	here = view.vt = current_vt();
+	typing = cooked;
+	typing.c_iflag &= ~(ICRNL | IXON);
+	typing.c_lflag &= ~(ICANON | ECHO | ISIG);
+	typing.c_cc[VMIN] = 1;
+	typing.c_cc[VTIME] = 0;
+	tcsetattr(0, TCSAFLUSH, &typing);
+	ioctl(0, KDSETMODE, KD_GRAPHICS);
+	view.vt = current_vt();
 	view.over = view.was = KEY_NONE;
 	greet_move(MOVE_IN);
+	return 0;
+}
+
+static void clear_pass(void)
+{
+	memset(pass, 0, sizeof pass);
+	typed = dots = 0;
+}
+
+static int follow_screen(void)
+{
+	static long minute = -1;
+	static int here = -1;
+	char fb[128];
+	long now = time(NULL) / 60;
+	int vt = current_vt(), changed = 0;
+	greet_line("/proc/fb", fb, sizeof fb);
+	if (strcmp(fb, view.fb) || !view.up) {
+		if (view.up)
+			close(view.s.fd);
+		view.up = 0;
+		changed = look() == 0;
+	}
+	if (here < 0)
+		here = view.vt;
+	if (vt == view.vt && (vt != here || now != minute))
+		changed = 1;
+	view.fresh |= vt != here;
+	here = vt;
+	minute = now;
+	return changed;
+}
+
+static int follow_status(void)
+{
+	static long sensed, busy;
+	int changed = view.news & 2;
+	if (view.news & 1)
+		busy = greet_now() + 5000;
+	if (view.news & 1 || greet_now() > sensed) {
+		changed |= greet_sense();
+		sensed = greet_now() + (greet_now() < busy ? 1000 : 30000);
+	}
+	view.news = 0;
+	return changed;
+}
+
+static void refresh(int note, int full)
+{
+	moving();
+	if ((greet_busy() || full) && view.up && current_vt() == view.vt)
+		draw(dots, note, full);
+	greet_settle();
+}
+
+static void power_off(char *command)
+{
+	leave();
+	run(command);
+	sleep(60);
+	exit(1);
+}
+
+static void choose(int c)
+{
+	int before = user;
+	if (c == KEY_UP)
+		user -= user > 0;
+	else if (c == KEY_DOWN)
+		user += user + 1 < nusers;
+	else if (c >= KEY_DESKTOP)
+		desktop = c - KEY_DESKTOP;
+	else if (c >= KEY_USER)
+		user = c - KEY_USER;
+	if (user != before)
+		greet_move(MOVE_USER);
+}
+
+static int password_ok(void)
+{
+	int ok;
+	pass[typed] = 0;
+	ok = getpwnam(users[user]) && (account_open(users[user]) || account_check(users[user], pass));
+	clear_pass();
+	return ok;
+}
+
+static void show_wrong(void)
+{
+	long until = greet_now() + 3000;
+	char drop[256];
+	int full = 1;
+	greet_move(MOVE_SHAKE);
+	while (greet_now() < until) {
+		refresh(NOTE_WRONG, full);
+		full = 0;
+		poll(NULL, 0, greet_busy() ? 12 : 100);
+	}
+	tcsetattr(0, TCSAFLUSH, &typing);
+	while (view.mouse >= 0 && read(view.mouse, drop, sizeof drop) > 0)
+		;
+}
+
+static void edit_pass(int c)
+{
+	if (c == 8 || c == 127) {
+		while (typed && (pass[--typed] & 0xc0) == 0x80)
+			;
+		dots -= dots > 0;
+	} else if (c >= 32 && c < 256 && typed + 1 < sizeof pass) {
+		pass[typed++] = c;
+		if ((c & 0xc0) != 0x80) {
+			dots++;
+			greet_move(MOVE_DOT);
+		}
+	}
+}
+
+static int graphical(char *name, size_t size)
+{
+	int dirty = 1, note = NOTE_NONE, c;
+	if (open_screen() < 0)
+		return 0;
 	for (;;) {
-		char fb[128];
-		long now = time(NULL) / 60;
-		int vt = current_vt();
-		greet_line("/proc/fb", fb, sizeof fb);
-		if (strcmp(fb, view.fb) || !view.up) {
-			if (view.up)
-				close(view.s.fd);
-			view.up = 0;
-			if (look() == 0)
-				dirty = 1;
-		}
-		if (vt == view.vt && (vt != here || now != minute))
-			dirty = 1;
-		view.fresh |= vt != here;
-		here = vt;
-		minute = now;
-		dirty |= view.news & 2;
-		if (view.news & 1)
-			busy = greet_now() + 5000;
-		if (view.news & 1 || greet_now() > sensed) {
-			dirty |= greet_sense();
-			sensed = greet_now() + (greet_now() < busy ? 1000 : 30000);
-		}
-		view.news = 0;
-		moving();
-		if ((greet_busy() || dirty) && view.up && vt == view.vt)
-			draw(dots, note, dirty);
-		greet_settle();
+		dirty |= follow_screen();
+		dirty |= follow_status();
+		refresh(note, dirty);
 		dirty = hover();
 		if ((c = event(greet_busy() ? 12 : 500)) == KEY_NONE)
 			continue;
@@ -606,75 +708,33 @@ static int graphical(char *name, size_t size)
 		}
 		note = NOTE_NONE;
 		dirty = 1;
-		if (c == KEY_LIST) {
-			view.list = !view.list;
+		if (c == KEY_LIST || view.list)
 			greet_move(MOVE_LIST);
+		view.list = c == KEY_LIST && !view.list;
+		if (c == KEY_LIST)
 			continue;
-		}
-		if (view.list)
-			greet_move(MOVE_LIST);
-		view.list = 0;
-		i = user;
-		if (c == KEY_UP)
-			user -= user > 0;
-		else if (c == KEY_DOWN)
-			user += user + 1 < nusers;
-		else if (c >= KEY_DESKTOP)
-			desktop = c - KEY_DESKTOP;
-		else if (c >= KEY_USER)
-			user = c - KEY_USER;
-		else if (c == KEY_F1) {
+		if (c == KEY_F1) {
 			leave();
 			return 0;
-		} else if (c == KEY_F2 || c == KEY_F3) {
-			leave();
-			run(c == KEY_F2 ? "/bin/reboot" : "/bin/poweroff");
-			sleep(60);
-			exit(1);
 		}
-		if (user != i)
-			greet_move(MOVE_USER);
+		if (c == KEY_F2 || c == KEY_F3)
+			power_off(c == KEY_F2 ? "/bin/reboot" : "/bin/poweroff");
+		choose(c);
 		if ((c >= KEY_USER && c < KEY_DESKTOP) || c == KEY_UP || c == KEY_DOWN || c == 27 || c == 21) {
-			memset(pass, 0, sizeof pass);
-			len = dots = 0;
+			clear_pass();
 		} else if (c == '\t') {
 			desktop = (desktop + 1) % ndesktops;
-		} else if (c == 8 || c == 127) {
-			while (len && (pass[--len] & 0xc0) == 0x80)
-				;
-			dots -= dots > 0;
-		} else if (c == '\r' || c == '\n') {
-			int ok;
-			if (!len && !account_open(users[user]))
-				continue;
-			pass[len] = 0;
-			ok = getpwnam(users[user]) && (account_open(users[user]) || account_check(users[user], pass));
-			memset(pass, 0, sizeof pass);
-			len = dots = 0;
-			if (ok) {
+		} else if (c != '\r' && c != '\n') {
+			edit_pass(c);
+		} else if (typed || account_open(users[user])) {
+			if (password_ok()) {
 				snprintf(name, size, "%s", users[user]);
 				remember();
 				leave();
 				return 1;
 			}
-			greet_move(MOVE_SHAKE);
-			for (i = 1, until = greet_now() + 3000; greet_now() < until; i = 0) {
-				moving();
-				if ((greet_busy() || i) && view.up && current_vt() == view.vt)
-					draw(0, NOTE_WRONG, i);
-				greet_settle();
-				poll(NULL, 0, greet_busy() ? 12 : 100);
-			}
-			tcsetattr(0, TCSAFLUSH, &raw);
-			while (view.mouse >= 0 && read(view.mouse, last, sizeof last) > 0)
-				;
+			show_wrong();
 			note = NOTE_WRONG;
-		} else if (c >= 32 && c < 256 && len + 1 < sizeof pass) {
-			pass[len++] = c;
-			if ((c & 0xc0) != 0x80) {
-				dots++;
-				greet_move(MOVE_DOT);
-			}
 		}
 	}
 }
