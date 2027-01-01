@@ -1085,132 +1085,202 @@ static void usage(void)
 	exit(2);
 }
 
-int main(int argc, char **argv)
+static char mode;
+static const char *archive = "-", *dir;
+static int autocomp;
+
+static void short_option(int c)
 {
-	char mode = 0;
-	const char *file = "-", *dir = NULL;
-	int autocomp = 0;
-	char **args = xmalloc((argc + 1) * sizeof *args);
-	int nargs = 0, i;
-	for (i = 1; i < argc; i++) {
-		char *a = argv[i];
-		if (i == 1 && a[0] != '-') {
-			for (; *a; a++) {
-				if (*a == 'c' || *a == 'x' || *a == 't')
-					mode = *a;
-				else if (*a == 'v')
-					verbose++;
-				else if (*a == 'f') {
-					if (++i >= argc)
-						usage();
-					file = argv[i];
-				} else if (*a == 'C') {
-					if (++i >= argc)
-						usage();
-					dir = argv[i];
-				} else if (*a == 'p')
-					same_owner = 1;
-				else if (*a == 'o')
-					same_owner = 0;
-				else if (*a == 'z')
-					comp = "gzip";
-				else if (*a == 'J')
-					comp = "xz";
-				else if (*a == 'j')
-					comp = "bzip2";
-				else if (*a == 'a')
-					autocomp = 1;
-				else {
-					dprintf(2, "%s: invalid option -- '%c'\n", prog, *a);
-					usage();
-				}
-			}
-			continue;
+	switch (c) {
+	case 'c':
+	case 'x':
+	case 't': mode = c; break;
+	case 'v': verbose++; break;
+	case 'p': same_owner = 1; break;
+	case 'o': same_owner = 0; break;
+	case 'z': comp = "gzip"; break;
+	case 'J': comp = "xz"; break;
+	case 'j': comp = "bzip2"; break;
+	case 'a': autocomp = 1; break;
+	default:
+		dprintf(2, "%s: invalid option -- '%c'\n", prog, c);
+		usage();
+	}
+}
+
+static void set_path(int c, const char *value)
+{
+	if (!value)
+		usage();
+	if (c == 'f')
+		archive = value;
+	else
+		dir = value;
+}
+
+static void long_option(const char *name)
+{
+	static const struct {
+		const char *name;
+		char letter;
+	} same[] = {
+		{ "create", 'c' }, { "extract", 'x' }, { "list", 't' }, { "verbose", 'v' }, { "gzip", 'z' }, { "gunzip", 'z' },
+		{ "ungzip", 'z' }, { "xz", 'J' }, { "bzip2", 'j' }, { "auto-compress", 'a' }, { "no-same-owner", 'o' },
+		{ "same-owner", 'p' }, { "preserve-permissions", 'p' },
+	};
+	size_t i;
+	for (i = 0; i < sizeof same / sizeof *same; i++)
+		if (!strcmp(name, same[i].name)) {
+			short_option(same[i].letter);
+			return;
 		}
-		if (!strcmp(a, "--")) {
-			for (i++; i < argc; i++)
-				args[nargs++] = argv[i];
+	if (!strncmp(name, "strip-components=", 17))
+		strip = atoi(name + 17);
+	else if (!strncmp(name, "owner=", 6))
+		force_uid = atoll(name + 6);
+	else if (!strncmp(name, "group=", 6))
+		force_gid = atoll(name + 6);
+	else if (!strncmp(name, "mtime=@", 7))
+		force_mtime = atoll(name + 7);
+	else if (!strncmp(name, "file=", 5))
+		archive = name + 5;
+	else if (!strncmp(name, "directory=", 10))
+		dir = name + 10;
+	else if (!strcmp(name, "zstd"))
+		comp = "zstd";
+	else if (strcmp(name, "numeric-owner")) {
+		dprintf(2, "%s: unrecognized option '--%s'\n", prog, name);
+		usage();
+	}
+}
+
+static int read_options(char **argv)
+{
+	char **names = argv;
+	const char *p;
+	int i = 1;
+	if (argv[1] && argv[1][0] != '-') {
+		for (p = argv[1], i = 2; *p; p++)
+			if (*p == 'f' || *p == 'C') {
+				set_path(*p, argv[i]);
+				i++;
+			} else {
+				short_option(*p);
+			}
+	}
+	for (; argv[i]; i++) {
+		if (!strcmp(argv[i], "--")) {
+			while (argv[++i])
+				*names++ = argv[i];
 			break;
 		}
-		if (a[0] == '-' && a[1] == '-') {
-			if (!strncmp(a, "--strip-components=", 19))
-				strip = atoi(a + 19);
-			else if (!strncmp(a, "--owner=", 8))
-				force_uid = atoll(a + 8);
-			else if (!strncmp(a, "--group=", 8))
-				force_gid = atoll(a + 8);
-			else if (!strncmp(a, "--mtime=@", 9))
-				force_mtime = atoll(a + 9);
-			else if (!strcmp(a, "--numeric-owner"))
-				;
-			else if (!strcmp(a, "--no-same-owner"))
-				same_owner = 0;
-			else if (!strcmp(a, "--same-owner") || !strcmp(a, "--preserve-permissions"))
-				same_owner = 1;
-			else if (!strcmp(a, "--create"))
-				mode = 'c';
-			else if (!strcmp(a, "--extract"))
-				mode = 'x';
-			else if (!strcmp(a, "--list"))
-				mode = 't';
-			else if (!strcmp(a, "--verbose"))
-				verbose++;
-			else if (!strncmp(a, "--file=", 7))
-				file = a + 7;
-			else if (!strncmp(a, "--directory=", 12))
-				dir = a + 12;
-			else if (!strcmp(a, "--gzip") || !strcmp(a, "--gunzip") || !strcmp(a, "--ungzip"))
-				comp = "gzip";
-			else if (!strcmp(a, "--xz"))
-				comp = "xz";
-			else if (!strcmp(a, "--zstd"))
-				comp = "zstd";
-			else if (!strcmp(a, "--bzip2"))
-				comp = "bzip2";
-			else if (!strcmp(a, "--auto-compress"))
-				autocomp = 1;
-			else {
-				dprintf(2, "%s: unrecognized option '%s'\n", prog, a);
-				usage();
-			}
-			continue;
+		if (argv[i][0] != '-' || !argv[i][1]) {
+			*names++ = argv[i];
+		} else if (argv[i][1] == '-') {
+			long_option(argv[i] + 2);
+		} else {
+			for (p = argv[i] + 1; *p && *p != 'f' && *p != 'C'; p++)
+				short_option(*p);
+			if (*p)
+				set_path(*p, p[1] ? p + 1 : argv[++i]);
 		}
-		if (a[0] == '-' && a[1]) {
-			for (a++; *a; a++) {
-				if (*a == 'c' || *a == 'x' || *a == 't')
-					mode = *a;
-				else if (*a == 'v')
-					verbose++;
-				else if (*a == 'p')
-					same_owner = 1;
-				else if (*a == 'o')
-					same_owner = 0;
-				else if (*a == 'f' || *a == 'C') {
-					const char *v = a[1] ? a + 1 : (++i < argc ? argv[i] : NULL);
-					if (!v)
-						usage();
-					if (*a == 'f')
-						file = v;
-					else
-						dir = v;
-					break;
-				} else if (*a == 'z') {
-					comp = "gzip";
-				} else if (*a == 'J') {
-					comp = "xz";
-				} else if (*a == 'j') {
-					comp = "bzip2";
-				} else if (*a == 'a') {
-					autocomp = 1;
-				} else {
-					dprintf(2, "%s: invalid option -- '%c'\n", prog, *a);
-					usage();
-				}
-			}
-			continue;
-		}
-		args[nargs++] = a;
 	}
+	return names - argv;
+}
+
+static void enter_dir(void)
+{
+	if (dir && chdir(dir) < 0)
+		fatal(strerror(errno), dir);
+}
+
+static void create(char **names, int n)
+{
+	struct stat st;
+	int i;
+	if (!n)
+		fatal("Cowardly refusing to create an empty archive", NULL);
+	if (!comp && autocomp)
+		comp = by_suffix(archive);
+	if (comp && strcmp(comp, "gzip"))
+		fatal("only gzip can compress archives", comp);
+	fd = strcmp(archive, "-") ? open(archive, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644) : 1;
+	if (fd < 0)
+		cannot_open(archive);
+	if (verbose && fd == 1)
+		verbose = 2;
+	if (fstat(fd, &st) == 0 && S_ISREG(st.st_mode)) {
+		arch_dev = st.st_dev;
+		arch_ino = st.st_ino;
+	}
+	if (comp)
+		fd = output_filter(fd);
+	enter_dir();
+	for (i = 0; i < n; i++) {
+		size_t l = strlen(names[i]);
+		while (l > 1 && names[i][l - 1] == '/')
+			names[i][--l] = 0;
+		add(names[i], names[i]);
+	}
+	finish_archive();
+	if (filter_pid >= 0)
+		finish_filter(0);
+	else if (fd != 1 && close(fd) < 0)
+		fatal(strerror(errno), archive);
+}
+
+static int asked(const char *path, char **names, char *found, int n)
+{
+	int i;
+	for (i = 0; i < n; i++) {
+		size_t l = strlen(names[i]);
+		if (l && !strncmp(path, names[i], l) && (!path[l] || path[l] == '/' || names[i][l - 1] == '/')) {
+			found[i] = 1;
+			return 1;
+		}
+	}
+	return !n;
+}
+
+static void read_archive(char **names, int n)
+{
+	char *found = memset(xmalloc(n), 0, n);
+	struct member m;
+	int i;
+	fd = strcmp(archive, "-") ? open(archive, O_RDONLY | O_CLOEXEC) : 0;
+	if (fd < 0)
+		cannot_open(archive);
+	fd = input_filter(fd);
+	enter_dir();
+	while (next_member(&m)) {
+		int wanted = asked(m.path, names, found, n);
+		if (wanted && mode == 'x') {
+			extract(&m);
+		} else {
+			if (wanted)
+				list_line(&m);
+			skip_data(has_data(&m) ? m.size : 0);
+		}
+		free(m.path);
+		free(m.link);
+	}
+	if (mode == 'x')
+		finish_dirs();
+	for (i = 0; i < n; i++)
+		if (!found[i]) {
+			dprintf(2, "%s: %s: Not found in archive\n", prog, names[i]);
+			status = 2;
+		}
+	free(found);
+	fflush(stdout);
+	finish_filter(~0ull);
+}
+
+int main(int argc, char **argv)
+{
+	int n;
+	(void)argc;
+	n = read_options(argv);
 	if (!mode) {
 		dprintf(2, "%s: You must specify one of the '-ctx' options\n", prog);
 		usage();
@@ -1219,81 +1289,9 @@ int main(int argc, char **argv)
 		same_owner = getuid() == 0;
 	cur_umask = umask(0);
 	umask(cur_umask);
-	if (mode == 'c') {
-		if (!nargs)
-			fatal("Cowardly refusing to create an empty archive", NULL);
-		if (!comp && autocomp)
-			comp = by_suffix(file);
-		if (comp && strcmp(comp, "gzip"))
-			fatal("only gzip can compress archives", comp);
-		fd = strcmp(file, "-") ? open(file, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644) : 1;
-		if (fd < 0)
-			cannot_open(file);
-		if (verbose && fd == 1)
-			verbose = 2;
-		{
-			struct stat as;
-			if (fstat(fd, &as) == 0 && S_ISREG(as.st_mode)) {
-				arch_dev = as.st_dev;
-				arch_ino = as.st_ino;
-			}
-		}
-		if (comp)
-			fd = output_filter(fd);
-		if (dir && chdir(dir) < 0)
-			fatal(strerror(errno), dir);
-		for (i = 0; i < nargs; i++) {
-			size_t l = strlen(args[i]);
-			while (l > 1 && args[i][l - 1] == '/')
-				args[i][--l] = 0;
-			add(args[i], args[i]);
-		}
-		finish_archive();
-		if (filter_pid >= 0)
-			finish_filter(0);
-		else if (fd != 1 && close(fd) < 0)
-			fatal(strerror(errno), file);
-		return done();
-	}
-	fd = strcmp(file, "-") ? open(file, O_RDONLY | O_CLOEXEC) : 0;
-	if (fd < 0)
-		cannot_open(file);
-	fd = input_filter(fd);
-	if (dir && chdir(dir) < 0)
-		fatal(strerror(errno), dir);
-	{
-		struct member m;
-		char *found = nargs ? calloc(nargs, 1) : NULL;
-		while (next_member(&m)) {
-			int want = !nargs;
-			for (i = 0; i < nargs && !want; i++) {
-				size_t l = strlen(args[i]);
-				if (l && !strncmp(m.path, args[i], l) && (!m.path[l] || m.path[l] == '/' || args[i][l - 1] == '/')) {
-					want = 1;
-					found[i] = 1;
-				}
-			}
-			if (!want) {
-				skip_data(has_data(&m) ? m.size : 0);
-			} else if (mode == 't') {
-				list_line(&m);
-				skip_data(has_data(&m) ? m.size : 0);
-			} else {
-				extract(&m);
-			}
-			free(m.path);
-			free(m.link);
-		}
-		if (mode == 'x')
-			finish_dirs();
-		for (i = 0; i < nargs; i++)
-			if (!found[i]) {
-				dprintf(2, "%s: %s: Not found in archive\n", prog, args[i]);
-				status = 2;
-			}
-		free(found);
-	}
-	fflush(stdout);
-	finish_filter(~0ull);
+	if (mode == 'c')
+		create(argv, n);
+	else
+		read_archive(argv, n);
 	return done();
 }
