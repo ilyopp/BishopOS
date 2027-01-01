@@ -14,6 +14,8 @@ LIBC_HDR := $(shell find libc -name '*.h')
 CRT0     := build/libc/arch/x86_64/crt0.o
 BSH_SRC  := $(wildcard bsh/*.c)
 BPK_SRC  := $(wildcard bpk/*.c)
+include aliases.mk
+
 CMDS     := $(basename $(notdir $(wildcard cmd/*.c)))
 BOOT    := build/boot
 BOOTBIN := $(BOOT)/bishop-boot.efi $(BOOT)/mbr.bin $(BOOT)/bios.bin
@@ -23,7 +25,7 @@ BIOSCC  := $(BOOTCC) -m16 -march=i386 -mstringop-strategy=loop -fno-tree-loop-di
 FIRMWARE ?= /usr/lib/firmware
 LIVEESP  = EFI/BOOT/BOOTX64.EFI $(BOOT)/bishop-boot.efi EFI/BISHOP/KERNEL.EFI $(UKDIR)/arch/x86/boot/bzImage EFI/BISHOP/BOOT.CFG boot/live.cfg EFI/BISHOP/BACKDROP build/backdrop
 
-BINS     := build/rootfs/init build/rootfs/sbin/init build/rootfs/bin/bsh build/rootfs/bin/bpk $(CMDS:%=build/rootfs/bin/%) build/rootfs/bin/gunzip build/rootfs/bin/zcat build/rootfs/bin/unxz build/rootfs/bin/xzcat build/rootfs/bin/bunzip2 build/rootfs/bin/bzcat build/rootfs/bin/unzstd build/rootfs/bin/zstdcat build/rootfs/bin/sha384sum build/rootfs/bin/sha512sum build/rootfs/bin/sha1sum build/rootfs/bin/md5sum build/rootfs/bin/userdel build/rootfs/bin/usermod build/rootfs/bin/groupadd build/rootfs/bin/groupdel build/rootfs/bin/whoami build/rootfs/bin/swapoff build/rootfs/bin/pkill build/rootfs/bin/pidof build/rootfs/bin/killall build/rootfs/bin/chgrp build/rootfs/bin/mknod build/rootfs/bin/unlink build/rootfs/bin/base32 build/rootfs/bin/unexpand build/rootfs/bin/more build/rootfs/bin/egrep build/rootfs/bin/fgrep build/rootfs/bin/halt
+BINS     := build/rootfs/init build/rootfs/sbin/init build/rootfs/bin/bsh build/rootfs/bin/bpk $(CMDS:%=build/rootfs/bin/%) $(alias_names:%=build/rootfs/bin/%)
 TCC_SRC  := $(wildcard tcc/*.c tcc/*.h) tcc/config.h
 SYSROOT  := $(CURDIR)/build/sysroot
 TCCDEFS  := -DONE_SOURCE=1 -w -fno-strict-aliasing
@@ -87,56 +89,7 @@ build/rootfs/bin/gzip build/rootfs/bin/xz build/rootfs/bin/zstd build/rootfs/bin
 
 build/libc/src/aes.o build/libc/src/pk.o build/libc/src/curve25519.o build/libc/src/chacha.o build/libc/src/sha512.o build/libc/src/hash.o: CFLAGS += -O2
 
-build/rootfs/bin/gunzip build/rootfs/bin/zcat: build/rootfs/bin/gzip
-	ln -sf gzip $@
-
-build/rootfs/bin/egrep build/rootfs/bin/fgrep: build/rootfs/bin/grep
-	ln -sf grep $@
-
-build/rootfs/bin/bunzip2 build/rootfs/bin/bzcat: build/rootfs/bin/bzip2
-	ln -sf bzip2 $@
-
-build/rootfs/bin/unxz build/rootfs/bin/xzcat: build/rootfs/bin/xz
-	ln -sf xz $@
-
-build/rootfs/bin/unzstd build/rootfs/bin/zstdcat: build/rootfs/bin/zstd
-	ln -sf zstd $@
-
-build/rootfs/bin/sha384sum build/rootfs/bin/sha512sum build/rootfs/bin/sha1sum build/rootfs/bin/md5sum: build/rootfs/bin/sha256sum
-	ln -sf sha256sum $@
-
-build/rootfs/bin/userdel build/rootfs/bin/usermod build/rootfs/bin/groupadd build/rootfs/bin/groupdel: build/rootfs/bin/useradd
-	ln -sf useradd $@
-
-build/rootfs/bin/whoami: build/rootfs/bin/id
-	ln -sf id $@
-
-build/rootfs/bin/swapoff: build/rootfs/bin/swapon
-	ln -sf swapon $@
-
-build/rootfs/bin/pkill build/rootfs/bin/pidof build/rootfs/bin/killall: build/rootfs/bin/pgrep
-	ln -sf pgrep $@
-
-build/rootfs/bin/chgrp: build/rootfs/bin/chown
-	ln -sf chown $@
-
-build/rootfs/bin/mknod: build/rootfs/bin/mkfifo
-	ln -sf mkfifo $@
-
-build/rootfs/bin/unlink: build/rootfs/bin/link
-	ln -sf link $@
-
-build/rootfs/bin/base32: build/rootfs/bin/base64
-	ln -sf base64 $@
-
-build/rootfs/bin/unexpand: build/rootfs/bin/expand
-	ln -sf expand $@
-
-build/rootfs/bin/more: build/rootfs/bin/less
-	ln -sf less $@
-
-build/rootfs/bin/halt: build/rootfs/bin/shutdown
-	ln -sf shutdown $@
+$(call alias_rules,build/rootfs/bin)
 
 build/rootfs/bin/login: init/screen.h init/ui.h init/greet.h init/logind.h
 
@@ -197,31 +150,7 @@ test-tcc: sysroot $(TB)/libc.a $(TB)/libc/arch/x86_64/crt0.o
 	build/tcc-cross -nostdlib -Ilibc/include $(TB)/crt0.o $(BSH_SRC) $(TB)/libc.a $(SYSROOT)/usr/lib/tcc/libtcc1.a -o $(TB)/bin/bsh
 	build/tcc-cross -nostdlib -Ilibc/include $(TB)/crt0.o $(BPK_SRC) $(TB)/libc.a $(SYSROOT)/usr/lib/tcc/libtcc1.a -o $(TB)/bin/bpk
 	for c in $(CMDS); do build/tcc-cross -nostdlib -Ilibc/include $(TB)/crt0.o cmd/$$c.c $(TB)/libc.a $(SYSROOT)/usr/lib/tcc/libtcc1.a -o $(TB)/bin/$$c || exit 1; done
-	ln -sf gzip $(TB)/bin/gunzip
-	ln -sf grep $(TB)/bin/egrep
-	ln -sf grep $(TB)/bin/fgrep
-	ln -sf gzip $(TB)/bin/zcat
-	ln -sf xz $(TB)/bin/unxz
-	ln -sf bzip2 $(TB)/bin/bunzip2
-	ln -sf bzip2 $(TB)/bin/bzcat
-	ln -sf xz $(TB)/bin/xzcat
-	ln -sf zstd $(TB)/bin/unzstd
-	ln -sf zstd $(TB)/bin/zstdcat
-	ln -sf sha256sum $(TB)/bin/sha384sum
-	ln -sf sha256sum $(TB)/bin/sha512sum
-	ln -sf sha256sum $(TB)/bin/sha1sum
-	ln -sf sha256sum $(TB)/bin/md5sum
-	for c in userdel usermod groupadd groupdel; do ln -sf useradd $(TB)/bin/$$c; done
-	ln -sf id $(TB)/bin/whoami
-	ln -sf swapon $(TB)/bin/swapoff
-	for c in pkill pidof killall; do ln -sf pgrep $(TB)/bin/$$c; done
-	ln -sf chown $(TB)/bin/chgrp
-	ln -sf mkfifo $(TB)/bin/mknod
-	ln -sf link $(TB)/bin/unlink
-	ln -sf base64 $(TB)/bin/base32
-	ln -sf expand $(TB)/bin/unexpand
-	ln -sf less $(TB)/bin/more
-	ln -sf shutdown $(TB)/bin/halt
+	for a in $(ALIASES); do ln -sf $${a#*:} $(TB)/bin/$${a%:*}; done
 	build/tcc-cross -nostdlib -Ilibc/include $(TB)/crt0.o init/init.c $(TB)/libc.a $(SYSROOT)/usr/lib/tcc/libtcc1.a -o $(TB)/sbin/init
 	build/tcc-cross -nostdlib -Ilibc/include $(TB)/crt0.o init/boot.c $(TB)/libc.a $(SYSROOT)/usr/lib/tcc/libtcc1.a -o $(TB)/init
 	LIBC_CC="$(CURDIR)/build/tcc-cross -nostdlib -w -I$(CURDIR)/libc/include $(CURDIR)/$(TB)/crt0.o" \
@@ -257,7 +186,7 @@ STAGE     := build/stage
 UKDIR     := build/linux-usb
 PKGDIR    := out/packages
 PACKAGES  := filesystem libc bsh utils make bpk bedit tcc init bishop-src ca-certificates bpk-keys tzdata firmware
-SRC_TREE  := $(sort $(shell find libc bsh cmd init boot tests recipes tcc/lib tcc/include -type f) $(TCC_SRC) $(wildcard tcc/*.def) native.mk LICENSE README.md)
+SRC_TREE  := $(sort $(shell find libc bsh cmd init boot tests recipes tcc/lib tcc/include -type f) $(TCC_SRC) $(wildcard tcc/*.def) native.mk aliases.mk LICENSE README.md)
 OURPATH   := PATH=$(CURDIR)/build/rootfs/bin:$(PATH)
 
 $(STAGE)/.stamp: $(BINS) $(BOOTBIN) build/usr/bin/tcc $(SYSROOT)/usr/lib/tcc/libtcc1.a $(SRC_TREE) $(UKDIR)/arch/x86/boot/bzImage

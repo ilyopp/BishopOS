@@ -59,7 +59,7 @@ int main(int argc, char **argv)
 	}
 	if (by_pid && argc - i == 1)
 		return show(strtol(argv[i], NULL, 10));
-	if (argc - i < (by_pid ? 2 : 2))
+	if (argc - i < 2)
 		return usage();
 	prio = (int)strtol(argv[i], &end, 10);
 	if (*end)

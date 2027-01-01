@@ -571,7 +571,6 @@ static void put_array(struct sbuf *o, struct var *v)
 	sb_putc(o, ')');
 }
 
-void var_print_decl(const char *name);
 
 void var_list(int mode)
 {

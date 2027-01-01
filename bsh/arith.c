@@ -201,7 +201,7 @@ static long primary(struct ax *x)
 	}
 	name = ident(x);
 	if (!name)
-		fail(x, *x->p ? "syntax error: operand expected" : "syntax error: operand expected");
+		fail(x, "syntax error: operand expected");
 	x->p += strlen(name);
 	v = var_value(x, name);
 	ws(x);

@@ -929,8 +929,6 @@ static void verify_staged(const char *staging, const struct pkg *p)
 	}
 }
 
-void load_all(char ***names, int *n, struct pkg ***all);
-void free_all(char **names, int n, struct pkg **all);
 static void remove_files(struct pkg *p, char **names, int n, struct pkg **all);
 
 static void recover(void)

@@ -276,7 +276,6 @@ static struct node *parse_list(struct parser *p);
 static struct tok *peek(struct parser *p, int cmdpos);
 static void consume(struct parser *p);
 static void skip_newlines(struct parser *p);
-static void syntax(struct parser *p);
 
 static void scan_cmdsub(struct parser *p, struct sbuf *b)
 {

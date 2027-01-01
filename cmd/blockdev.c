@@ -18,7 +18,6 @@
 #define BLKPBSZGET   0x127b
 #define BLKIOMIN     0x1278
 #define BLKIOOPT     0x1279
-#define BLKDISCARDZEROES 0x127c
 
 static int report_header;
 

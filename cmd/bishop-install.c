@@ -22,7 +22,6 @@
 #define LOG "/tmp/bishop-install.log"
 #define MAXU 8
 #define MAXP 8
-#define MAXL 1024
 
 enum { K_UP = 1000, K_DOWN, K_PGUP, K_PGDN, K_HOME, K_END, K_ESC };
 enum { L_WHOLE, L_HOME, L_CUSTOM, L_FREE };

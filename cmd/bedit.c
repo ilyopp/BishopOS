@@ -595,7 +595,6 @@ static int read_timeout(void)
 	return n == 1 ? c : -1;
 }
 
-static void draw(void);
 
 static int read_key(void)
 {
