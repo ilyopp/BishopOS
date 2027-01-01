@@ -2355,236 +2355,216 @@ static val do_sub(struct node *n, int global)
 	return mknum(count);
 }
 
+static char *text_of(struct node *n)
+{
+	char buf[512], *s;
+	val v = n ? eval(n) : UNINIT;
+	s = xstrdup(str(&v, buf));
+	vfree(&v);
+	return s;
+}
+
+static double number_of(struct node *n)
+{
+	val v = n ? eval(n) : UNINIT;
+	double x = num(&v);
+	vfree(&v);
+	return x;
+}
+
+static val do_length(struct node *a)
+{
+	char *s;
+	double n;
+	if (!a)
+		return mknum((double)strlen(record()));
+	if (a->type == N_VAR) {
+		struct var *v = var_of(a);
+		if (v->kind == K_UNTYPED && v->pend)
+			v = resolve(v->pend);
+		if (v->kind == K_ARRAY)
+			return mknum((double)v->arr->count);
+	}
+	s = text_of(a);
+	n = (double)strlen(s);
+	free(s);
+	return mknum(n);
+}
+
+static val do_substr(struct node *a)
+{
+	char *s = text_of(a);
+	double start = trunc(number_of(a->next)), end = (double)strlen(s) + 1;
+	val v;
+	if (start < 1)
+		start = 1;
+	if (a->next->next) {
+		double len = trunc(number_of(a->next->next));
+		if (start + len < end)
+			end = start + len;
+	}
+	if (isnan(start) || isnan(end) || end <= start) {
+		free(s);
+		return mkstr("");
+	}
+	s[(size_t)end - 1] = 0;
+	v = mkstr(s + (size_t)start - 1);
+	free(s);
+	return v;
+}
+
+static val do_index(struct node *a)
+{
+	char *s = text_of(a), *wanted = text_of(a->next), *found = *wanted ? strstr(s, wanted) : NULL;
+	double at = found ? (double)(found - s + 1) : 0;
+	free(s);
+	free(wanted);
+	return mknum(at);
+}
+
+static val do_split(struct node *a)
+{
+	struct node *sep = a->next->next;
+	struct strlist l = { 0 };
+	struct regex *re = sep && sep->type == N_REGEX ? sep->re : NULL;
+	struct arr *ar;
+	char *s = text_of(a), *fs = NULL, buf[512];
+	int i;
+	if (!re)
+		fs = sep ? text_of(sep) : xstrdup(gstr(V_FS, buf));
+	split_str(s, fs ? fs : "", re, 0, &l);
+	ar = get_arr(var_of(a->next));
+	aclear(ar);
+	for (i = 0; i < l.n; i++) {
+		char key[32];
+		snprintf(key, sizeof key, "%d", i + 1);
+		alookup(ar, key, 1)->v = mkstrnum(l.v[i], strlen(l.v[i]));
+		free(l.v[i]);
+	}
+	free(l.v);
+	free(fs);
+	free(s);
+	return mknum(l.n);
+}
+
+static val do_match(struct node *a)
+{
+	char *s = text_of(a);
+	const char *start, *end;
+	int found = rx_search(node_re(a->next), s, s, RX_LONGEST, &start, &end);
+	set_num(V_RSTART, found ? (double)(start - s + 1) : 0);
+	set_num(V_RLENGTH, found ? (double)(end - start) : -1);
+	free(s);
+	return vcopy(&globals[V_RSTART]->v);
+}
+
+static val do_sprintf(struct node *a)
+{
+	struct sbuf b = { 0 };
+	char *fmt = text_of(a);
+	format(&b, fmt, a->next);
+	free(fmt);
+	return mkstr_own(sb_take(&b));
+}
+
+static val do_case(struct node *a, int (*change)(int))
+{
+	char *s = text_of(a), *c;
+	for (c = s; *c; c++)
+		*c = (char)change((unsigned char)*c);
+	return mkstr_own(s);
+}
+
+static val do_system(struct node *a)
+{
+	char *command = text_of(a);
+	int st;
+	flush_all();
+	st = system(command);
+	free(command);
+	return mknum(st < 0 ? -1 : WIFEXITED(st) ? WEXITSTATUS(st) : 256 + WTERMSIG(st));
+}
+
+static val do_close(struct node *a)
+{
+	char *name = text_of(a);
+	double x = close_named(name);
+	free(name);
+	return mknum(x);
+}
+
+static val do_srand(struct node *a)
+{
+	double before = seed;
+	seed_rand(a ? number_of(a) : (double)time(NULL));
+	return mknum(before);
+}
+
+static val do_strftime(struct node *a)
+{
+	char *fmt = a ? text_of(a) : xstrdup("%a %b %e %H:%M:%S %Z %Y"), out[1024];
+	time_t t = a && a->next ? (time_t)number_of(a->next) : time(NULL);
+	struct tm tm;
+	int utc = 0;
+	if (a && a->next && a->next->next) {
+		val v = eval(a->next->next);
+		utc = truth(&v);
+		vfree(&v);
+	}
+	if (utc)
+		gmtime_r(&t, &tm);
+	else
+		localtime_r(&t, &tm);
+	out[strftime(out, sizeof out, fmt, &tm)] = 0;
+	free(fmt);
+	return mkstr(out);
+}
+
+static void check_args(int op, struct node *a)
+{
+	int two = op == B_SUBSTR || op == B_INDEX || op == B_MATCH || op == B_ATAN2;
+	if (two && (!a || !a->next))
+		fatal("%s: not enough arguments", builtin_names[op]);
+	if (op == B_SPLIT && (!a || !a->next || a->next->type != N_VAR))
+		fatal("split: second argument must be an array");
+	if (op == B_SPRINTF && !a)
+		fatal("sprintf: no format");
+}
+
 static val builtin(struct node *n)
 {
 	struct node *a = n->a;
-	char nb[512], nb2[512];
-	val v, w;
 	double x;
-	char *s;
-	int na = 0;
-	struct node *t;
-	for (t = a; t; t = t->next)
-		na++;
+	check_args(n->op, a);
 	switch (n->op) {
-	case B_LENGTH:
-		if (!a)
-			return mknum((double)strlen(record()));
-		if (a->type == N_VAR) {
-			struct var *vr = var_of(a);
-			if (vr->kind == K_ARRAY)
-				return mknum((double)vr->arr->count);
-			if (vr->kind == K_UNTYPED && vr->pend && resolve(vr->pend)->kind == K_ARRAY)
-				return mknum((double)resolve(vr->pend)->arr->count);
-		}
-		v = eval(a);
-		x = (double)strlen(str(&v, nb));
-		vfree(&v);
-		return mknum(x);
-	case B_SUBSTR: {
-		double m, len, end;
-		size_t sl;
-		if (na < 2)
-			fatal("substr: not enough arguments");
-		v = eval(a);
-		s = xstrdup(str(&v, nb));
-		vfree(&v);
-		sl = strlen(s);
-		w = eval(a->next);
-		m = trunc(num(&w));
-		vfree(&w);
-		if (m < 1)
-			m = 1;
-		end = (double)sl + 1;
-		if (na > 2) {
-			w = eval(a->next->next);
-			len = trunc(num(&w));
-			vfree(&w);
-			if (m + len < end)
-				end = m + len;
-		}
-		if (m < 1)
-			m = 1;
-		if (isnan(m) || isnan(end) || end <= m) {
-			free(s);
-			return mkstr("");
-		}
-		s[(size_t)end - 1] = 0;
-		v = mkstr(s + (size_t)m - 1);
-		free(s);
-		return v;
-	}
-	case B_INDEX: {
-		const char *f;
-		if (na < 2)
-			fatal("index: not enough arguments");
-		v = eval(a);
-		w = eval(a->next);
-		s = xstrdup(str(&v, nb));
-		f = *str(&w, nb2) ? strstr(s, str(&w, nb2)) : NULL;
-		x = f ? (double)(f - s + 1) : 0;
-		free(s);
-		vfree(&v);
-		vfree(&w);
-		return mknum(x);
-	}
-	case B_SPLIT: {
-		struct strlist l = { 0 };
-		struct arr *ar;
-		char key[32], *fs = NULL;
-		struct regex *re = NULL;
-		int i;
-		if (na < 2 || a->next->type != N_VAR)
-			fatal("split: second argument must be an array");
-		v = eval(a);
-		s = xstrdup(str(&v, nb));
-		vfree(&v);
-		if (na > 2 && a->next->next->type == N_REGEX)
-			re = a->next->next->re;
-		else if (na > 2) {
-			w = eval(a->next->next);
-			fs = xstrdup(str(&w, nb));
-			vfree(&w);
-		} else
-			fs = xstrdup(gstr(V_FS, nb));
-		split_str(s, fs ? fs : "", re, 0, &l);
-		ar = get_arr(var_of(a->next));
-		aclear(ar);
-		for (i = 0; i < l.n; i++) {
-			struct elem *e;
-			snprintf(key, sizeof key, "%d", i + 1);
-			e = alookup(ar, key, 1);
-			e->v = mkstrnum(l.v[i], strlen(l.v[i]));
-			free(l.v[i]);
-		}
-		free(l.v);
-		free(fs);
-		free(s);
-		return mknum(l.n);
-	}
-	case B_SUB:
-	case B_GSUB:
-		return do_sub(n, n->op == B_GSUB);
-	case B_MATCH: {
-		const char *st, *en;
-		struct regex *re;
-		if (na < 2)
-			fatal("match: not enough arguments");
-		v = eval(a);
-		s = xstrdup(str(&v, nb));
-		vfree(&v);
-		re = node_re(a->next);
-		if (rx_search(re, s, s, RX_LONGEST, &st, &en)) {
-			set_num(V_RSTART, (double)(st - s + 1));
-			set_num(V_RLENGTH, (double)(en - st));
-		} else {
-			set_num(V_RSTART, 0);
-			set_num(V_RLENGTH, -1);
-		}
-		free(s);
-		return vcopy(&globals[V_RSTART]->v);
-	}
-	case B_SPRINTF: {
-		struct sbuf b = { 0 };
-		if (!a)
-			fatal("sprintf: no format");
-		v = eval(a);
-		s = xstrdup(str(&v, nb));
-		vfree(&v);
-		format(&b, s, a->next);
-		free(s);
-		return mkstr_own(sb_take(&b));
-	}
-	case B_SIN: case B_COS: case B_EXP: case B_LOG: case B_SQRT: case B_INT:
-		v = a ? eval(a) : UNINIT;
-		x = num(&v);
-		vfree(&v);
-		switch (n->op) {
-		case B_SIN: return mknum(sin(x));
-		case B_COS: return mknum(cos(x));
-		case B_EXP: return mknum(exp(x));
-		case B_LOG: return mknum(log(x));
-		case B_SQRT: return mknum(sqrt(x));
-		}
-		return mknum(x < 0 ? ceil(x) : floor(x));
+	case B_LENGTH: return do_length(a);
+	case B_SUBSTR: return do_substr(a);
+	case B_INDEX: return do_index(a);
+	case B_SPLIT: return do_split(a);
+	case B_SUB: return do_sub(n, 0);
+	case B_GSUB: return do_sub(n, 1);
+	case B_MATCH: return do_match(a);
+	case B_SPRINTF: return do_sprintf(a);
+	case B_SIN: return mknum(sin(number_of(a)));
+	case B_COS: return mknum(cos(number_of(a)));
+	case B_EXP: return mknum(exp(number_of(a)));
+	case B_LOG: return mknum(log(number_of(a)));
+	case B_SQRT: return mknum(sqrt(number_of(a)));
+	case B_INT: return mknum(trunc(number_of(a)));
 	case B_ATAN2:
-		if (na < 2)
-			fatal("atan2: not enough arguments");
-		v = eval(a);
-		w = eval(a->next);
-		x = atan2(num(&v), num(&w));
-		vfree(&v);
-		vfree(&w);
-		return mknum(x);
-	case B_RAND:
-		return mknum(next_rand());
-	case B_SRAND: {
-		double prev = seed;
-		if (a) {
-			v = eval(a);
-			seed_rand(num(&v));
-			vfree(&v);
-		} else
-			seed_rand((double)time(NULL));
-		return mknum(prev);
-	}
-	case B_TOLOWER:
-	case B_TOUPPER: {
-		char *c;
-		v = a ? eval(a) : UNINIT;
-		s = xstrdup(str(&v, nb));
-		vfree(&v);
-		for (c = s; *c; c++)
-			*c = (char)(n->op == B_TOLOWER ? tolower((unsigned char)*c) : toupper((unsigned char)*c));
-		return mkstr_own(s);
-	}
-	case B_SYSTEM: {
-		int st;
-		v = a ? eval(a) : UNINIT;
-		flush_all();
-		st = system(str(&v, nb));
-		vfree(&v);
-		return mknum(st < 0 ? -1 : WIFEXITED(st) ? WEXITSTATUS(st) : 256 + WTERMSIG(st));
-	}
-	case B_CLOSE:
-		v = a ? eval(a) : UNINIT;
-		x = close_named(str(&v, nb));
-		vfree(&v);
-		return mknum(x);
+		x = number_of(a);
+		return mknum(atan2(x, number_of(a->next)));
+	case B_RAND: return mknum(next_rand());
+	case B_SRAND: return do_srand(a);
+	case B_TOLOWER: return do_case(a, tolower);
+	case B_TOUPPER: return do_case(a, toupper);
+	case B_SYSTEM: return do_system(a);
+	case B_CLOSE: return do_close(a);
 	case B_FFLUSH:
 		flush_all();
 		return mknum(0);
-	case B_SYSTIME:
-		return mknum((double)time(NULL));
-	case B_STRFTIME: {
-		char out[1024];
-		time_t tt = time(NULL);
-		struct tm tm;
-		s = xstrdup("%a %b %e %H:%M:%S %Z %Y");
-		if (a) {
-			free(s);
-			v = eval(a);
-			s = xstrdup(str(&v, nb));
-			vfree(&v);
-			if (a->next) {
-				w = eval(a->next);
-				tt = (time_t)num(&w);
-				vfree(&w);
-			}
-		}
-		if (na > 2) {
-			w = eval(a->next->next);
-			if (truth(&w))
-				gmtime_r(&tt, &tm);
-			else
-				localtime_r(&tt, &tm);
-			vfree(&w);
-		} else
-			localtime_r(&tt, &tm);
-		out[strftime(out, sizeof out, s, &tm)] = 0;
-		free(s);
-		return mkstr(out);
-	}
+	case B_SYSTIME: return mknum((double)time(NULL));
+	case B_STRFTIME: return do_strftime(a);
 	}
 	return UNINIT;
 }
