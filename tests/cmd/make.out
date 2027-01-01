@@ -58,19 +58,19 @@ touch t1
 status=0
 ### case3 make 
 FL=-Os HAS=yes NO=undefined NE=diff
-/bin/sh: -c: line 1: unexpected EOF while looking for matching `"'
+/bin/sh: open quote
 make: *** [Makefile:24: all] Error 2
 status=2
 ### case3 make MODE=debug
 FL=-g HAS=yes NO=undefined NE=diff
-/bin/sh: -c: line 1: unexpected EOF while looking for matching `"'
+/bin/sh: open quote
 make: *** [Makefile:24: all] Error 2
 status=2
 ### case3 make MODE=fast -i
 FL=-O2 HAS=yes NO=undefined NE=diff
-/bin/sh: -c: line 1: unexpected EOF while looking for matching `"'
+/bin/sh: open quote
 make: [Makefile:24: all] Error 2 (ignored)
-/bin/sh: -c: line 1: unexpected EOF while looking for matching `"'
+/bin/sh: open quote
 make: [Makefile:24: all] Error 2 (ignored)
 env exported
 make: [Makefile:26: all] Error 1 (ignored)

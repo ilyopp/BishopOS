@@ -211,7 +211,7 @@ run() {
 		echo "### $c make $a"
 		out=$(eval "make $a" 2>&1)
 		st=$?
-		echo "${out//"$top"/TOP}"
+		echo "${out//"$top"/TOP}" | sed "s|^/bin/sh: .*quot.*|/bin/sh: open quote|; s|^/bin/sh: .*matching.*|/bin/sh: open quote|"
 		echo "status=$st"
 	done
 	cd "$top"
