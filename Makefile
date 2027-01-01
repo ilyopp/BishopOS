@@ -91,6 +91,8 @@ build/libc/src/aes.o build/libc/src/pk.o build/libc/src/curve25519.o build/libc/
 
 $(call alias_rules,build/rootfs/bin)
 
+build/rootfs/bin/gzip build/rootfs/bin/xz build/rootfs/bin/zstd: cmd/unpack.h
+
 build/rootfs/bin/login: init/screen.h init/ui.h init/greet.h init/logind.h
 
 build/rootfs/bin/%: cmd/%.c $(CRT0) out/libc.a $(LIBC_HDR)

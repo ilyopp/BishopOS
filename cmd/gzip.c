@@ -1,15 +1,5 @@
 #include <crc.h>
-#include <errno.h>
-#include <fcntl.h>
-#include <setjmp.h>
-#include <stdarg.h>
-#include <stdint.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include <unistd.h>
-#include <time.h>
-#include <sys/stat.h>
+#include "unpack.h"
 
 static const unsigned short len_base[29] = { 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27,
 					    31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258 };
@@ -22,37 +12,7 @@ static const unsigned char dist_extra[30] = { 0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4
 					      7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13 };
 static const unsigned char cl_order[19] = { 16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15 };
 
-static const char *prog = "gzip";
-static int to_stdout, decompress, force, keep, quiet, test, members, verbose, no_name, level = 6, status;
-static jmp_buf fail_jmp;
-static char fail_msg[512];
-static int fail_nl;
-
-static void fail(const char *fmt, ...)
-{
-	va_list ap;
-	va_start(ap, fmt);
-	vsnprintf(fail_msg, sizeof fail_msg, fmt, ap);
-	va_end(ap);
-	fail_nl = strstr(fmt, "%s: ") == fmt && (strstr(fmt, "compressed data") || strstr(fmt, "end of file") ||
-						 strstr(fmt, "gzip format"));
-	longjmp(fail_jmp, 1);
-}
-
-static void warnx(const char *fmt, ...)
-{
-	char msg[512];
-	va_list ap;
-	va_start(ap, fmt);
-	vsnprintf(msg, sizeof msg, fmt, ap);
-	va_end(ap);
-	if (!quiet)
-		dprintf(2, "%s: %s\n", prog, msg);
-	if (!status)
-		status = 2;
-}
-
-static const char *cur_name;
+static int decompress, keep, members, verbose, no_name, level = 6;
 static int in_fd, out_fd;
 static unsigned long long total_in, total_out;
 
@@ -1006,25 +966,6 @@ static void gzip_stream(const char *stored_name, long mtime)
 	wflush();
 }
 
-static int has_suffix(const char *s, const char *suf)
-{
-	size_t a = strlen(s), b = strlen(suf);
-	return a > b && !strcmp(s + a - b, suf);
-}
-
-static void copy_meta(int fd, const struct stat *st)
-{
-	struct timespec ts[2];
-	if (!getuid())
-		fchown(fd, st->st_uid, st->st_gid);
-	fchmod(fd, st->st_mode & 07777);
-	ts[0].tv_sec = st->st_atime;
-	ts[0].tv_nsec = st->st_atime_nsec;
-	ts[1].tv_sec = st->st_mtime;
-	ts[1].tv_nsec = st->st_mtime_nsec;
-	utimensat(fd, NULL, ts, 0);
-}
-
 static void report(const char *name, const char *out)
 {
 	unsigned long long a = decompress ? total_out : total_in, b = decompress ? total_in : total_out;
@@ -1046,6 +987,13 @@ static void run_stream(int in, int out, const char *name, const char *stored, lo
 		gzip_stream(stored, mtime);
 }
 
+static void report_failure(void)
+{
+	int data = strstr(fail_msg, "compressed data") || strstr(fail_msg, "end of file") || strstr(fail_msg, "gzip format");
+	dprintf(2, "%s%s: %s\n", data ? "\n" : "", prog, fail_msg);
+	status = 1;
+}
+
 static void do_stdin(void)
 {
 	if (!decompress && !test && !force && isatty(1)) {
@@ -1054,8 +1002,7 @@ static void do_stdin(void)
 		return;
 	}
 	if (setjmp(fail_jmp)) {
-		dprintf(2, "%s%s: %s\n", fail_nl ? "\n" : "", prog, fail_msg);
-		status = 1;
+		report_failure();
 		return;
 	}
 	run_stream(0, test ? -1 : 1, "stdin", NULL, 0);
@@ -1070,16 +1017,14 @@ static void do_file(const char *arg)
 	const char *base;
 	volatile int in = -1, fd = -1, created = 0;
 	if (setjmp(fail_jmp)) {
-		dprintf(2, "%s%s: %s\n", fail_nl ? "\n" : "", prog, fail_msg);
-		status = 1;
+		report_failure();
 		if (created)
 			unlink(out);
 		goto done;
 	}
 	name = strdup(arg);
 	if (decompress && lstat(name, &st) < 0 && errno == ENOENT && !has_suffix(name, ".gz")) {
-		char *alt = malloc(strlen(name) + 4);
-		sprintf(alt, "%s.gz", name);
+		char *alt = new_suffix(name, 0, ".gz");
 		if (lstat(alt, &st) == 0) {
 			free(name);
 			name = alt;
@@ -1112,12 +1057,10 @@ static void do_file(const char *arg)
 		goto done;
 	}
 	if (decompress) {
-		size_t l = strlen(name);
 		if (has_suffix(name, ".gz")) {
-			out = strndup(name, l - 3);
+			out = new_suffix(name, 3, "");
 		} else if (has_suffix(name, ".tgz")) {
-			out = malloc(l + 1);
-			sprintf(out, "%.*s.tar", (int)(l - 4), name);
+			out = new_suffix(name, 4, ".tar");
 		} else {
 			warnx("%s: unknown suffix -- ignored", name);
 			goto done;
@@ -1134,8 +1077,7 @@ static void do_file(const char *arg)
 			      st.st_nlink > 2 ? "s" : "");
 			goto done;
 		}
-		out = malloc(strlen(name) + 4);
-		sprintf(out, "%s.gz", name);
+		out = new_suffix(name, 0, ".gz");
 	}
 	if (force)
 		unlink(out);
@@ -1217,6 +1159,7 @@ int main(int argc, char **argv)
 	int i, nfiles = 0, opts = 1;
 	const char *b = strrchr(argv[0], '/');
 	b = b ? b + 1 : argv[0];
+	prog = "gzip";
 	if (!strcmp(b, "gunzip"))
 		decompress = 1;
 	else if (!strcmp(b, "zcat"))

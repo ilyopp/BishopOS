@@ -1,48 +1,12 @@
 #include <crc.h>
-#include <errno.h>
-#include <fcntl.h>
-#include <setjmp.h>
 #include <sha256.h>
-#include <stdarg.h>
-#include <stdint.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include <time.h>
-#include <unistd.h>
-#include <sys/stat.h>
+#include "unpack.h"
 
-static const char *prog = "xz";
-static int to_stdout, force, keep, quiet, test, status;
-static jmp_buf fail_jmp;
-static char fail_msg[512];
-static const char *cur_name;
-
-static void fail(const char *fmt, ...)
-{
-	va_list ap;
-	va_start(ap, fmt);
-	vsnprintf(fail_msg, sizeof fail_msg, fmt, ap);
-	va_end(ap);
-	longjmp(fail_jmp, 1);
-}
+static int keep;
 
 static void corrupt(void)
 {
 	fail("%s: Compressed data is corrupt", cur_name);
-}
-
-static void warnx(const char *fmt, ...)
-{
-	char msg[512];
-	va_list ap;
-	va_start(ap, fmt);
-	vsnprintf(msg, sizeof msg, fmt, ap);
-	va_end(ap);
-	if (!quiet)
-		dprintf(2, "%s: %s\n", prog, msg);
-	if (!status)
-		status = 2;
 }
 
 static int in_fd, out_fd;
@@ -430,7 +394,6 @@ static unsigned get_len(struct lenc *l, unsigned ps)
 	return 16 + tree(l->high, 8);
 }
 
-
 static unsigned long long upos;
 
 static void dict_reset(void)
@@ -814,25 +777,6 @@ static void unxz(void)
 	}
 }
 
-static int has_suffix(const char *s, const char *suf)
-{
-	size_t a = strlen(s), b = strlen(suf);
-	return a > b && !strcmp(s + a - b, suf);
-}
-
-static void copy_meta(int fd, const struct stat *st)
-{
-	struct timespec ts[2];
-	if (!getuid())
-		fchown(fd, st->st_uid, st->st_gid);
-	fchmod(fd, st->st_mode & 07777);
-	ts[0].tv_sec = st->st_atime;
-	ts[0].tv_nsec = st->st_atime_nsec;
-	ts[1].tv_sec = st->st_mtime;
-	ts[1].tv_nsec = st->st_mtime_nsec;
-	utimensat(fd, NULL, ts, 0);
-}
-
 static void do_stdin(void)
 {
 	if (isatty(0)) {
@@ -894,10 +838,9 @@ static void do_file(const char *name)
 		goto done;
 	}
 	if (has_suffix(name, ".xz")) {
-		out = strndup(name, strlen(name) - 3);
+		out = new_suffix(name, 3, "");
 	} else if (has_suffix(name, ".txz")) {
-		out = malloc(strlen(name) + 1);
-		sprintf(out, "%.*s.tar", (int)strlen(name) - 4, name);
+		out = new_suffix(name, 4, ".tar");
 	} else {
 		static const unsigned char magic[6] = { 0xfd, '7', 'z', 'X', 'Z', 0 };
 		unsigned char m[6];

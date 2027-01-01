@@ -1,46 +1,10 @@
-#include <errno.h>
-#include <fcntl.h>
-#include <setjmp.h>
-#include <stdarg.h>
-#include <stdint.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include <time.h>
-#include <unistd.h>
-#include <sys/stat.h>
+#include "unpack.h"
 
-static const char *prog = "zstd";
-static int to_stdout, force, remove_src, quiet, test, status, long_window;
-static jmp_buf fail_jmp;
-static char fail_msg[512];
-static const char *cur_name;
-
-static void fail(const char *fmt, ...)
-{
-	va_list ap;
-	va_start(ap, fmt);
-	vsnprintf(fail_msg, sizeof fail_msg, fmt, ap);
-	va_end(ap);
-	longjmp(fail_jmp, 1);
-}
+static int remove_src, long_window;
 
 static void corrupt(void)
 {
 	fail("%s : Decoding error (36) : Data corruption detected ", cur_name);
-}
-
-static void warnx(const char *fmt, ...)
-{
-	char msg[512];
-	va_list ap;
-	va_start(ap, fmt);
-	vsnprintf(msg, sizeof msg, fmt, ap);
-	va_end(ap);
-	if (!quiet)
-		dprintf(2, "%s: %s\n", prog, msg);
-	if (!status)
-		status = 2;
 }
 
 typedef uint64_t __attribute__((may_alias, aligned(1))) u64_any;
@@ -905,25 +869,6 @@ static void unzstd(void)
 	}
 }
 
-static int has_suffix(const char *s, const char *suf)
-{
-	size_t a = strlen(s), b = strlen(suf);
-	return a > b && !strcmp(s + a - b, suf);
-}
-
-static void copy_meta(int fd, const struct stat *st)
-{
-	struct timespec ts[2];
-	if (!getuid())
-		fchown(fd, st->st_uid, st->st_gid);
-	fchmod(fd, st->st_mode & 07777);
-	ts[0].tv_sec = st->st_atime;
-	ts[0].tv_nsec = st->st_atime_nsec;
-	ts[1].tv_sec = st->st_mtime;
-	ts[1].tv_nsec = st->st_mtime_nsec;
-	utimensat(fd, NULL, ts, 0);
-}
-
 static void do_stdin(void)
 {
 	if (isatty(0)) {
@@ -976,10 +921,9 @@ static void do_file(const char *name, const char *out_name)
 	if (out_name) {
 		out = strdup(out_name);
 	} else if (has_suffix(name, ".zst")) {
-		out = strndup(name, strlen(name) - 4);
+		out = new_suffix(name, 4, "");
 	} else if (has_suffix(name, ".tzst")) {
-		out = malloc(strlen(name) + 1);
-		sprintf(out, "%.*s.tar", (int)strlen(name) - 5, name);
+		out = new_suffix(name, 5, ".tar");
 	} else {
 		dprintf(2, "%s: %s: unknown suffix (.zst/.tzst expected). Can't derive the output file name. "
 			   "Specify it with -o dstFileName. Ignoring.\n", prog, name);
@@ -1028,6 +972,7 @@ int main(int argc, char **argv)
 	int i, nfiles = 0, opts = 1, decompress = 0, compress = 0;
 	const char *b = strrchr(argv[0], '/'), *out_name = NULL;
 	b = b ? b + 1 : argv[0];
+	prog = "zstd";
 	if (!strcmp(b, "unzstd"))
 		decompress = 1;
 	else if (!strcmp(b, "zstdcat"))
