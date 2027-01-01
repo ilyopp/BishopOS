@@ -230,7 +230,8 @@ comma        := ,
 
 bootcheck = cp $(OVMF)/OVMF_VARS.4m.fd out/vars.fd && QRUN_BOOT=disk QRUN_DEVICES="$(1)" \
 	QRUN_EXTRA="-m 1G -drive if=pflash,format=raw,readonly=on,file=$(OVMF)/OVMF_CODE.4m.fd -drive if=pflash,format=raw,file=out/vars.fd" \
-	timeout 300 python3 tools/qrun.py tools/bootcheck.txt | tr -d '\r' | grep -qx BOOT-OK || { echo "$(2) does not boot"; exit 1; }
+	timeout 300 python3 tools/qrun.py tools/bootcheck.txt | tr -d '\r' > out/boot.log; \
+	grep -qx BOOT-OK out/boot.log || { tail -n 40 out/boot.log; echo "$(2) does not boot"; exit 1; }
 
 fetched = [ -d $(BUILT)/$(1) ] || { id=$$(gh run list -R $(SOURCE_REPO) -w $(1).yml -c "$$(git rev-parse HEAD)" -s success -L 1 \
 	--json databaseId -q '.[].databaseId') && [ -n "$$id" ] || { echo "GitHub has not built $(1) at this commit"; exit 1; }; \
