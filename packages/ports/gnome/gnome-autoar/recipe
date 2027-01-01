@@ -1,0 +1,9 @@
+. "$RECIPE/../../gnome.sh"
+name=gnome-autoar
+version=0.5.2
+desc="Archives for GNOME"
+source="https://download.gnome.org/sources/gnome-autoar/0.5/gnome-autoar-$version.tar.xz"
+sha256sums="6c20bd16c87aba15869e56444424481f632ac302989a203e8ce4dcc73dea33a5"
+options="-Dintrospection=enabled -Dgtk_doc=false"
+tools="gobject-introspection"
+needs libarchive

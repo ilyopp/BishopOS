@@ -1,8 +1,0 @@
-. "$RECIPE/../gnome.sh"
-name=gnutls
-version=3.8.14
-desc="Secure connections for GNOME"
-source="https://www.gnupg.org/ftp/gcrypt/gnutls/v3.8/gnutls-$version.tar.xz"
-sha256sums="7e2d258071f5db9620aa7ff34259331d004f7beafa3eb18560cfaf60acfbf02a"
-options="--disable-doc --disable-tests --disable-tools --disable-cxx --without-idn --without-tpm --without-tpm2 --disable-guile --with-default-trust-store-file=/etc/ssl/certs/ca-certificates.crt --without-brotli --without-zstd"
-needs nettle gmp libtasn1 libunistring p11-kit zlib

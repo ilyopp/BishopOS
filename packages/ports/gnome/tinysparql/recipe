@@ -1,0 +1,8 @@
+. "$RECIPE/../../gnome.sh"
+name=tinysparql
+version=3.12.0
+desc="Small database for GNOME programs"
+source="https://download.gnome.org/sources/tinysparql/3.12/tinysparql-$version.tar.xz"
+sha256sums="40e3e3ae9811ae07a94ac7dfe8259f218679ebb1c9bc98d7ab345b2405926b57"
+options="-Ddocs=false -Dman=false -Dstemmer=disabled -Dunicode_support=icu -Davahi=disabled -Dbash_completion=false -Dsystemd_user_services=false -Dintrospection=enabled -Dvapi=disabled -Dtests=false"
+needs sqlite icu json-glib libxml2 libsoup dbus

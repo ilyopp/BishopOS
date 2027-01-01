@@ -1,0 +1,8 @@
+. "$RECIPE/../../gnome.sh"
+name=libpwquality
+version=1.4.5
+desc="Tells how strong a password is"
+source="https://github.com/libpwquality/libpwquality/releases/download/libpwquality-$version/libpwquality-$version.tar.bz2"
+sha256sums="6fcf18b75d305d99d04d2e42982ed5b787a081af2842220ed63287a2d6a10988"
+options="--disable-pam --disable-python-bindings"
+needs cracklib

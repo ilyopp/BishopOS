@@ -1,7 +1,0 @@
-. "$RECIPE/../kde.sh"
-name=ktexteditor
-version=6.32.0
-release=2
-desc="Text editor to embed"
-sha256sums="13d906ecac31158eb68a6d6315a64948a3e79282d6c9316e82fc38c86640d084"
-needs qt6-qtdeclarative karchive kconfig kguiaddons ki18n kio kparts sonnet syntax-highlighting kcolorscheme kauth qt6-qtspeech

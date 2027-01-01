@@ -1,8 +1,0 @@
-. "$RECIPE/../kde.sh"
-name=kirigami-addons
-version=1.16.2
-desc="More interface parts for Kirigami"
-from=
-source="https://download.kde.org/stable/kirigami-addons/kirigami-addons-$version.tar.xz"
-sha256sums="71e5c4dcadfb73547450bae0f8bfe3688832045aa7a84e5b9027fe9d810a9673"
-needs qt6-qtdeclarative kirigami ki18n kconfig kcoreaddons kguiaddons kcolorscheme kcrash kiconthemes kglobalaccel

@@ -1,8 +1,0 @@
-. "$RECIPE/../kde.sh"
-name=kpipewire
-version=6.8.4
-desc="Screens and sound through PipeWire"
-from=plasma
-sha256sums="46ac2f7ddb4e2b4ea7580174cc52341b0702904a4e40edfc6e3aad5d859f52ce"
-tools="plasma-wayland-protocols-dev"
-needs qt6-qtdeclarative ki18n kcoreaddons mesa pipewire ffmpeg libepoxy libdrm libva

@@ -1,0 +1,9 @@
+. "$RECIPE/../../kde.sh"
+name=kquickimageeditor
+version=0.7.0.1
+release=2
+desc="Edits pictures in QML"
+from=
+source="https://download.kde.org/stable/kquickimageeditor/kquickimageeditor-$version.tar.xz"
+sha256sums="b65f32c44bd126cea5e1b5a6eb7cb0eb517277cb8de06675fa6be624b7da381a"
+needs qt6-qtdeclarative qt6-qtshadertools kconfig highway

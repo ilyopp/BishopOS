@@ -1,6 +1,0 @@
-. "$RECIPE/../kde.sh"
-name=kconfigwidgets
-version=6.32.0
-desc="Windows for settings"
-sha256sums="9d7f60aec2c8153e944d0916852942abb7a28459146b1383f3c540e49dd3da8d"
-needs kcoreaddons kcodecs kconfig kguiaddons ki18n kwidgetsaddons kcolorscheme

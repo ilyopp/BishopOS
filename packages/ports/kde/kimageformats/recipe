@@ -1,0 +1,6 @@
+. "$RECIPE/../../kde.sh"
+name=kimageformats
+version=6.32.0
+desc="More picture formats for Qt"
+sha256sums="298069eab84d34b909fc271d818b0762c6c63cc8490f2d8b0fe48dc0d8804b5c"
+needs karchive

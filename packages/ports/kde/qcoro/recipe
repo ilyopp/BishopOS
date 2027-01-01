@@ -1,0 +1,9 @@
+. "$RECIPE/../../kde.sh"
+name=qcoro
+version=0.13.0
+desc="C++ coroutines for Qt"
+from=
+source="https://github.com/danvratil/qcoro/archive/v$version/qcoro-v$version.tar.gz"
+sha256sums="4bff7513c5c8e301b66308df05795043b1792ed16381a484e5c990171b8ff19e"
+options="-DUSE_QT_VERSION=6 -DQCORO_BUILD_EXAMPLES=OFF -DQCORO_WITH_QTWEBSOCKETS=OFF"
+needs qt6-qtdeclarative

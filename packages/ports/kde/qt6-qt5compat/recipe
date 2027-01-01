@@ -1,0 +1,6 @@
+. "$RECIPE/../../qt.sh"
+name=qt6-qt5compat
+version=6.12.1
+desc="Qt 6: parts kept from Qt 5"
+sha256sums="32f47f68de1299d48faf02858be66fd708ee1273b1579e4fad474e7e728318b5"
+module qt5compat qt6-qtdeclarative qt6-qtshadertools

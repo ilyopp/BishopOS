@@ -264,7 +264,7 @@ file, dependencies, description, tab separated). Repositories are listed in `/et
 `/etc/bpk/keys/bishop/*.pub` and is not older than the list already accepted, so a mirror cannot bring back
 an old version. `bpk upgrade` then downloads the newer packages and checks each against the SHA-256 of the
 signed list. The security comes from the signature, not from https. Bishop's own repository is the latest
-release of the project on GitHub (`recipes/REPO`).
+release of the project on GitHub (`packages/base/REPO`).
 
     bpk update && bpk upgrade
 
@@ -279,13 +279,13 @@ A system installed before this line was added keeps its `/etc/bpk.conf`; add it 
 
 To publish, with the GitHub command line `gh` logged in:
 
-1. raise `recipes/VERSION` (an upgrade only takes a newer version);
+1. raise `packages/base/VERSION` (an upgrade only takes a newer version);
 2. `make dist`, then `make release`: the first builds the packages, signs the list with `~/.config/bishop/repo.key` (`KEY=` to change it)
    and creates the GitHub release `vVERSION` with every package (but those named in `UNPUBLISHED`),
    `INDEX` and `INDEX.sig`.
 
 The key is made once with `bpk keygen ~/.config/bishop/repo.key`, which prints the public key to put in
-`recipes/bpk-keys/keys/bishop/`. Keep a copy of the secret key away from the computer: without it, no
+`packages/base/bpk-keys/keys/bishop/`. Keep a copy of the secret key away from the computer: without it, no
 installed system accepts a new list until its key file is changed by hand. `bpk sign KEY DIR` signs any
 repository made with `bpk index DIR`; `bpk sign KEY FILE` signs a file into `FILE.sig`, which
 `bpk verify FILE` checks against the trusted keys.
@@ -317,18 +317,18 @@ restarts itself on the new binary and keeps its shell, so `/` can still be remou
 | `bpk-keys` | keys of the Debian, Arch and Alpine archives, default foreign sources |
 | `libc` | `/usr/lib/bishop`: headers, `libc.a`, start files |
 | `bsh` | `/bin/bsh`, `/bin/sh` |
-| `utils` | every command in `cmd/` except make, bpk and bedit |
+| `utils` | every command in `system/cmd/` except make, bpk and bedit |
 | `make`, `bpk`, `bedit`, `init` | one program each |
 | `tcc` | `/usr/bin/tcc`, `/usr/bin/cc`, `/usr/lib/tcc` |
 | `bishop-src` | `/usr/src/bishop`: sources, tests and recipes |
 
-The version of all of them is `recipes/VERSION`. On the host, `make packages` builds them from the gcc
+The version of all of them is `packages/base/VERSION`. On the host, `make packages` builds them from the gcc
 build into `out/packages`, and the disk image is assembled with `bpk -r` from those packages, with a copy
 of the repository in `/var/cache/bpk`. `make disk-update` refreshes programs in an existing image without
 touching its package database, so `bpk check` reports them as modified until `make disk-reset`. Inside Bishop:
 
 ```
-cd /usr/src/bishop/recipes
+cd /usr/src/bishop/packages/base
 sh build-all.sh /tmp/pk        # builds everything with tcc, then the packages and their index
 bpk -R /tmp/pk upgrade
 ```

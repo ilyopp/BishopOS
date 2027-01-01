@@ -1,0 +1,8 @@
+. "$RECIPE/../../gnome.sh"
+name=libxmlb
+version=0.3.30
+desc="Fast XML for AppStream"
+source="libxmlb-$version.tar.gz::https://github.com/hughsie/libxmlb/archive/refs/tags/$version.tar.gz"
+sha256sums="42bccefed2c210fd6161485bdc0c76574d1c8d24e397f21cf29ff25003e8026a"
+options="-Dgtkdoc=false -Dintrospection=false -Dtests=false -Dcli=false"
+needs xz zstd

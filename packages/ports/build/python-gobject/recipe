@@ -1,0 +1,9 @@
+. "$RECIPE/../../common.sh"
+name=python-gobject
+version=3.58.2
+desc="GLib for Python"
+depends="python glib glib-gir gobject-introspection-typelibs libffi"
+makedepends="binutils gcc gnumake linux-headers glibc-dev meson ninja pkgconf python glib-dev glib-gir-dev libffi-dev"
+source="https://download.gnome.org/sources/pygobject/3.58/pygobject-$version.tar.gz"
+sha256sums="8247a76cf09b259e604d2d57320aecd5f4e904c20ce85604030f8678e3ea49e9"
+options="-Dpycairo=disabled -Dtests=false"

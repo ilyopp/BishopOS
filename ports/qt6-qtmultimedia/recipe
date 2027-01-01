@@ -1,7 +1,0 @@
-. "$RECIPE/../qt.sh"
-name=qt6-qtmultimedia
-version=6.12.1
-desc="Qt 6: sound and video"
-sha256sums="5a125bc2bede8c6512296e0f3204a9922741fd144fcae7d4a66b3c007bb125e3"
-options="-DQT_FEATURE_gstreamer=OFF -DQT_FEATURE_ffmpeg=ON -DQT_FEATURE_pulseaudio=OFF"
-module qtmultimedia qt6-qtdeclarative qt6-qtshadertools ffmpeg pipewire libva mesa libxrandr

@@ -1,0 +1,11 @@
+. "$RECIPE/../../kde.sh"
+name=plasma-workspace
+version=6.8.4
+release=2
+desc="Heart of the Plasma desktop"
+from=plasma
+sha256sums="3e2038802b7317ffdd11d43282e92447dd8586bb564561b95e3273879d27f918"
+also="kactivitymanagerd kded kde-cli-tools kio-extras kirigami-addons milou plasma-integration dbus tzdata xdg-user-dirs"
+tools="plasma-wayland-protocols-dev"
+options="-DWITH_X11_SESSION=OFF -DGLIBC_LOCALE_PREGENERATED=ON -DGLIBC_LOCALE_GEN=OFF -DBUILD_CAMERAINDICATOR=OFF -DBUILD_GEOTIMEZONED=OFF"
+needs pipewire qt6-qtlocation qt6-qtpositioning qt6-qtdeclarative qt6-qtshadertools qt6-qtsvg qcoro karchive kauth kcoreaddons kcrash kdbusaddons kdeclarative kglobalaccel kguiaddons kholidays ki18n kiconthemes kidletime kitemmodels kcmutils kded kio knewstuff knotifications kpackage kparts prison krunner kstatusnotifieritem ksvg ktexteditor ktextwidgets kwallet kcolorscheme libplasma kwayland plasma-activities plasma-activities-stats libksysguard libkscreen layer-shell-qt qt6-qtwayland kirigami kirigami-addons kquickcharts dbus kwin kscreenlocker libcanberra zlib freetype fontconfig libx11 libxext libxfixes libxcb libxcrypt wayland eudev polkit-qt icu knighttime union xcb-util xcb-util-cursor xcb-util-image libxcursor libxtst libqalculate libxft libsm libice libxau libxrender

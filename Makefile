@@ -4,19 +4,19 @@ JOBS   := $(shell nproc)
 CC     := gcc
 CFLAGS := -Os -static -nostdlib -nostdinc -ffreestanding -fno-builtin \
           -fno-stack-protector -fno-pie -no-pie -fno-asynchronous-unwind-tables \
-          -ffunction-sections -fdata-sections -Wall -Wextra -Ilibc/include
+          -ffunction-sections -fdata-sections -Wall -Wextra -Isystem/libc/include
 LDFLAGS := -Wl,--gc-sections -s
 
-LIBC_SRC := $(wildcard libc/src/*.c)
-LIBC_ASM := libc/arch/x86_64/sigrestore.S libc/arch/x86_64/setjmp.S libc/arch/x86_64/x87.S libc/arch/x86_64/sha256ni.S libc/arch/x86_64/aesni.S
+LIBC_SRC := $(wildcard system/libc/src/*.c)
+LIBC_ASM := system/libc/arch/x86_64/sigrestore.S system/libc/arch/x86_64/setjmp.S system/libc/arch/x86_64/x87.S system/libc/arch/x86_64/sha256ni.S system/libc/arch/x86_64/aesni.S
 LIBC_OBJ := $(LIBC_SRC:%.c=build/%.o) $(LIBC_ASM:%.S=build/%.o)
-LIBC_HDR := $(shell find libc -name '*.h')
-CRT0     := build/libc/arch/x86_64/crt0.o
-BSH_SRC  := $(wildcard bsh/*.c)
-BPK_SRC  := $(wildcard bpk/*.c)
-include aliases.mk
+LIBC_HDR := $(shell find system/libc -name '*.h')
+CRT0     := build/system/libc/arch/x86_64/crt0.o
+BSH_SRC  := $(wildcard system/bsh/*.c)
+BPK_SRC  := $(wildcard system/bpk/*.c)
+include system/aliases.mk
 
-CMDS     := $(basename $(notdir $(wildcard cmd/*.c)))
+CMDS     := $(basename $(notdir $(wildcard system/cmd/*.c)))
 BOOT    := build/boot
 BOOTBIN := $(BOOT)/bishop-boot.efi $(BOOT)/mbr.bin $(BOOT)/bios.bin
 BOOTCC  := gcc -Os -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-asynchronous-unwind-tables -fno-ident \
@@ -26,7 +26,7 @@ FIRMWARE ?= /usr/lib/firmware
 LIVEESP  = EFI/BOOT/BOOTX64.EFI $(BOOT)/bishop-boot.efi EFI/BISHOP/KERNEL.EFI $(UKDIR)/arch/x86/boot/bzImage EFI/BISHOP/BOOT.CFG boot/live.cfg EFI/BISHOP/BACKDROP build/backdrop
 
 BINS     := build/rootfs/init build/rootfs/sbin/init build/rootfs/bin/bsh build/rootfs/bin/bpk $(CMDS:%=build/rootfs/bin/%) $(alias_names:%=build/rootfs/bin/%)
-TCC_SRC  := $(wildcard tcc/*.c tcc/*.h) tcc/config.h
+TCC_SRC  := $(wildcard system/tcc/*.c system/tcc/*.h) system/tcc/config.h
 SYSROOT  := $(CURDIR)/build/sysroot
 TCCDEFS  := -DONE_SOURCE=1 -w -fno-strict-aliasing
 TCC_RT   := libtcc1 alloca va_list builtin atomic stdatomic dsohandle runmain
@@ -48,9 +48,9 @@ $(KDIR)/Makefile: build/linux-$(KVER).tar.xz
 	tar -C build -xf $<
 	touch $@
 
-$(KDIR)/.config: $(KDIR)/Makefile kernel/bishop.config
+$(KDIR)/.config: $(KDIR)/Makefile boot/bishop.config
 	$(MAKE) -C $(KDIR) tinyconfig
-	cd $(KDIR) && scripts/kconfig/merge_config.sh -m .config ../../kernel/bishop.config
+	cd $(KDIR) && scripts/kconfig/merge_config.sh -m .config ../../boot/bishop.config
 	$(MAKE) -C $(KDIR) olddefconfig
 
 out/bzImage: $(KDIR)/.config
@@ -70,59 +70,59 @@ out/libc.a: $(LIBC_OBJ)
 	mkdir -p out
 	ar rcs $@ $^
 
-build/rootfs/init: init/boot.c init/early.h init/screen.h $(CRT0) out/libc.a $(LIBC_HDR)
+build/rootfs/init: system/init/boot.c system/init/early.h system/init/screen.h $(CRT0) out/libc.a $(LIBC_HDR)
 	$(LINK)
 
-build/rootfs/sbin/init: init/init.c init/early.h $(CRT0) out/libc.a $(LIBC_HDR)
+build/rootfs/sbin/init: system/init/init.c system/init/early.h $(CRT0) out/libc.a $(LIBC_HDR)
 	$(LINK)
 
-build/rootfs/bin/bsh: $(BSH_SRC) bsh/bsh.h $(CRT0) out/libc.a $(LIBC_HDR)
+build/rootfs/bin/bsh: $(BSH_SRC) system/bsh/bsh.h $(CRT0) out/libc.a $(LIBC_HDR)
 	mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) $(LDFLAGS) $(CRT0) $(BSH_SRC) out/libc.a -lgcc -o $@
 	for c in test [ printf pwd; do ln -sf bsh $(dir $@)$$c; done
 
-build/rootfs/bin/bpk: $(BPK_SRC) bpk/bpk.h bpk/source.h $(CRT0) out/libc.a $(LIBC_HDR)
+build/rootfs/bin/bpk: $(BPK_SRC) system/bpk/bpk.h system/bpk/source.h $(CRT0) out/libc.a $(LIBC_HDR)
 	mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) $(LDFLAGS) $(CRT0) $(BPK_SRC) out/libc.a -lgcc -o $@
 
 build/rootfs/bin/gzip build/rootfs/bin/xz build/rootfs/bin/zstd build/rootfs/bin/bzip2 build/rootfs/bin/sha256sum: CFLAGS += -O2
 
-build/libc/src/aes.o build/libc/src/pk.o build/libc/src/curve25519.o build/libc/src/chacha.o build/libc/src/sha512.o build/libc/src/hash.o: CFLAGS += -O2
+build/system/libc/src/aes.o build/system/libc/src/pk.o build/system/libc/src/curve25519.o build/system/libc/src/chacha.o build/system/libc/src/sha512.o build/system/libc/src/hash.o: CFLAGS += -O2
 
 $(call alias_rules,build/rootfs/bin)
 
-build/rootfs/bin/gzip build/rootfs/bin/xz build/rootfs/bin/zstd: cmd/unpack.h
+build/rootfs/bin/gzip build/rootfs/bin/xz build/rootfs/bin/zstd: system/cmd/unpack.h
 
-build/rootfs/bin/login: init/screen.h init/ui.h init/greet.h init/logind.h
+build/rootfs/bin/login: system/init/screen.h system/init/ui.h system/init/greet.h system/init/logind.h
 
-build/rootfs/bin/%: cmd/%.c $(CRT0) out/libc.a $(LIBC_HDR)
+build/rootfs/bin/%: system/cmd/%.c $(CRT0) out/libc.a $(LIBC_HDR)
 	$(LINK)
 
-build/crt/%.o: libc/arch/x86_64/%.S
+build/crt/%.o: system/libc/arch/x86_64/%.S
 	mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 build/tcc-cross: $(TCC_SRC) $(CRT0) out/libc.a
 	$(CC) $(CFLAGS) $(TCCDEFS) -DCONFIG_SYSROOT='"$(SYSROOT)"' -DCONFIG_TCCDIR='"$(SYSROOT)/usr/lib/tcc"' \
-		$(LDFLAGS) $(CRT0) tcc/tcc.c out/libc.a -lgcc -o $@
+		$(LDFLAGS) $(CRT0) system/tcc/tcc.c out/libc.a -lgcc -o $@
 
 build/usr/bin/tcc: $(TCC_SRC) $(CRT0) out/libc.a
 	mkdir -p $(dir $@)
-	$(CC) $(CFLAGS) $(TCCDEFS) $(LDFLAGS) $(CRT0) tcc/tcc.c out/libc.a -lgcc -o $@
+	$(CC) $(CFLAGS) $(TCCDEFS) $(LDFLAGS) $(CRT0) system/tcc/tcc.c out/libc.a -lgcc -o $@
 
-$(SYSROOT)/.stamp: out/libc.a $(CRT0) build/crt/crti.o build/crt/crtn.o $(LIBC_HDR) $(wildcard tcc/include/*.h)
+$(SYSROOT)/.stamp: out/libc.a $(CRT0) build/crt/crti.o build/crt/crtn.o $(LIBC_HDR) $(wildcard system/tcc/include/*.h)
 	rm -rf $(SYSROOT)
 	mkdir -p $(SYSROOT)/usr/lib/tcc $(SYSROOT)/usr/lib/bishop
-	cp -r libc/include $(SYSROOT)/usr/lib/bishop/include
-	cp -r tcc/include $(SYSROOT)/usr/lib/tcc/include
+	cp -r system/libc/include $(SYSROOT)/usr/lib/bishop/include
+	cp -r system/tcc/include $(SYSROOT)/usr/lib/tcc/include
 	cp out/libc.a build/crt/crti.o build/crt/crtn.o $(SYSROOT)/usr/lib/bishop/
 	cp $(CRT0) $(SYSROOT)/usr/lib/bishop/crt1.o
 	touch $@
 
-$(SYSROOT)/usr/lib/tcc/libtcc1.a: build/tcc-cross $(SYSROOT)/.stamp $(wildcard tcc/lib/*)
+$(SYSROOT)/usr/lib/tcc/libtcc1.a: build/tcc-cross $(SYSROOT)/.stamp $(wildcard system/tcc/lib/*)
 	rm -rf build/tccrt && mkdir -p build/tccrt
 	for f in $(TCC_RT); do \
-		src=tcc/lib/$$f.c; [ -f $$src ] || src=tcc/lib/$$f.S; \
+		src=system/tcc/lib/$$f.c; [ -f $$src ] || src=system/tcc/lib/$$f.S; \
 		build/tcc-cross -c $$src -o build/tccrt/$$f.o || exit 1; \
 	done
 	mv build/tccrt/runmain.o $(SYSROOT)/usr/lib/tcc/runmain.o
@@ -135,7 +135,7 @@ TB_OBJ := $(LIBC_OBJ:build/%=$(TB)/%)
 
 $(TB)/%.o: %.c $(LIBC_HDR) build/tcc-cross
 	mkdir -p $(dir $@)
-	build/tcc-cross -Ilibc/include -c $< -o $@
+	build/tcc-cross -Isystem/libc/include -c $< -o $@
 
 $(TB)/%.o: %.S build/tcc-cross
 	mkdir -p $(dir $@)
@@ -144,18 +144,18 @@ $(TB)/%.o: %.S build/tcc-cross
 $(TB)/libc.a: $(TB_OBJ)
 	build/tcc-cross -ar rcs $@.new $^ && mv $@.new $@
 
-test-tcc: sysroot $(TB)/libc.a $(TB)/libc/arch/x86_64/crt0.o
+test-tcc: sysroot $(TB)/libc.a $(TB)/system/libc/arch/x86_64/crt0.o
 	mkdir -p $(TB)/bin $(TB)/sbin
 	ln -sf bsh $(TB)/bin/sh
 	for c in test [ printf pwd; do ln -sf bsh $(TB)/bin/$$c; done
-	cp $(TB)/libc/arch/x86_64/crt0.o $(TB)/crt0.o
-	build/tcc-cross -nostdlib -Ilibc/include $(TB)/crt0.o $(BSH_SRC) $(TB)/libc.a $(SYSROOT)/usr/lib/tcc/libtcc1.a -o $(TB)/bin/bsh
-	build/tcc-cross -nostdlib -Ilibc/include $(TB)/crt0.o $(BPK_SRC) $(TB)/libc.a $(SYSROOT)/usr/lib/tcc/libtcc1.a -o $(TB)/bin/bpk
-	for c in $(CMDS); do build/tcc-cross -nostdlib -Ilibc/include $(TB)/crt0.o cmd/$$c.c $(TB)/libc.a $(SYSROOT)/usr/lib/tcc/libtcc1.a -o $(TB)/bin/$$c || exit 1; done
+	cp $(TB)/system/libc/arch/x86_64/crt0.o $(TB)/crt0.o
+	build/tcc-cross -nostdlib -Isystem/libc/include $(TB)/crt0.o $(BSH_SRC) $(TB)/libc.a $(SYSROOT)/usr/lib/tcc/libtcc1.a -o $(TB)/bin/bsh
+	build/tcc-cross -nostdlib -Isystem/libc/include $(TB)/crt0.o $(BPK_SRC) $(TB)/libc.a $(SYSROOT)/usr/lib/tcc/libtcc1.a -o $(TB)/bin/bpk
+	for c in $(CMDS); do build/tcc-cross -nostdlib -Isystem/libc/include $(TB)/crt0.o system/cmd/$$c.c $(TB)/libc.a $(SYSROOT)/usr/lib/tcc/libtcc1.a -o $(TB)/bin/$$c || exit 1; done
 	for a in $(ALIASES); do ln -sf $${a#*:} $(TB)/bin/$${a%:*}; done
-	build/tcc-cross -nostdlib -Ilibc/include $(TB)/crt0.o init/init.c $(TB)/libc.a $(SYSROOT)/usr/lib/tcc/libtcc1.a -o $(TB)/sbin/init
-	build/tcc-cross -nostdlib -Ilibc/include $(TB)/crt0.o init/boot.c $(TB)/libc.a $(SYSROOT)/usr/lib/tcc/libtcc1.a -o $(TB)/init
-	LIBC_CC="$(CURDIR)/build/tcc-cross -nostdlib -w -I$(CURDIR)/libc/include $(CURDIR)/$(TB)/crt0.o" \
+	build/tcc-cross -nostdlib -Isystem/libc/include $(TB)/crt0.o system/init/init.c $(TB)/libc.a $(SYSROOT)/usr/lib/tcc/libtcc1.a -o $(TB)/sbin/init
+	build/tcc-cross -nostdlib -Isystem/libc/include $(TB)/crt0.o system/init/boot.c $(TB)/libc.a $(SYSROOT)/usr/lib/tcc/libtcc1.a -o $(TB)/init
+	LIBC_CC="$(CURDIR)/build/tcc-cross -nostdlib -w -I$(CURDIR)/system/libc/include $(CURDIR)/$(TB)/crt0.o" \
 	LIBC_LIBS="$(CURDIR)/$(TB)/libc.a $(SYSROOT)/usr/lib/tcc/libtcc1.a" BIN=$(CURDIR)/$(TB)/bin sh tests/run.sh
 
 build/backdrop: branding/wallpaper.c
@@ -188,7 +188,8 @@ STAGE     := build/stage
 UKDIR     := build/linux-usb
 PKGDIR    := out/packages
 PACKAGES  := filesystem libc bsh utils make bpk bedit tcc init bishop-src ca-certificates bpk-keys tzdata firmware
-SRC_TREE  := $(sort $(shell find libc bsh cmd init boot tests recipes tcc/lib tcc/include -type f) $(TCC_SRC) $(wildcard tcc/*.def) native.mk aliases.mk LICENSE README.md)
+OURS      := libc bsh cmd bpk init tcc/lib tcc/include
+SRC_TREE  := $(sort $(shell find $(OURS:%=system/%) boot tests packages/base -type f) $(TCC_SRC) $(wildcard system/tcc/*.def) native.mk system/aliases.mk LICENSE README.md)
 OURPATH   := PATH=$(CURDIR)/build/rootfs/bin:$(PATH)
 
 $(STAGE)/.stamp: $(BINS) $(BOOTBIN) build/usr/bin/tcc $(SYSROOT)/usr/lib/tcc/libtcc1.a $(SRC_TREE) $(UKDIR)/arch/x86/boot/bzImage
@@ -210,13 +211,13 @@ $(STAGE)/.stamp: $(BINS) $(BOOTBIN) build/usr/bin/tcc $(SYSROOT)/usr/lib/tcc/lib
 $(PKGDIR)/INDEX: $(STAGE)/.stamp
 	ln -sf bsh build/rootfs/bin/sh
 	rm -rf $(PKGDIR)
-	BISHOP_TREE=$(CURDIR)/$(STAGE) $(OURPATH) bsh recipes/build-all.sh $(PKGDIR)
+	BISHOP_TREE=$(CURDIR)/$(STAGE) $(OURPATH) bsh packages/base/build-all.sh $(PKGDIR)
 
 packages: $(PKGDIR)/INDEX
 
 KEY          ?= $(HOME)/.config/bishop/repo.key
 UNPUBLISHED  ?= rust
-RELEASE_REPO ?= $(shell sed -n 's|^https://github.com/\([^/]*/[^/]*\)/releases/.*|\1|p' recipes/REPO)
+RELEASE_REPO ?= $(shell sed -n 's|^https://github.com/\([^/]*/[^/]*\)/releases/.*|\1|p' packages/base/REPO)
 
 SOURCE_REPO  ?= ilyopp/BishopOS
 OVMF         ?= /usr/share/edk2/x64
@@ -229,8 +230,8 @@ bootcheck = cp $(OVMF)/OVMF_VARS.4m.fd out/vars.fd && QRUN_BOOT=disk QRUN_DEVICE
 	timeout 300 python3 tools/qrun.py tools/bootcheck.txt | tr -d '\r' | grep -qx BOOT-OK || { echo "$(2) does not boot"; exit 1; }
 
 dist: $(PKGDIR)/INDEX
-	@v=$$(cat recipes/VERSION); for r in $(RELEASE_REPO) $(SOURCE_REPO); do \
-		if gh release view "v$$v" -R $$r > /dev/null 2>&1; then echo "v$$v is already published in $$r: raise recipes/VERSION"; exit 1; fi; done
+	@v=$$(cat packages/base/VERSION); for r in $(RELEASE_REPO) $(SOURCE_REPO); do \
+		if gh release view "v$$v" -R $$r > /dev/null 2>&1; then echo "v$$v is already published in $$r: raise packages/base/VERSION"; exit 1; fi; done
 	@git diff --quiet HEAD && git fetch -q && [ "$$(git rev-parse HEAD)" = "$$(git rev-parse @{u})" ] || { echo "commit and push first"; exit 1; }
 	$(MAKE) test
 	rm -f build/release-root.img
@@ -247,12 +248,12 @@ dist: $(PKGDIR)/INDEX
 	for p in $(UNPUBLISHED); do rm -f out/release/$$p-[0-9]*.bpk; done
 	build/rootfs/bin/bpk index out/release
 	build/rootfs/bin/bpk sign $(KEY) out/release
-	v=$$(cat recipes/VERSION); cp $(ISO) $(DIST)/bishop-$$v-x86_64.iso && \
+	v=$$(cat packages/base/VERSION); cp $(ISO) $(DIST)/bishop-$$v-x86_64.iso && \
 		xz -T0 -6 -c $(USB) > $(DIST)/bishop-$$v-x86_64.img.xz && \
 		git archive --prefix=bishop-$$v/ HEAD | xz -T0 -6 > $(DIST)/bishop-$$v-src.tar.xz && \
 		(cd $(DIST) && sha256sum bishop-* > SHA256SUMS)
 	build/rootfs/bin/bpk sign $(KEY) $(DIST)/SHA256SUMS
-	v=$$(cat recipes/VERSION); git fetch -q --tags; prev=$$(git tag --sort=-v:refname | head -1); \
+	v=$$(cat packages/base/VERSION); git fetch -q --tags; prev=$$(git tag --sort=-v:refname | head -1); \
 		{ echo "Bishop OS $$v."; echo; echo "- \`bishop-$$v-x86_64.iso\`: start it from a DVD, a virtual machine or a USB stick (dd), try Bishop, then install it with \`bishop-install\`."; \
 		  echo "- \`bishop-$$v-x86_64.img.xz\`: the USB stick image (\`xz -d\`, then dd)."; \
 		  echo "- \`SHA256SUMS\` and its signature: \`sha256sum -c SHA256SUMS\`, and on Bishop \`bpk verify SHA256SUMS\`."; \
@@ -262,10 +263,10 @@ dist: $(PKGDIR)/INDEX
 
 release:
 	@[ "$$(cat out/dist.commit)" = "$$(git rev-parse HEAD)" ] || { echo "run make dist first"; exit 1; }
-	v=$$(cat recipes/VERSION); gh release create "v$$v" -R $(RELEASE_REPO) --title "Bishop OS $$v" \
+	v=$$(cat packages/base/VERSION); gh release create "v$$v" -R $(RELEASE_REPO) --title "Bishop OS $$v" \
 		--notes "Packages of Bishop OS $$v. Installed systems get them with: bpk upgrade" \
 		out/release/*.bpk out/release/INDEX out/release/INDEX.sig
-	v=$$(cat recipes/VERSION); gh release create "v$$v" -R $(SOURCE_REPO) --target "$$(git rev-parse HEAD)" \
+	v=$$(cat packages/base/VERSION); gh release create "v$$v" -R $(SOURCE_REPO) --target "$$(git rev-parse HEAD)" \
 		--title "Bishop OS $$v" --notes-file out/notes.md $(DIST)/*
 
 $(DISKROOT).tar: $(PKGDIR)/INDEX
@@ -380,7 +381,7 @@ $(ISO): $(UKDIR)/arch/x86/boot/bzImage $(DISKROOT).tar tools/mkfat.py $(BOOTBIN)
 	mv $@.new $@
 
 clean:
-	rm -rf out build/libc build/init build/rootfs build/boot
+	rm -rf out build/system build/rootfs build/boot
 
 distclean:
 	rm -rf out build

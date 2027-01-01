@@ -1,0 +1,8 @@
+. "$RECIPE/../../kde.sh"
+name=libkscreen
+version=6.8.4
+desc="Screens and their settings"
+from=plasma
+sha256sums="e30322e2260f2d261aac6e52ed2178a6d252e193aa644f94d68819e3ba46e613"
+tools="plasma-wayland-protocols-dev"
+needs wayland

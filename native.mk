@@ -1,13 +1,13 @@
 CC       = tcc
-CFLAGS   = -Ilibc/include
+CFLAGS   = -Isystem/libc/include
 O        = out
-LIBC_SRC = $(wildcard libc/src/*.c)
-LIBC_ASM = libc/arch/x86_64/sigrestore.S libc/arch/x86_64/setjmp.S libc/arch/x86_64/x87.S libc/arch/x86_64/sha256ni.S libc/arch/x86_64/aesni.S
+LIBC_SRC = $(wildcard system/libc/src/*.c)
+LIBC_ASM = system/libc/arch/x86_64/sigrestore.S system/libc/arch/x86_64/setjmp.S system/libc/arch/x86_64/x87.S system/libc/arch/x86_64/sha256ni.S system/libc/arch/x86_64/aesni.S
 LIBC_OBJ = $(patsubst %,$(O)/%.o,$(basename $(LIBC_SRC) $(LIBC_ASM)))
 
-include aliases.mk
+include system/aliases.mk
 
-CMDS     = $(basename $(notdir $(wildcard cmd/*.c)))
+CMDS     = $(basename $(notdir $(wildcard system/cmd/*.c)))
 CRT0     = $(O)/crt0.o
 RT       = $(O)/libtcc1.a
 TCC_RT   = libtcc1 alloca va_list builtin atomic stdatomic dsohandle
@@ -25,7 +25,7 @@ $(O)/bin/sh: $(O)/bin/bsh
 
 $(call alias_rules,$(O)/bin)
 
-$(O)/%.o: %.c $(wildcard libc/include/*.h libc/include/*/*.h)
+$(O)/%.o: %.c $(wildcard system/libc/include/*.h system/libc/include/*/*.h)
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) -c $< -o $@
 
@@ -36,59 +36,61 @@ $(O)/%.o: %.S
 $(O)/libc.a: $(LIBC_OBJ)
 	$(CC) -ar rcs $@ $^
 
-$(CRT0): libc/arch/x86_64/crt0.S
+$(CRT0): system/libc/arch/x86_64/crt0.S
 	@mkdir -p $(@D)
 	$(CC) -c $< -o $@
 
-$(RT): $(foreach f,$(TCC_RT),$(wildcard tcc/lib/$(f).c tcc/lib/$(f).S))
+$(RT): $(foreach f,$(TCC_RT),$(wildcard system/tcc/lib/$(f).c system/tcc/lib/$(f).S))
 	@mkdir -p $(O)/rt
 	for f in $^; do $(CC) -c $$f -o $(O)/rt/$$(basename $$f).o || exit 1; done
 	$(CC) -ar rcs $@ $(O)/rt/*.o
 
-$(O)/bin/bsh: $(wildcard bsh/*.c) bsh/bsh.h $(CRT0) $(LIBS)
+$(O)/bin/bsh: $(wildcard system/bsh/*.c) system/bsh/bsh.h $(CRT0) $(LIBS)
 	@mkdir -p $(@D)
-	$(LINK) $(wildcard bsh/*.c) $(LIBS) -o $@
+	$(LINK) $(wildcard system/bsh/*.c) $(LIBS) -o $@
 	for c in test [ printf pwd; do ln -sf bsh $(@D)/$$c; done
 
-$(O)/bin/bpk: $(wildcard bpk/*.c) bpk/bpk.h bpk/source.h $(CRT0) $(LIBS)
+$(O)/bin/bpk: $(wildcard system/bpk/*.c) system/bpk/bpk.h system/bpk/source.h $(CRT0) $(LIBS)
 	@mkdir -p $(@D)
-	$(LINK) $(wildcard bpk/*.c) $(LIBS) -o $@
+	$(LINK) $(wildcard system/bpk/*.c) $(LIBS) -o $@
 
-$(O)/bin/%: cmd/%.c $(CRT0) $(LIBS)
-	@mkdir -p $(@D)
-	$(LINK) $< $(LIBS) -o $@
-
-$(O)/sbin/init: init/init.c $(CRT0) $(LIBS)
+$(O)/bin/%: system/cmd/%.c $(CRT0) $(LIBS)
 	@mkdir -p $(@D)
 	$(LINK) $< $(LIBS) -o $@
 
-$(O)/init: init/boot.c $(CRT0) $(LIBS)
+$(O)/sbin/init: system/init/init.c $(CRT0) $(LIBS)
+	@mkdir -p $(@D)
 	$(LINK) $< $(LIBS) -o $@
 
-$(O)/tcc: $(wildcard tcc/*.c tcc/*.h tcc/*.def) $(CRT0) $(LIBS)
-	$(LINK) -DONE_SOURCE=1 -w -fno-strict-aliasing tcc/tcc.c $(LIBS) -o $@
+$(O)/init: system/init/boot.c $(CRT0) $(LIBS)
+	$(LINK) $< $(LIBS) -o $@
 
-$(O)/crti.o $(O)/crtn.o: $(O)/%.o: libc/arch/x86_64/%.S
+$(O)/tcc: $(wildcard system/tcc/*.c system/tcc/*.h system/tcc/*.def) $(CRT0) $(LIBS)
+	$(LINK) -DONE_SOURCE=1 -w -fno-strict-aliasing system/tcc/tcc.c $(LIBS) -o $@
+
+$(O)/crti.o $(O)/crtn.o: $(O)/%.o: system/libc/arch/x86_64/%.S
 	$(CC) -c $< -o $@
 
-$(O)/runmain.o: tcc/lib/runmain.c
+$(O)/runmain.o: system/tcc/lib/runmain.c
 	$(CC) -c $< -o $@
 
 test: all
-	LIBC_CC="$(CC) -nostdlib -w -I$(abspath libc/include) $(abspath $(CRT0))" \
+	LIBC_CC="$(CC) -nostdlib -w -I$(abspath system/libc/include) $(abspath $(CRT0))" \
 	LIBC_LIBS="$(abspath $(LIBS))" BIN=$(abspath $(O)/bin) sh tests/run.sh
 
 install: all $(O)/crti.o $(O)/crtn.o $(O)/runmain.o
 	mkdir -p $(DESTDIR)/bin $(DESTDIR)/sbin $(DESTDIR)/usr/bin $(DESTDIR)/usr/lib/bishop/include $(DESTDIR)/usr/lib/tcc/include
-	mkdir -p $(DESTDIR)/usr/src/bishop/tcc
+	mkdir -p $(DESTDIR)/usr/src/bishop/system/tcc $(DESTDIR)/usr/src/bishop/packages
 	cp -a $(O)/bin/* $(DESTDIR)/bin/
 	cp $(O)/sbin/init $(DESTDIR)/sbin/init
 	cp $(O)/tcc $(DESTDIR)/usr/bin/tcc
 	ln -sf tcc $(DESTDIR)/usr/bin/cc
-	cp -a libc/include/* $(DESTDIR)/usr/lib/bishop/include/
+	cp -a system/libc/include/* $(DESTDIR)/usr/lib/bishop/include/
 	cp $(O)/libc.a $(O)/crti.o $(O)/crtn.o $(DESTDIR)/usr/lib/bishop/
 	cp $(CRT0) $(DESTDIR)/usr/lib/bishop/crt1.o
 	cp $(RT) $(O)/runmain.o $(DESTDIR)/usr/lib/tcc/
-	cp -a tcc/include/* $(DESTDIR)/usr/lib/tcc/include/
-	cp -a libc bsh bpk cmd init tests recipes native.mk aliases.mk $(DESTDIR)/usr/src/bishop/
-	cp -a $(wildcard tcc/*.c tcc/*.h tcc/*.def) tcc/lib tcc/include $(DESTDIR)/usr/src/bishop/tcc/
+	cp -a system/tcc/include/* $(DESTDIR)/usr/lib/tcc/include/
+	cp -a system/libc system/bsh system/bpk system/cmd system/init system/aliases.mk $(DESTDIR)/usr/src/bishop/system/
+	cp -a $(wildcard system/tcc/*.c system/tcc/*.h system/tcc/*.def) system/tcc/lib system/tcc/include $(DESTDIR)/usr/src/bishop/system/tcc/
+	cp -a packages/base $(DESTDIR)/usr/src/bishop/packages/
+	cp -a boot tests native.mk LICENSE README.md $(DESTDIR)/usr/src/bishop/

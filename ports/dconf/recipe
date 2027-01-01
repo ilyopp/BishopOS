@@ -1,8 +1,0 @@
-. "$RECIPE/../gnome.sh"
-name=dconf
-version=51.0
-desc="Keeps the settings of GNOME"
-source="https://download.gnome.org/sources/dconf/51/dconf-$version.tar.xz"
-sha256sums="e65c1b7867f836faad9f9ee04acf5c5a6cae2bbc784833fe093207e0cb590248"
-options="-Dbash_completion=false -Dman=false -Dvapi=false"
-needs dbus

@@ -1,9 +1,0 @@
-. "$RECIPE/../common.sh"
-name=libxft
-version=2.3.9
-desc="Draws fonts on X11"
-depends="fontconfig freetype libx11 libxrender"
-makedepends="binutils gcc gnumake linux-headers glibc-dev meson ninja pkgconf xorgproto fontconfig-dev freetype-dev libx11-dev libxrender-dev"
-devdepends="fontconfig-dev freetype-dev libx11-dev libxrender-dev"
-source="https://www.x.org/releases/individual/lib/libXft-$version.tar.xz"
-sha256sums="60a25b78945ed6932635b3bb1899a517d31df7456e69867ffba27f89ff3976f5"

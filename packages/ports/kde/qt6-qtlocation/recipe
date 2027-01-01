@@ -1,0 +1,6 @@
+. "$RECIPE/../../qt.sh"
+name=qt6-qtlocation
+version=6.12.1
+desc="Qt 6: maps"
+sha256sums="2bf9c9f48550412b2d4d18f3fa7bacd9af9a236a88a1376dc5741be2f6f9eb7b"
+module qtlocation qt6-qtdeclarative qt6-qtpositioning qt6-qtshadertools

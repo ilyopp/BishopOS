@@ -1,0 +1,14 @@
+. "$RECIPE/../../gnome.sh"
+name=ibus
+version=1.5.35
+desc="Input methods"
+source="https://github.com/ibus/ibus/releases/download/$version/ibus-$version.tar.gz"
+sha256sums="a4fe45deae5d751a3587a81deebe59e17962286f71af41675894fa2ab96f59f4"
+options="--disable-tests --disable-gtk2 --disable-gtk3 --disable-gtk4 --disable-dbus-python-check --disable-wayland --disable-xim --disable-setup --disable-ui --disable-libnotify --disable-emoji-dict --disable-unicode-dict --disable-systemd-services --enable-dconf --disable-memconf --enable-introspection=yes --enable-vala=no --disable-gtk-doc --disable-appindicator --disable-python-library"
+with="configure"
+also="iso-codes"
+tools="iso-codes xkeyboard-config"
+needs dbus dconf
+prepare() {
+	sed -i '/^\ttools \\$/d' Makefile.in
+}

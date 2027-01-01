@@ -1,0 +1,8 @@
+. "$RECIPE/../../gnome.sh"
+name=libseccomp
+version=2.6.2
+desc="Limits what a program may ask the kernel"
+source="https://github.com/seccomp/libseccomp/releases/download/v$version/libseccomp-$version.tar.gz"
+sha256sums="6b845d352c6d7887d8d134c43d86850d40f5dcee11ad1675c18197ae4d869d42"
+tools="gperf"
+needs

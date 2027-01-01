@@ -19,7 +19,7 @@ jobs:
           APORTS: /home/runner/aports
         run: |
           git clone -q --depth 1 https://github.com/alpinelinux/aports.git "$APORTS"
-          python3 ports/check.py | tee report.md >> "$GITHUB_STEP_SUMMARY"
+          python3 packages/ports/check.py | tee report.md >> "$GITHUB_STEP_SUMMARY"
           title="Ports to update"
           number=$(gh issue list --state open --search "$title in:title" --json number,title --jq "map(select(.title == \"$title\"))[0].number // empty")
           if grep -q '^## ' report.md; then

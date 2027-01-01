@@ -1,0 +1,22 @@
+. "$RECIPE/../../common.sh"
+name=desktop-base
+version=1.5
+desc="What a light desktop needs on Bishop: notifications, files, a terminal and keys, without any look"
+depends="desktop-session librsvg mako foot wl-clipboard libx11 thunar swayimg mpv libarchive"
+source="services keys archive mimeapps.list desktop-extract.desktop desktop-edit.desktop"
+sha256sums="SKIP SKIP SKIP SKIP SKIP SKIP"
+backup="etc/xdg/mimeapps.list"
+split=
+build() { :; }
+package() {
+	cd "$SRC"
+	for f in services keys archive; do
+		install -Dm 755 $f "$PKG/usr/lib/desktop-base/$f"
+	done
+	ln -s ../desktop-session/session "$PKG/usr/lib/desktop-base/session"
+	install -Dm 644 mimeapps.list "$PKG/etc/xdg/mimeapps.list"
+	for f in desktop-extract desktop-edit; do
+		install -Dm 644 $f.desktop "$PKG/usr/share/applications/$f.desktop"
+	done
+}
+finish() { :; }

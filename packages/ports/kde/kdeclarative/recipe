@@ -1,0 +1,6 @@
+. "$RECIPE/../../kde.sh"
+name=kdeclarative
+version=6.32.0
+desc="QML helpers of KDE"
+sha256sums="9e187056b3e1d49ecde29b30e4a4f5f2633639b622dd596369eac86c45c7f167"
+needs qt6-qtdeclarative ki18n kconfig kguiaddons kglobalaccel kwidgetsaddons

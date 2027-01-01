@@ -1,7 +1,0 @@
-. "$RECIPE/../kde.sh"
-name=kmenuedit
-version=6.8.4
-desc="Edits the menu of Plasma"
-from=plasma
-sha256sums="8610301bdbb5701478d3ebcf5d01e76360a4848c66122729a5b7ac4e235e6599"
-needs ki18n kxmlgui kdbusaddons kiconthemes kio kitemviews sonnet kglobalaccel kwindowsystem kcrash

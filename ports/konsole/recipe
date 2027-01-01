@@ -1,8 +1,0 @@
-. "$RECIPE/../kde.sh"
-name=konsole
-version=26.08.3
-desc="Terminal, by KDE"
-from=apps
-sha256sums="3189d1d048300fbe0628eab001b8ea11bfd6fe4fb6c0bbabc7c5aa0461dad430"
-options="-DWITH_LIBSSH=OFF -DENABLE_PLUGIN_SSHMANAGER=OFF"
-needs qt6-qtmultimedia kbookmarks kconfig kconfigwidgets kcoreaddons kcrash kguiaddons ki18n kiconthemes kio knewstuff knotifications knotifyconfig kparts kservice ktextwidgets kwidgetsaddons kwindowsystem kxmlgui kpty kdbusaddons kglobalaccel icu qcoro

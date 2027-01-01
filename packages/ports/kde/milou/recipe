@@ -1,0 +1,7 @@
+. "$RECIPE/../../kde.sh"
+name=milou
+version=6.8.4
+desc="Search results of Plasma"
+from=plasma
+sha256sums="92234f562f60a3020689ed23304efd9946fa0e44de5606c83051b5f5b76e0f17"
+needs qt6-qtdeclarative ki18n krunner ksvg kconfig libplasma

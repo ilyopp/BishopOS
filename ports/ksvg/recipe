@@ -1,6 +1,0 @@
-. "$RECIPE/../kde.sh"
-name=ksvg
-version=6.32.0
-desc="Themes drawn in SVG"
-sha256sums="8299498d46373a84811d29415f9e5a115f491bd7b5fa11c1648fc36ca9374ad6"
-needs qt6-qtdeclarative qt6-qtsvg karchive kconfig kcolorscheme kcoreaddons kguiaddons kirigami

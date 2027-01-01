@@ -1,0 +1,9 @@
+. "$RECIPE/../../common.sh"
+name=libqrencode
+version=4.1.1
+desc="Draws QR codes"
+depends="glibc"
+makedepends="binutils gcc gnumake linux-headers glibc-dev cmake ninja pkgconf"
+source="libqrencode-$version.tar.gz::https://github.com/fukuchi/libqrencode/archive/refs/tags/v$version.tar.gz"
+sha256sums="5385bc1b8c2f20f3b91d258bf8ccc8cf62023935df2d2676b5b67049f31a049c"
+cmake_options="-DWITH_TOOLS=NO -DWITHOUT_PNG=YES -DCMAKE_POLICY_VERSION_MINIMUM=3.5"

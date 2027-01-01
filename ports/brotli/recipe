@@ -1,9 +1,0 @@
-. "$RECIPE/../common.sh"
-name=brotli
-version=1.2.1
-desc="Brotli compression"
-depends="glibc"
-makedepends="binutils gcc gnumake linux-headers glibc-dev cmake ninja"
-source="https://github.com/google/brotli/archive/v$version/brotli-$version.tar.gz"
-sha256sums="98d35d11a78dc453aebb7d10c3748f3f73ff78c8267c0dc697b8631f67bf7e8f"
-cmake_options="-DBUILD_SHARED_LIBS=ON -DBROTLI_DISABLE_TESTS=ON"

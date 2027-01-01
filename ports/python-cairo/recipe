@@ -1,9 +1,0 @@
-. "$RECIPE/../common.sh"
-name=python-cairo
-version=1.28.0
-desc="Cairo for Python"
-depends="python cairo"
-makedepends="binutils gcc gnumake linux-headers glibc-dev meson ninja pkgconf python cairo-dev"
-source="https://github.com/pygobject/pycairo/releases/download/v$version/pycairo-$version.tar.gz"
-sha256sums="26ec5c6126781eb167089a123919f87baa2740da2cca9098be8b3a6b91cc5fbc"
-options="-Dtests=false"

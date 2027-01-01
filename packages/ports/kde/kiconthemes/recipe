@@ -1,0 +1,6 @@
+. "$RECIPE/../../kde.sh"
+name=kiconthemes
+version=6.32.0
+desc="Icon themes"
+sha256sums="1bd4fe3246af5527c136afc650703e5231b8b2de32ca1eac48fa310adece8db8"
+needs qt6-qtsvg qt6-qtdeclarative karchive ki18n kwidgetsaddons kcolorscheme breeze-icons

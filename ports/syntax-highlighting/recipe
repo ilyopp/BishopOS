@@ -1,7 +1,0 @@
-. "$RECIPE/../kde.sh"
-name=syntax-highlighting
-version=6.32.0
-desc="Colours source code"
-sha256sums="561d01001509299ad0578a02365e6bc714f2799724ac5980bc021c1ec2a44a67"
-tools="perl"
-needs qt6-qtdeclarative

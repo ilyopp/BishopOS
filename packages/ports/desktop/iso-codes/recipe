@@ -1,0 +1,8 @@
+. "$RECIPE/../../common.sh"
+name=iso-codes
+version=4.20.1
+desc="Names of countries and languages"
+makedepends="binutils gcc gnumake linux-headers glibc-dev meson ninja python gettext pkgconf"
+source="https://deb.debian.org/debian/pool/main/i/iso-codes/iso-codes_$version.orig.tar.xz"
+sha256sums="5d551f3ddb32548c4321e9011720fd97751af0107592f79ebffc939bd32f2268"
+split=

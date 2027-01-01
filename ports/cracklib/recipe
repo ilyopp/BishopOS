@@ -1,7 +1,0 @@
-. "$RECIPE/../gnome.sh"
-name=cracklib
-version=2.10.3
-desc="Knows weak passwords"
-source="https://github.com/cracklib/cracklib/releases/download/v$version/cracklib-$version.tar.xz"
-sha256sums="1d1b83676b5673051b9373e1ca0db81c1fa88faf9a195a3c1af984fd9c250d66"
-needs

@@ -1,9 +1,0 @@
-. "$RECIPE/../common.sh"
-name=hunspell
-version=1.7.3
-desc="Spell checker"
-depends="glibc gcc-libs"
-makedepends="binutils gcc gnumake linux-headers glibc-dev pkgconf"
-source="https://github.com/hunspell/hunspell/releases/download/v$version/hunspell-$version.tar.gz"
-sha256sums="433274dac0619cb00c2e18b43a3dd3a9d50da5b5613fa9b5c21781e35dd76bc1"
-options="--disable-nls"

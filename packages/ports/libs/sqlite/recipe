@@ -1,0 +1,12 @@
+. "$RECIPE/../../common.sh"
+name=sqlite
+version=3.55.0
+desc="Database in one file"
+depends="glibc readline"
+makedepends="binutils gcc gnumake linux-headers glibc-dev pkgconf readline-dev ncurses-dev"
+source="https://www.sqlite.org/2026/sqlite-autoconf-3550000.tar.gz"
+sha256sums="1d9c4569215c99f8e8e1c4a8aa405a89105de45bb1ce010a6bfba9dfa74049e8"
+conf() {
+	export CFLAGS="$CFLAGS -DSQLITE_ENABLE_COLUMN_METADATA -DSQLITE_SECURE_DELETE -DSQLITE_ENABLE_UNLOCK_NOTIFY -DSQLITE_ENABLE_DBSTAT_VTAB -DSQLITE_ENABLE_FTS3_PARENTHESIS"
+	./configure --prefix=/usr --disable-static --enable-threadsafe --enable-session --enable-fts4 --enable-fts5 --enable-rtree --soname=legacy
+}

@@ -1,7 +1,0 @@
-. "$RECIPE/../gnome.sh"
-name=libunistring
-version=1.4.2
-desc="Unicode text"
-source="https://ftp.gnu.org/gnu/libunistring/libunistring-$version.tar.xz"
-sha256sums="5b46e74377ed7409c5b75e7a96f95377b095623b689d8522620927964a41499c"
-needs

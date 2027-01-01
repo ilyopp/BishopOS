@@ -1,6 +1,0 @@
-. "$RECIPE/../qt.sh"
-name=qt6-qtshadertools
-version=6.12.1
-desc="Qt 6: effects computed by the graphics card"
-sha256sums="f8c5b9c91eca0927198918c537d1b4d515f96dc9a3b178a88a1ff1d2f85c7877"
-module qtshadertools 

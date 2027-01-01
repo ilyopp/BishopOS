@@ -1,0 +1,21 @@
+. "$RECIPE/../../common.sh"
+name=wifi-menu
+version=1.0
+release=2
+desc="Wi-Fi in the panel of KDE Plasma and GNOME"
+depends="utils"
+source="state metadata.json main.qml extension.json extension.js ../mitre/join"
+sha256sums="SKIP SKIP SKIP SKIP SKIP SKIP"
+split=
+build() { :; }
+package() {
+	cd "$SRC"
+	plasma=$PKG/usr/share/plasma/plasmoids/org.bishop.wifi gnome=$PKG/usr/share/gnome-shell/extensions/wifi@bishop
+	install -Dm 755 state "$PKG/usr/lib/wifi-menu/state"
+	install -Dm 755 join "$PKG/usr/lib/wifi-menu/join"
+	install -Dm 644 metadata.json "$plasma/metadata.json"
+	install -Dm 644 main.qml "$plasma/contents/ui/main.qml"
+	install -Dm 644 extension.json "$gnome/metadata.json"
+	install -Dm 644 extension.js "$gnome/extension.js"
+}
+finish() { :; }

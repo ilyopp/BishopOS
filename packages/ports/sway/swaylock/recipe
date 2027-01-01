@@ -1,0 +1,19 @@
+. "$RECIPE/../../common.sh"
+name=swaylock
+version=1.8.6
+release=7
+desc="Screen lock, drawn by Bishop"
+depends="wayland cairo libxkbcommon libxcrypt font-inter wallpaper"
+makedepends="binutils gcc gnumake linux-headers glibc-dev meson ninja pkgconf wayland wayland-dev wayland-protocols cairo-dev libxkbcommon-dev libxcrypt-dev"
+source="https://github.com/swaywm/swaylock/archive/v$version/swaylock-$version.tar.gz bishop.patch render.c ../../../../system/init/lock.h ../../../../system/init/greet.h ../../../../system/init/ui.h ../../../../system/init/screen.h"
+sha256sums="904376fd012bfff888d042606539c677d90e11f8beeeccc50a9fe387fc41a686 SKIP SKIP SKIP SKIP SKIP SKIP"
+options="-Dpam=disabled -Dgdk-pixbuf=disabled -Dman-pages=disabled"
+split=
+prepare() {
+	cp "$SRC/render.c" "$SRC/lock.h" "$SRC/greet.h" "$SRC/ui.h" "$SRC/screen.h" .
+}
+package() {
+	top
+	DESTDIR="$PKG" ninja -C build install
+	chmod 4755 "$PKG/usr/bin/swaylock"
+}

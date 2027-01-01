@@ -1,0 +1,95 @@
+. "$RECIPE/../common.sh"
+name=filesystem
+desc="Base directory layout and system configuration"
+backup="etc/profile etc/bpk.conf etc/os-release etc/rc etc/hosts etc/passwd etc/group etc/shadow etc/doas.conf etc/shells"
+build() { :; }
+package() {
+	for d in bin sbin dev proc sys run home mnt boot etc usr/bin usr/lib usr/include usr/src var/lib/bpk var/cache/bpk; do
+		mkdir -p "$PKG/$d"
+	done
+	mkdir "$PKG/tmp" "$PKG/root"
+	chmod 1777 "$PKG/tmp"
+	chmod 700 "$PKG/root"
+	echo 'repo /var/cache/bpk' > "$PKG/etc/bpk.conf"
+	echo "repo $(cat "$RECIPE/../REPO")" >> "$PKG/etc/bpk.conf"
+	echo 'NAME="Bishop OS"' > "$PKG/etc/os-release"
+	echo "VERSION=\"$version\"" >> "$PKG/etc/os-release"
+	echo 'ID=bishop' >> "$PKG/etc/os-release"
+	echo "PRETTY_NAME=\"Bishop OS $version\"" >> "$PKG/etc/os-release"
+	echo 'HOME_URL="https://bishop.ilyop.fr"' >> "$PKG/etc/os-release"
+	printf '127.0.0.1 localhost\n' > "$PKG/etc/hosts"
+	ln -s ../proc/self/mounts "$PKG/etc/mtab"
+	cat > "$PKG/etc/passwd" <<'PW'
+root:x:0:0:root:/root:/bin/sh
+daemon:x:1:1:daemon:/usr/sbin:/sbin/nologin
+bin:x:2:2:bin:/bin:/sbin/nologin
+sys:x:3:3:sys:/dev:/sbin/nologin
+bpkbuild:x:65530:65530:package builds:/nonexistent:/sbin/nologin
+nobody:x:65534:65534:nobody:/nonexistent:/sbin/nologin
+PW
+	cat > "$PKG/etc/group" <<'GR'
+root:x:0:
+daemon:x:1:
+bin:x:2:
+sys:x:3:
+adm:x:4:
+tty:x:5:
+disk:x:6:
+lp:x:7:
+mail:x:8:
+wheel:x:10:
+kmem:x:15:
+dialout:x:20:
+cdrom:x:24:
+audio:x:29:
+utmp:x:43:
+video:x:44:
+staff:x:50:
+users:x:100:
+bpkbuild:x:65530:
+nogroup:x:65534:
+GR
+	while IFS=: read -r u _; do
+		[ "$u" = root ] && echo "root::0:0:99999:7:::" || echo "$u:*:0:0:99999:7:::"
+	done < "$PKG/etc/passwd" > "$PKG/etc/shadow"
+	chmod 600 "$PKG/etc/shadow"
+	printf '/bin/sh\n/bin/bsh\n' > "$PKG/etc/shells"
+	echo 'permit persist :wheel' > "$PKG/etc/doas.conf"
+	mkdir -p "$PKG/usr/share/keymaps"
+	cp "$RECIPE/../../../system/init/keymaps/"*.bmap "$PKG/usr/share/keymaps/"
+	mkdir -p "$PKG/etc/profile.d"
+	printf 'for f in /etc/profile.d/*.sh; do\n\t[ -r "$f" ] && . "$f"\ndone\nunset f\n' > "$PKG/etc/profile"
+	cat > "$PKG/etc/rc" <<'RC'
+mount -a
+[ -s /etc/hostname ] && read -r h < /etc/hostname && hostname "$h"
+if [ -s /etc/keymap ]; then read -r k < /etc/keymap && keymap "$k"; else keymap auto > /dev/null; fi
+[ -e /boot/efi/EFI/bishop/bishop-boot.efi ] && [ ! -e /boot/efi/EFI/bishop/boot.cfg ] && bishop-boot setup
+ip link set lo up
+ip addr add 127.0.0.1/8 dev lo
+devd
+sound restore
+service daemon
+skip=" lo "
+[ -s /etc/network.conf ] && while read -r how dev addr gw; do
+	case $how in
+	static)
+		ip link set "$dev" up && ip addr add "$addr" dev "$dev" && { [ -z "$gw" ] || ip route add default via "$gw" dev "$dev"; } ;;
+	none) ;;
+	*) continue ;;
+	esac
+	skip="$skip$dev "
+done < /etc/network.conf
+for dev in /sys/class/net/*; do
+	dev=${dev##*/}
+	case $skip in *" $dev "*) continue ;; esac
+	[ -d "/sys/class/net/$dev/wireless" ] && continue
+	[ -e "/sys/class/net/$dev/device" ] || continue
+	[ "$(cat /sys/class/net/$dev/type)" = 1 ] && dhcp -b "$dev"
+done
+[ -s /etc/wifi.conf ] && wifi -b
+for f in /etc/rc.d/*; do
+	[ -x "$f" ] && "$f"
+done
+RC
+	mkdir -p "$PKG/etc/rc.d"
+}

@@ -1,9 +1,0 @@
-. "$RECIPE/../gnome.sh"
-name=libsoup
-version=3.6.6
-desc="HTTP for GNOME"
-source="https://download.gnome.org/sources/libsoup/3.6/libsoup-$version.tar.xz"
-sha256sums="51ed0ae06f9d5a40f401ff459e2e5f652f9a510b7730e1359ee66d14d4872740"
-also="glib-networking"
-options="-Dgssapi=disabled -Dntlm=disabled -Dbrotli=disabled -Dtls_check=false -Dintrospection=enabled -Dvapi=disabled -Ddocs=disabled -Dtests=false -Dsysprof=disabled -Dpkcs11_tests=disabled -Dautobahn=disabled"
-needs nghttp2 libpsl sqlite zlib

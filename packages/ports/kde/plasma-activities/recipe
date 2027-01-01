@@ -1,0 +1,8 @@
+. "$RECIPE/../../kde.sh"
+name=plasma-activities
+version=6.8.4
+desc="Activities of Plasma"
+from=plasma
+sha256sums="95b6b1c64b0d4f4d0af56bffacf65477620d1320bc6ff2af8c41af93e71e5c01"
+tools="boost"
+needs qt6-qtdeclarative kconfig kcoreaddons

@@ -1,8 +1,0 @@
-. "$RECIPE/../kde.sh"
-name=solid
-version=6.32.0
-desc="Knows the hardware"
-sha256sums="9620a6065403c5097fce0518abb7d4f038f4f11327e7ce94094ae9561bce0008"
-also="udisks2 upower"
-tools="flex bison"
-needs util-linux eudev

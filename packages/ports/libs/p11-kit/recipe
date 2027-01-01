@@ -1,0 +1,9 @@
+. "$RECIPE/../../gnome.sh"
+name=p11-kit
+version=0.26.2
+desc="Certificates and keys"
+source="https://github.com/p11-glue/p11-kit/releases/download/$version/p11-kit-$version.tar.xz"
+sha256sums="09fd9f44da4813a3141e73d5e7cf7008e5660d0405f13d56c15e1da9dcecf828"
+also="ca-certificates"
+options="-Dsystemd=disabled -Dbash_completion=disabled -Dzsh_completion=disabled -Dtest=false -Dnls=false -Dtrust_paths=/etc/ssl/certs/ca-certificates.crt"
+needs libffi libtasn1

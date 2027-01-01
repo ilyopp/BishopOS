@@ -1,8 +1,0 @@
-. "$RECIPE/../kde.sh"
-name=breeze-gtk
-version=6.8.4
-desc="Look of KDE for GTK programs"
-from=plasma
-sha256sums="1b5fbce74f5f651fd837a6cca390a406f7f794e3200d7980ab575b61cb79ea60"
-tools="sassc python-cairo"
-needs breeze

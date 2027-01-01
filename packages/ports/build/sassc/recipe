@@ -1,0 +1,13 @@
+. "$RECIPE/../../common.sh"
+name=sassc
+version=3.6.2
+desc="Compiles Sass from the command line"
+depends="libsass"
+makedepends="binutils gcc gnumake linux-headers glibc-dev autoconf automake libtool m4 perl libsass-dev"
+source="sassc-$version.tar.gz::https://github.com/sass/sassc/archive/$version.tar.gz"
+sha256sums="608dc9002b45a91d11ed59e352469ecc05e4f58fc1259fc9a9f5b8f0f8348a03"
+split=
+prepare() {
+	echo "$version" > VERSION
+	autoreconf -fi
+}

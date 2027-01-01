@@ -1,7 +1,0 @@
-. "$RECIPE/../kde.sh"
-name=kdecoration
-version=6.8.4
-desc="Window borders of KWin"
-from=plasma
-sha256sums="1130a11becef73675e45e63896519e09c55519db724dc38134398ce0f149927a"
-needs ki18n

@@ -1,0 +1,9 @@
+. "$RECIPE/../../gnome.sh"
+name=evolution-data-server
+version=3.62.2
+desc="Calendars and contacts for GNOME"
+source="https://download.gnome.org/sources/evolution-data-server/3.62/evolution-data-server-$version.tar.xz"
+sha256sums="7872fc206b682e8fd8899bb251ad8790704f7b84f3bade48700051333573253d"
+tools="cmake gperf perl flex bison"
+cmake_options="-DENABLE_GTK=OFF -DENABLE_GTK4=OFF -DENABLE_OAUTH2_WEBKITGTK=OFF -DENABLE_OAUTH2_WEBKITGTK4=OFF -DENABLE_EXAMPLES=OFF -DENABLE_GOA=OFF -DENABLE_WEATHER=OFF -DENABLE_CANBERRA=OFF -DENABLE_VALA_BINDINGS=OFF -DENABLE_INTROSPECTION=ON -DENABLE_TESTS=OFF -DENABLE_GTK_DOC=OFF -DWITH_LIBDB=OFF -DWITH_OPENLDAP=OFF -DWITH_KRB5=OFF -DWITH_PHONENUMBER=OFF -DENABLE_INSTALLED_TESTS=OFF -DLIBEXEC_INSTALL_DIR=/usr/lib/evolution-data-server -DWITH_SYSTEMDUSERUNITDIR=OFF"
+needs libsoup nss util-linux zlib libical sqlite libsecret json-glib icu libxml2

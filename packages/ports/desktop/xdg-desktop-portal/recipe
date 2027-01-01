@@ -1,0 +1,13 @@
+. "$RECIPE/../../common.sh"
+name=xdg-desktop-portal
+version=1.22.1
+desc="File windows, pictures and screen sharing for any program"
+depends="glib json-glib fuse3 pipewire dbus gdk-pixbuf bubblewrap"
+makedepends="binutils gcc gnumake linux-headers glibc-dev meson ninja pkgconf python gettext glib glib-dev json-glib-dev fuse3 fuse3-dev pipewire-dev gdk-pixbuf-dev bubblewrap"
+source="https://github.com/flatpak/xdg-desktop-portal/releases/download/$version/xdg-desktop-portal-$version.tar.xz"
+sha256sums="d4879ddb3d65ff1a8f19187497e6f13dc5d267bcac404a5d501218be355753d3"
+options="-Dgeoclue=disabled -Dgudev=disabled -Dsystemd=disabled -Dman-pages=disabled -Ddocumentation=disabled -Dtests=disabled -Dsandboxed-sound-validation=disabled"
+prepare() {
+	sed -i "/^gst_pbutils_dep/d" meson.build
+	sed -i "/^xdp_validate_sound = executable/,/^)/d" src/meson.build
+}

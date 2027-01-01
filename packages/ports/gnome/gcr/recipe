@@ -1,0 +1,8 @@
+. "$RECIPE/../../gnome.sh"
+name=gcr
+version=4.4.0.1
+desc="Shows certificates and asks for keys"
+source="https://download.gnome.org/sources/gcr/4.4/gcr-$version.tar.xz"
+sha256sums="0c3c341e49f9f4f2532a4884509804190a0c2663e6120360bb298c5d174a8098"
+options="-Dvapi=false -Dgtk4=false -Dgtk_doc=false -Dcrypto=gnutls -Dssh_agent=false -Dsystemd=disabled -Dgpg_path=/usr/bin/gpg"
+needs gnutls p11-kit libsecret

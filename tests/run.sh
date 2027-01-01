@@ -12,7 +12,7 @@ run_script() {
 
 run_program() {
 	${LIBC_CC:-gcc -O0 -w -static -nostdlib -nostdinc -ffreestanding -fno-builtin -fno-stack-protector -fno-pie -no-pie
-		-I$root/libc/include $root/build/libc/arch/x86_64/crt0.o} "$1" ${LIBC_LIBS:-$root/out/libc.a -lgcc} -o "$work/t" &&
+		-I$root/system/libc/include $root/build/system/libc/arch/x86_64/crt0.o} "$1" ${LIBC_LIBS:-$root/out/libc.a -lgcc} -o "$work/t" &&
 		"$work/t" > "$work.out" 2>&1
 }
 

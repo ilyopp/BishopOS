@@ -1,6 +1,0 @@
-. "$RECIPE/../kde.sh"
-name=syndication
-version=6.32.0
-desc="Reads RSS and Atom"
-sha256sums="a1fc7e412e56ed9e457edd8c7295865007f89ea082c829245667f5321babfdf0"
-needs kcodecs

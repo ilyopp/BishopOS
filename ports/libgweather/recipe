@@ -1,9 +1,0 @@
-. "$RECIPE/../gnome.sh"
-name=libgweather
-version=4.6.0
-desc="Weather for GNOME"
-source="https://download.gnome.org/sources/libgweather/4.6/libgweather-$version.tar.xz"
-sha256sums="7f5d0e8c9685ef2ff46c2f3a57cae48d7bf3540b2d83921f889ef28e6a876788"
-tools="libxml2"
-options="-Denable_vala=false -Dgtk_doc=false -Dintrospection=true -Dtests=false"
-needs gweather-locations geocode-glib libsoup json-glib libxml2

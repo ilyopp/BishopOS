@@ -1,7 +1,0 @@
-. "$RECIPE/../kde.sh"
-name=ark
-version=26.08.3
-desc="Archives, by KDE"
-from=apps
-sha256sums="97063f4f714ceb76ce02b9ed806c3177216b3a39f6ddd05980d2dbb3f8c7ca7a"
-needs kconfig kcrash kdbusaddons ki18n kio kservice kparts kwidgetsaddons kwindowsystem kiconthemes kpty libarchive libzip kfilemetadata zlib

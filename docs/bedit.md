@@ -1,7 +1,7 @@
 # bedit
 
 `bedit` is Bishop's text editor. It runs in the terminal, on the console as on the desktop, and is one small program
-(`cmd/bedit.c`) that needs nothing but the C library. The keys you need are always written at the bottom of the screen.
+(`system/cmd/bedit.c`) that needs nothing but the C library. The keys you need are always written at the bottom of the screen.
 
     bedit notes.txt        opens the file, or starts it if it does not exist
     bedit                  starts an empty text; the name is asked when you save

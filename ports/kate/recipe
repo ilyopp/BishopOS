@@ -1,7 +1,0 @@
-. "$RECIPE/../kde.sh"
-name=kate
-version=26.08.3
-desc="Text editor, by KDE"
-from=apps
-sha256sums="e929ad9dd8aeebb9c6269dbde523b80a7aeedb853855eb326e28fc3f9e6d71c2"
-needs ki18n kcoreaddons kguiaddons kcrash kiconthemes ktexteditor

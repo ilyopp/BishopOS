@@ -1,6 +1,0 @@
-. "$RECIPE/../kde.sh"
-name=knewstuff
-version=6.32.0
-desc="Downloads add-ons"
-sha256sums="91ee15856bb831d1f4022fb45c8b29b15be6e9330bbc8447fadeee9d6f16ab27"
-needs qt6-qtdeclarative karchive kconfig kcoreaddons ki18n kpackage kwidgetsaddons attica kirigami syndication

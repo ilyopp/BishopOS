@@ -1,0 +1,8 @@
+. "$RECIPE/../../gnome.sh"
+name=libtasn1
+version=4.21.0
+desc="Reads certificates"
+source="https://ftp.gnu.org/gnu/libtasn1/libtasn1-$version.tar.gz"
+sha256sums="1d8a444a223cc5464240777346e125de51d8e6abf0b8bac742ac84609167dc87"
+options="--disable-doc"
+needs

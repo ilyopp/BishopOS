@@ -1,0 +1,7 @@
+. "$RECIPE/../../kde.sh"
+name=qqc2-breeze-style
+version=6.8.4
+desc="Look of KDE for QML programs"
+from=plasma
+sha256sums="a98c73fd3b958110c092a69094d87992bcb72a420d14ad778993d5727c0cdfd4"
+needs qt6-qtdeclarative kguiaddons kconfig kirigami kcolorscheme kiconthemes libx11 libxext libxfixes

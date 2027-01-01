@@ -1,0 +1,17 @@
+. "$RECIPE/../../kde.sh"
+name=spectacle
+version=6.8.4
+desc="Pictures of the screen, by KDE"
+from=plasma
+source="capi.h"
+sha256sums="4418a8b7e0fafcbf3360c9d431804be812abb22ee6f3e5eacba94c5a611db419 6f25769f0753993ff77bad1cd9c453694e4ed9333758e6083b6755b140f11e5a"
+options="-DWITH_X11=OFF"
+also="kquickimageeditor"
+tools="plasma-wayland-protocols-dev"
+needs qt6-qtdeclarative qt6-qtmultimedia kcoreaddons kwidgetsaddons kdbusaddons knotifications kconfig ki18n kio kwindowsystem kglobalaccel kxmlgui kguiaddons kirigami kstatusnotifieritem prison kcrash wayland layer-shell-qt kpipewire kquickimageeditor
+prepare() {
+	mkdir src/tesseract
+	cp "$SRC/capi.h" src/tesseract/
+	sed -i '/pkg_check_modules(TESSERACT/d' CMakeLists.txt
+	sed -i '/PkgConfig::TESSERACT/d; s/^target_compile_options (spectacle PRIVATE -fexceptions)/&\ntarget_include_directories(spectacle PRIVATE .)/' src/CMakeLists.txt
+}

@@ -1,6 +1,0 @@
-. "$RECIPE/../qt.sh"
-name=qt6-qtpositioning
-version=6.12.1
-desc="Qt 6: where the computer is"
-sha256sums="8d8a27660c52c45ad71ab552968c1b073912cd09a4eb864ef67b7d6133e74fef"
-module qtpositioning qt6-qtdeclarative

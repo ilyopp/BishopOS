@@ -1,8 +1,0 @@
-. "$RECIPE/../gnome.sh"
-name=colord-gtk
-version=0.3.1
-desc="Colour of screens, for windows"
-source="https://www.freedesktop.org/software/colord/releases/colord-gtk-$version.tar.xz"
-sha256sums="c176b889b75630a17f4e3d7ef24c09a3e12368e633496087459c8b53ac3a122d"
-options="-Dgtk3=false -Dgtk4=true -Dintrospection=false -Dtests=false -Dman=false -Ddocs=false"
-needs colord gtk4

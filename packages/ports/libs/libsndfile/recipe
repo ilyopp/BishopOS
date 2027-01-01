@@ -1,0 +1,10 @@
+. "$RECIPE/../../common.sh"
+name=libsndfile
+version=1.2.2
+desc="Reads and writes sound files"
+depends="glibc"
+makedepends="binutils gcc gnumake linux-headers glibc-dev pkgconf python"
+source="https://github.com/libsndfile/libsndfile/releases/download/$version/libsndfile-$version.tar.xz CVE-2024-50612.patch"
+sha256sums="3799ca9924d3125038880367bf1468e53a1b7e3686a934f098b7e1d286cdb80e SKIP"
+options="--disable-external-libs --disable-mpeg --disable-alsa --disable-sqlite --disable-full-suite"
+export CFLAGS="$CFLAGS -std=gnu17"

@@ -1,9 +1,0 @@
-. "$RECIPE/../kde.sh"
-name=kio-extras
-version=26.08.3
-desc="Previews and more places for KDE files"
-from=apps
-sha256sums="5ff1e1091b162cd02c226880a6af93e6908ab32993b420fbe8fc10718e168780"
-options="-DWITH_LIBPROXY=OFF"
-tools="gperf shared-mime-info"
-needs qt6-qtsvg karchive kconfig kcoreaddons ki18n kio solid syntax-highlighting kcmutils kdbusaddons knotifications plasma-activities plasma-activities-stats qcoro

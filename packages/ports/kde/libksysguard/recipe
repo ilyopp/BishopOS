@@ -1,0 +1,9 @@
+. "$RECIPE/../../kde.sh"
+name=libksysguard
+version=6.8.4
+release=2
+desc="Follows processors, memory and programs"
+from=plasma
+sha256sums="3e74b305d1b6a649ccd1184d6c9222cc7f4365c1d01b0369114573b9b761fbea"
+options="-DENABLE_KAUTH_HELPER=OFF"
+needs qt6-qtdeclarative kcoreaddons kconfig ki18n kauth kservice kpackage knewstuff solid zlib eudev libdrm libnl lm-sensors

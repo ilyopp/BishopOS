@@ -1,8 +1,0 @@
-. "$RECIPE/../kde.sh"
-name=libplasma
-version=6.8.4
-desc="Base of the Plasma desktop"
-from=plasma
-sha256sums="2d935997e8475a825b7e47f48dfe47eee82e097c56f28e970951d46eb3e96254"
-tools="plasma-wayland-protocols-dev"
-needs qt6-qtdeclarative qt6-qtsvg kconfig kcoreaddons kglobalaccel kguiaddons ki18n kiconthemes kio kwindowsystem knotifications kpackage kirigami ksvg kcolorscheme wayland plasma-activities kdbusaddons qt6-qt5compat

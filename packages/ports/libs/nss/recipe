@@ -1,0 +1,33 @@
+. "$RECIPE/../../common.sh"
+name=nss
+version=3.135
+desc="Encryption and certificates of Mozilla programs"
+depends="nspr sqlite zlib"
+makedepends="binutils gcc gnumake linux-headers glibc-dev perl nspr-dev sqlite-dev zlib-dev"
+devdepends="nspr-dev"
+source="https://ftp.mozilla.org/pub/security/nss/releases/NSS_3_135_RTM/src/nss-$version.tar.gz"
+sha256sums="47d7eee0f01d71180545ab3f20b55bbfafca7420ae764b2e0ef3cf5fbf93f819"
+build() {
+	enter
+	make -j1 -C nss BUILD_OPT=1 USE_64=1 NSS_USE_SYSTEM_SQLITE=1 USE_SYSTEM_ZLIB=1 ZLIB_LIBS=-lz NSS_ENABLE_WERROR=0 \
+		NSS_DISABLE_GTESTS=1 NSPR_INCLUDE_DIR=/usr/include/nspr NSPR_LIB_DIR=/usr/lib XCFLAGS="$CFLAGS" all
+}
+package() {
+	top
+	mkdir -p "$PKG/usr/lib/pkgconfig" "$PKG/usr/include/nss"
+	cp -L dist/Linux*/lib/*.so "$PKG/usr/lib/"
+	rm "$PKG/usr/lib/libnssckbi-testlib.so"
+	cp -L dist/public/nss/*.h "$PKG/usr/include/nss/"
+	cat > "$PKG/usr/lib/pkgconfig/nss.pc" <<END
+prefix=/usr
+libdir=/usr/lib
+includedir=/usr/include/nss
+
+Name: NSS
+Description: Network Security Services
+Version: $version
+Requires: nspr
+Libs: -L/usr/lib -lssl3 -lsmime3 -lnss3 -lnssutil3
+Cflags: -I/usr/include/nss
+END
+}

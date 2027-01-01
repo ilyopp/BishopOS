@@ -1,0 +1,7 @@
+. "$RECIPE/../../kde.sh"
+name=kwindowsystem
+version=6.32.0
+desc="Windows, seen from programs"
+sha256sums="43a32eb940c740f5acc917ce24c4939ba08b9e08c26091dbb5577ad0ef74f3a0"
+tools="plasma-wayland-protocols-dev"
+needs qt6-qtdeclarative libx11 libxext libxfixes libxcb xcb-util-wm xcb-util-keysyms

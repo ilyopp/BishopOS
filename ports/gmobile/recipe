@@ -1,8 +1,0 @@
-. "$RECIPE/../gnome.sh"
-name=gmobile
-version=0.7.5
-desc="Small parts for GNOME"
-source="https://sources.phosh.mobi/releases/gmobile/gmobile-$version.tar.xz"
-sha256sums="064d95c66dd56833cdbf38cfe7bd778f52df47f591bc2c95d2bd68b62a8b8aa7"
-options="-Dexamples=false -Dtests=false -Dintrospection=false -Dvapi=false"
-needs json-glib

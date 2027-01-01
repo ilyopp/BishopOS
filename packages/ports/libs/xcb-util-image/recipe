@@ -1,0 +1,9 @@
+. "$RECIPE/../../common.sh"
+name=xcb-util-image
+version=0.4.1
+desc="Pictures and X11"
+depends="glibc libxcb xcb-util"
+makedepends="binutils gcc gnumake linux-headers glibc-dev pkgconf xorgproto m4 libxcb-dev xcb-util-dev"
+devdepends="libxcb-dev xcb-util-dev"
+source="https://xcb.freedesktop.org/dist/xcb-util-image-$version.tar.xz"
+sha256sums="ccad8ee5dadb1271fd4727ad14d9bd77a64e505608766c4e98267d9aede40d3d"

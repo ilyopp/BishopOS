@@ -3,7 +3,7 @@ name: ports
 on:
   push:
     branches: [main]
-    paths: ["ports/**", "recipes/VERSION", ".github/workflows/ports.yml"]
+    paths: ["packages/ports/**", "packages/base/VERSION", ".github/workflows/ports.yml"]
   workflow_dispatch:
     inputs:
       ports:
@@ -29,7 +29,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - id: key
-        run: echo "key=compiler-$(sha256sum ports/bootstrap.sh ports/versions | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+        run: echo "key=compiler-$(cd packages && sha256sum ports/bootstrap.sh ports/versions | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
       - id: kept
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -39,7 +39,7 @@ jobs:
         run: |
           sudo apt-get update -q
           sudo apt-get install -yq gawk bison texinfo flex
-          sh ports/bootstrap.sh "$BISHOP_WORK/boot"
+          sh packages/ports/bootstrap.sh "$BISHOP_WORK/boot"
           rm -rf "$BISHOP_WORK/boot/tools" "$BISHOP_WORK/boot/src"
       - if: failure()
         run: tail -n 60 "$BISHOP_WORK"/boot/log/* || true
@@ -53,7 +53,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - id: key
-        run: echo "key=seed-${{ needs.compiler.outputs.key }}-$(cat ports/seed.sh | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+        run: echo "key=seed-${{ needs.compiler.outputs.key }}-$(sed 's|/../../build|/../build|' packages/ports/seed.sh | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
       - id: kept
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -79,8 +79,8 @@ jobs:
           sudo sysctl -q kernel.apparmor_restrict_unprivileged_userns=0
           sudo apt-get update -q
           sudo apt-get install -yq cpio
-          sh ports/base.sh
-          sh ports/seed.sh
+          sh packages/ports/base.sh
+          sh packages/ports/seed.sh
       - if: failure()
         run: tail -n 60 "$(ls -t "$BISHOP_WORK"/log/* | head -1)" || true
       - if: failure()
@@ -116,8 +116,8 @@ jobs:
           sudo sysctl -q kernel.apparmor_restrict_unprivileged_userns=0
           sudo apt-get update -q
           sudo apt-get install -yq cpio
-          sh ports/base.sh
-          sh ports/all.sh $WANTED
+          sh packages/ports/base.sh
+          sh packages/ports/all.sh $WANTED
       - if: failure()
         run: tail -n 60 "$(ls -t "$BISHOP_WORK"/log/* | head -1)" || true
       - if: always()

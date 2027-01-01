@@ -1,0 +1,8 @@
+. "$RECIPE/../../kde.sh"
+name=pulseaudio-qt
+version=1.9.0
+desc="Sound settings for Qt"
+from=
+source="https://download.kde.org/stable/pulseaudio-qt/pulseaudio-qt-$version.tar.xz"
+sha256sums="c2aace3ac1a9c8c9b9c57ba0ffc99a3d310737cc004db0491802e03536e27c69"
+needs qt6-qtdeclarative libpulse

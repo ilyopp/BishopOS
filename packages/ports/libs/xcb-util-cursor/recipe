@@ -1,0 +1,9 @@
+. "$RECIPE/../../common.sh"
+name=xcb-util-cursor
+version=0.1.5
+desc="Pointers and X11"
+depends="glibc libxcb xcb-util xcb-util-image xcb-util-renderutil"
+makedepends="binutils gcc gnumake linux-headers glibc-dev pkgconf xorgproto m4 libxcb-dev xcb-util-dev xcb-util-image-dev xcb-util-renderutil-dev"
+devdepends="libxcb-dev xcb-util-dev xcb-util-image-dev xcb-util-renderutil-dev"
+source="https://xcb.freedesktop.org/dist/xcb-util-cursor-$version.tar.xz"
+sha256sums="0caf99b0d60970f81ce41c7ba694e5eaaf833227bb2cbcdb2f6dc9666a663c57"

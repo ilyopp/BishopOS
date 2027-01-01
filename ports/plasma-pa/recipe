@@ -1,7 +1,0 @@
-. "$RECIPE/../kde.sh"
-name=plasma-pa
-version=6.8.4
-desc="Volume in Plasma"
-from=plasma
-sha256sums="cef2bde2578c11c77fddeab47adb9c1328329aefda5c0974f0aeaab36d5a4ba5"
-needs qt6-qtdeclarative kconfig kcoreaddons kdeclarative kglobalaccel kstatusnotifieritem ki18n kcmutils ksvg kdbusaddons libplasma libcanberra pulseaudio-qt libpulse glib kirigami kirigami-addons kitemmodels

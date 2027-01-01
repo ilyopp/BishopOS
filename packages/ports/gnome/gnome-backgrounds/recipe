@@ -1,0 +1,9 @@
+. "$RECIPE/../../common.sh"
+name=gnome-backgrounds
+version=51.0.1
+desc="The wallpapers of GNOME"
+depends="glycin"
+makedepends="binutils gcc glibc-dev meson ninja pkgconf python gettext"
+source="https://download.gnome.org/sources/gnome-backgrounds/51/gnome-backgrounds-$version.tar.xz"
+sha256sums="ec50534d7749be0e1503c5504f826c61d1460d2b41cb84518fa6b2f5547d1e1e"
+split=

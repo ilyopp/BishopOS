@@ -2,10 +2,10 @@
 
 Bishop boots in two stages.
 
-1. `/init` (`init/boot.c`) runs from the initramfs. It mounts the root disk
+1. `/init` (`system/init/boot.c`) runs from the initramfs. It mounts the root disk
    read-only on `/newroot`, moves `/dev`, `/proc` and `/sys` onto it, frees the
    initramfs and starts the init program of the disk.
-2. `/sbin/init` (`init/init.c`) runs from the disk. It remounts `/` read-write,
+2. `/sbin/init` (`system/init/init.c`) runs from the disk. It remounts `/` read-write,
    mounts `/tmp` and `/run`, starts `login` on the console (the shell if there is no `login`)
    and handles shutdown.
 
@@ -118,7 +118,7 @@ messages: for a screen that stays black or a start that stops.
 
 ## Kernel
 
-`kernel/bishop.config` is merged on top of `tinyconfig`. Everything is built
+`boot/bishop.config` is merged on top of `tinyconfig`. Everything is built
 in, there are no modules. Besides the drivers above it enables what programs
 built for other distributions expect: SMP, futex, epoll, eventfd, signalfd,
 timerfd, inotify, fanotify, io_uring, rseq, POSIX timers and message queues,

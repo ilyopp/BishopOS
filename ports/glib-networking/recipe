@@ -1,9 +1,0 @@
-. "$RECIPE/../gnome.sh"
-name=glib-networking
-version=2.90.1
-desc="Secure connections for GLib"
-source="https://download.gnome.org/sources/glib-networking/2.90/glib-networking-$version.tar.xz"
-sha256sums="ea95636590098355a05e3027579dba1a9a950b05e456b2488ea03d82e4b6c18a"
-also="gsettings-desktop-schemas"
-options="-Dgnutls=disabled -Dopenssl=enabled -Dlibproxy=disabled -Dgnome_proxy=disabled -Dtests=false"
-needs openssl

@@ -1,6 +1,0 @@
-. "$RECIPE/../kde.sh"
-name=kitemmodels
-version=6.32.0
-desc="Models for lists"
-sha256sums="3a280dbdfc0733ffc9607897109b70b57af89c81dfca534ab92efb948eab3179"
-needs qt6-qtdeclarative

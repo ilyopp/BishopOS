@@ -1,0 +1,8 @@
+. "$RECIPE/../../gnome.sh"
+name=libspelling
+version=0.4.11
+desc="Checks the spelling in GTK"
+source="https://download.gnome.org/sources/libspelling/0.4/libspelling-$version.tar.xz"
+sha256sums="52e53ec3fba0f604cfd0931e26af7f7241a0d4f0208dd5574f43b3589f6d28b2"
+options="-Dintrospection=disabled -Dvapi=false -Ddocs=false -Dsysprof=false"
+needs gtksourceview enchant icu

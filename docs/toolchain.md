@@ -1,7 +1,7 @@
 # Toolchain
 
 Bishop compiles C programs natively with `tcc`, a TinyCC 0.9.28 built against the Bishop libc,
-and builds them with `make`, a from-scratch implementation in `cmd/make.c`.
+and builds them with `make`, a from-scratch implementation in `system/cmd/make.c`.
 
 ## Layout on the disk
 
@@ -38,13 +38,13 @@ make -f native.mk         # libc.a, libtcc1.a, bsh, every command, init and tcc 
 make -f native.mk test    # runs the test suite on the binaries in out/bin
 ```
 
-`out/tcc` rebuilds itself to the same bytes: compiling `tcc/tcc.c` with `out/tcc` gives `tcc2`,
+`out/tcc` rebuilds itself to the same bytes: compiling `system/tcc/tcc.c` with `out/tcc` gives `tcc2`,
 compiling it again with `tcc2` gives `tcc3`, and `out/tcc`, `tcc2` and `tcc3` are identical. The same
 holds on the host with `native.mk` and `CC=build/tcc-cross`.
 
 ## Changes to TinyCC
 
-- `tcc/config.h`: x86_64, static linking by default, no bounds checking, no backtraces, paths under `/usr/lib/tcc`.
+- `system/tcc/config.h`: x86_64, static linking by default, no bounds checking, no backtraces, paths under `/usr/lib/tcc`.
 - `CONFIG_RUNMEM_LOW`: `tcc -run` maps code below 2 GiB, so the non-PIC `libc.a` links in memory.
 - `lib/runmain.c`: calls `__libc_init` and flushes stdio of the program run in memory.
 - `x86_64-gen.c`: converting a `float` or `double` to `long double` now saves the x87 register that

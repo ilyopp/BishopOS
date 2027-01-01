@@ -1,8 +1,0 @@
-. "$RECIPE/../gnome.sh"
-name=nghttp2
-version=1.71.0
-desc="HTTP/2"
-source="https://github.com/nghttp2/nghttp2/releases/download/v$version/nghttp2-$version.tar.xz"
-sha256sums="c0f55121d88650e4b9227aec28cebaf664d2417ca60fe70be0f8d38829f52116"
-options="--enable-lib-only"
-needs

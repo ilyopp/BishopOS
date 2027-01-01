@@ -1,6 +1,0 @@
-. "$RECIPE/../kde.sh"
-name=kpackage
-version=6.32.0
-desc="Packages of themes and widgets"
-sha256sums="f3959f4a5956a29ce9bd083410d7df63d4f93a1a4e451cb87c2ccf834995e3ca"
-needs karchive ki18n kcoreaddons

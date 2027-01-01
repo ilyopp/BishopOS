@@ -1,0 +1,8 @@
+. "$RECIPE/../../gnome.sh"
+name=libportal
+version=0.11.0
+desc="Portals for programs"
+source="libportal-$version.tar.gz::https://github.com/flatpak/libportal/archive/$version.tar.gz"
+sha256sums="71482afa68b3373268e7df7feaf96ce99eb1a6701f60ff43a0d1b2594605eae8"
+options="-Dbackend-gtk3=disabled -Dbackend-gtk4=enabled -Dbackend-qt5=disabled -Dbackend-qt6=disabled -Dintrospection=true -Dvapi=false -Ddocs=false -Dtests=false"
+needs gtk4

@@ -1,0 +1,19 @@
+. "$RECIPE/../../common.sh"
+name=cbindgen
+version=0.29.4
+desc="C headers for Rust code"
+depends="gcc-libs"
+makedepends="binutils gcc gnumake linux-headers glibc-dev rust"
+source="cbindgen-$version.tar.gz::https://github.com/mozilla/cbindgen/archive/refs/tags/$version.tar.gz"
+sha256sums="9b5757e915cf8be523d3aca282b9b5651bafa112e14bf1ba488562ba282807d6"
+. "$RECIPE/../../rust.sh"
+split=
+build() {
+	enter
+	vendored .
+	cargo build --release --offline --locked
+}
+package() {
+	top
+	install -Dm 755 target/release/cbindgen "$PKG/usr/bin/cbindgen"
+}

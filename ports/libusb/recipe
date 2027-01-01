@@ -1,7 +1,0 @@
-. "$RECIPE/../gnome.sh"
-name=libusb
-version=1.0.30
-desc="USB devices for programs"
-source="https://github.com/libusb/libusb/releases/download/v$version/libusb-$version.tar.bz2"
-sha256sums="fea36f34f9156400209595e300840767ab1a385ede1dc7ee893015aea9c6dbaf"
-needs eudev

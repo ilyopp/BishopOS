@@ -1,6 +1,0 @@
-. "$RECIPE/../kde.sh"
-name=kdesu
-version=6.32.0
-desc="Runs programs as another user"
-sha256sums="db3f46d8f293be7e2d4ccf6dd3da724b691fb6f816bd96352f65a72ed838c08a"
-needs kconfig kcoreaddons ki18n kpty libx11 libxext libxfixes

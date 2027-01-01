@@ -1,0 +1,18 @@
+. "$RECIPE/../../gnome.sh"
+name=gnome-shell
+version=51.2
+release=2
+desc="GNOME desktop"
+source="https://download.gnome.org/sources/gnome-shell/51/gnome-shell-$version.tar.xz revert-gdm-51.patch revert-gnome-session-49.patch revert-gnome-session-50.patch session-answer.patch bishop-lock.patch ../../../../system/init/lock.c ../../../../system/init/lock.h ../../../../system/init/greet.h ../../../../system/init/ui.h ../../../../system/init/screen.h"
+sha256sums="70c9439d8f1956acafa92e301c3d95f4f113757db2c1273561d046d2eb5f5399 SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP"
+also="gnome-session gnome-settings-daemon adwaita-icon-theme adwaita-fonts unlock gsettings-desktop-schemas font-inter wallpaper pam"
+tools="sassc gnome-settings-daemon-dev gsettings-desktop-schemas python-docutils libxml2"
+options="-Dsystemd=false -Dnetworkmanager=false -Dtests=false -Dman=false -Dportal_helper=false -Dcamera_monitor=false"
+needs mutter gjs evolution-data-server gcr polkit gnome-desktop json-glib librsvg glycin libxml2 pipewire libcanberra libpulse startup-notification ibus libgdm gnome-autoar accountsservice geoclue libgweather libsoup libsecret upower at-spi2-core
+prepare() {
+	mkdir src/bishop
+	cp "$SRC/lock.c" "$SRC/lock.h" "$SRC/greet.h" "$SRC/ui.h" "$SRC/screen.h" src/bishop/
+	for entry in Extensions PortalHelper; do
+		mv data/org.gnome.Shell.$entry.desktop.in data/org.gnome.Shell.$entry.desktop.in.in
+	done
+}

@@ -1,0 +1,7 @@
+. "$RECIPE/../../kde.sh"
+name=dolphin
+version=26.08.3
+desc="Files, by KDE"
+from=apps
+sha256sums="8d73851ba561f81b9aa27bba53157a59d9eeaa548fd82f0c9c2167b5a7c4a65d"
+needs kcmutils knewstuff kcoreaddons ki18n kdbusaddons kbookmarks kconfig kio kparts solid kiconthemes kcompletion ktextwidgets knotifications kcrash kwindowsystem kwidgetsaddons kcodecs kguiaddons kcolorscheme kfilemetadata

@@ -1,7 +1,0 @@
-. "$RECIPE/../kde.sh"
-name=breeze-icons
-version=6.32.0
-desc="Icons of KDE"
-sha256sums="3e14087f180ece104dbf9cb23f2c7140759b9dd7c35d8d9defdfcfdee538628f"
-tools="libxml2 python-lxml"
-needs

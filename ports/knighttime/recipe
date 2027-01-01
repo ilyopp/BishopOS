@@ -1,7 +1,0 @@
-. "$RECIPE/../kde.sh"
-name=knighttime
-version=6.8.4
-desc="Knows when the sun sets"
-from=plasma
-sha256sums="4a18703f9957bf451d0729bfd5d58eef1fe9f09c79003f59201db6f8a249bd73"
-needs qt6-qtpositioning kconfig kcoreaddons kdbusaddons kholidays ki18n

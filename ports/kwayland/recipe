@@ -1,8 +1,0 @@
-. "$RECIPE/../kde.sh"
-name=kwayland
-version=6.8.4
-desc="Wayland for KDE programs"
-from=plasma
-sha256sums="fa2a755774a1682bfb7f3ace23fbfe277b1295518d6c02a90aca75da2382abab"
-tools="plasma-wayland-protocols-dev"
-needs wayland mesa

@@ -1,0 +1,10 @@
+. "$RECIPE/../../common.sh"
+name=libsm
+version=1.2.6
+desc="X11 sessions"
+depends="libice util-linux"
+makedepends="binutils gcc gnumake linux-headers glibc-dev pkgconf xorgproto xtrans libice-dev util-linux-dev"
+devdepends="libice-dev util-linux-dev"
+source="https://www.x.org/releases/individual/lib/libSM-$version.tar.xz"
+sha256sums="be7c0abdb15cbfd29ac62573c1c82e877f9d4047ad15321e7ea97d1e43d835be"
+options="--disable-docs --without-xmlto --without-fop"

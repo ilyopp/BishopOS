@@ -1,0 +1,15 @@
+. "$RECIPE/../../common.sh"
+name=font-noto
+version=2026.12.01
+desc="Noto Sans, the letters of KDE Plasma"
+depends="fontconfig"
+url=https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-$version/fonts/NotoSans/hinted/ttf
+source="$url/NotoSans-Regular.ttf $url/NotoSans-Bold.ttf $url/NotoSans-Italic.ttf $url/NotoSans-BoldItalic.ttf"
+sha256sums="478c558ea716033cd60c03438f628dfa75694dcf6b5f6d505a2f05fd2b4f3823 1df075a380fc7cb898acf64c1f7b3b4dd780de3caa860178bf929de35817a913 467e3f89eeca4108bb8710a2b9e0cf2281ac56d5b0609211a83776d0505eecb5 1b602a9d6353be42c91df097a4857b69fa2696f26703d7a33b54a15d87c2622c"
+split=
+build() { :; }
+package() {
+	cd "$SRC"
+	for f in NotoSans-*.ttf; do install -Dm 644 "$f" "$PKG/usr/share/fonts/noto/$f"; done
+}
+finish() { :; }

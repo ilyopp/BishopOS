@@ -1,0 +1,19 @@
+. "$RECIPE/../../common.sh"
+name=gnome
+version=1.0
+desc="GNOME, as its makers ship it"
+depends="desktop-session gnome-shell gnome-backgrounds gnome-session gnome-control-center nautilus gnome-console gnome-text-editor xdg-desktop-portal-gnome tecla swayimg mpv udisks2 upower xwayland wifi-menu"
+source="gnome-bishop gnome.desktop post mimeapps.list 90-bishop.gschema.override"
+sha256sums="SKIP SKIP SKIP SKIP SKIP"
+backup="etc/xdg/gnome-mimeapps.list"
+split=
+build() { :; }
+package() {
+	cd "$SRC"
+	install -Dm 755 gnome-bishop "$PKG/usr/bin/gnome-bishop"
+	install -Dm 644 gnome.desktop "$PKG/usr/share/wayland-sessions/gnome-bishop.desktop"
+	install -Dm 644 post "$PKG/usr/lib/bpk/post/gnome"
+	install -Dm 644 mimeapps.list "$PKG/etc/xdg/gnome-mimeapps.list"
+	install -Dm 644 90-bishop.gschema.override "$PKG/usr/share/glib-2.0/schemas/90-bishop.gschema.override"
+}
+finish() { :; }

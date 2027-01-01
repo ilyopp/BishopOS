@@ -1,7 +1,0 @@
-. "$RECIPE/../kde.sh"
-name=plasma5support
-version=6.8.4
-desc="Older widgets on Plasma 6"
-from=plasma
-sha256sums="85004fe6883270e3ed319c64671f81f5cb96d6adee6b7ef94f9f5e528ad03a1b"
-needs qt6-qtdeclarative kconfig kcoreaddons kguiaddons ki18n knotifications solid kservice kidletime kio kunitconversion kholidays libksysguard plasma-activities

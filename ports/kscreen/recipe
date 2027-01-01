@@ -1,7 +1,0 @@
-. "$RECIPE/../kde.sh"
-name=kscreen
-version=6.8.4
-desc="Screen settings of Plasma"
-from=plasma
-sha256sums="faf7c05ad5bcdb74413bd2a5d9918fb9ca3398bf79aea39a10880994d4406bec"
-needs qt6-qtdeclarative kconfig kdbusaddons ki18n kcmutils ksvg kxmlgui kcrash kimageformats libkscreen libplasma layer-shell-qt kitemmodels plasma5support

@@ -1,6 +1,0 @@
-. "$RECIPE/../kde.sh"
-name=ktextwidgets
-version=6.32.0
-desc="Text fields"
-sha256sums="7d8bf911d600bd695d2c9a9bdd0ff26e40092195aa18926adf89aef46a330e84"
-needs kcompletion kconfig ki18n kwidgetsaddons sonnet qt6-qtspeech

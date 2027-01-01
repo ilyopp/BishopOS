@@ -1,8 +1,0 @@
-. "$RECIPE/../gnome.sh"
-name=libsecret
-version=0.21.7
-desc="Asks for stored passwords"
-source="https://gitlab.gnome.org/GNOME/libsecret/-/archive/$version/libsecret-$version.tar.bz2"
-sha256sums="e799f25cba4802874dc59a8d6ea69331bf10fde913b10e7fe7ab01de3853f3dc"
-options="-Dmanpage=false -Dcrypto=gnutls -Dvapi=false -Dgtk_doc=false -Dbash_completion=disabled"
-needs gnutls
