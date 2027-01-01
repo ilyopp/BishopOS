@@ -364,16 +364,20 @@ static char *strip_ws(const char *s)
 
 static char **split_args(const char *s, int max, int *n)
 {
-	char **v = xmalloc((max + 1) * sizeof *v);
 	const char *b = s;
-	int depth = 0;
+	int depth = 0, most = 2;
+	char **v;
+	for (; *s; s++)
+		most += *s == ',';
+	v = xmalloc(most * sizeof *v);
+	s = b;
 	*n = 0;
 	for (; *s; s++) {
 		if (*s == '(' || *s == '{')
 			depth++;
 		else if (*s == ')' || *s == '}')
 			depth--;
-		else if (*s == ',' && !depth && *n < max - 1) {
+		else if (*s == ',' && !depth && (!max || *n < max - 1)) {
 			v[(*n)++] = xstrndup(b, s - b);
 			b = s + 1;
 		}
@@ -388,51 +392,6 @@ static char *run_shell(const char *cmd, int *status);
 static int cmp_str(const void *a, const void *b)
 {
 	return strcmp(*(char *const *)a, *(char *const *)b);
-}
-
-static void words_op(struct str *o, const char *text, int mode, const char *arg)
-{
-	int n, i;
-	char **w = split(text, &n);
-	for (i = 0; i < n; i++) {
-		char *s = w[i], *slash = strrchr(s, '/'), *dot;
-		if (o->len)
-			sputc(o, ' ');
-		switch (mode) {
-		case 0:
-			if (slash)
-				sput(o, s, slash - s + 1);
-			else
-				sputs(o, "./");
-			break;
-		case 1:
-			sputs(o, slash ? slash + 1 : s);
-			break;
-		case 2:
-			dot = strrchr(s, '.');
-			if (dot && (!slash || dot > slash))
-				sputs(o, dot);
-			else if (o->len)
-				o->s[--o->len] = 0;
-			break;
-		case 3:
-			dot = strrchr(s, '.');
-			if (dot && (!slash || dot > slash))
-				sput(o, s, dot - s);
-			else
-				sputs(o, s);
-			break;
-		case 4:
-			sputs(o, s);
-			sputs(o, arg);
-			break;
-		case 5:
-			sputs(o, arg);
-			sputs(o, s);
-			break;
-		}
-	}
-	free_words(w, n);
 }
 
 static char *abspath(const char *p)
@@ -474,343 +433,534 @@ static char *abspath(const char *p)
 
 static void parse_text(const char *text, const char *file);
 
-static char *call_func(const char *name, const char *args)
+static void add_word(struct str *o, const char *word)
 {
-	struct str o = { 0 };
-	char **a, *x, *y, *z;
-	int n, i, nw;
-	char **w;
-	if (!strcmp(name, "if")) {
-		a = split_args(args, 3, &n);
-		x = expand(a[0]);
-		y = strip_ws(x);
-		if (*y)
-			z = expand(n > 1 ? a[1] : "");
-		else
-			z = expand(n > 2 ? a[2] : "");
-		free(x);
-		free(y);
-		free_words(a, n);
-		return z;
-	}
-	if (!strcmp(name, "or") || !strcmp(name, "and")) {
-		int and = name[0] == 'a';
-		a = split_args(args, 1 << 20, &n);
-		z = xstrdup("");
-		for (i = 0; i < n; i++) {
-			free(z);
-			x = expand(a[i]);
-			z = strip_ws(x);
-			free(x);
-			if (and ? !*z : !!*z)
-				break;
-		}
-		if (and && i < n) {
-			free(z);
-			z = xstrdup("");
-		}
-		free_words(a, n);
-		return z;
-	}
-	if (!strcmp(name, "foreach")) {
-		struct var *v, save;
-		int had;
-		char *vn, *list;
-		a = split_args(args, 3, &n);
-		if (n < 3)
-			fatal("insufficient number of arguments (2) to function 'foreach'");
-		vn = expand(a[0]);
-		y = strip_ws(vn);
-		free(vn);
-		list = expand(a[1]);
-		v = var_get(y);
-		had = v != NULL;
-		if (had) {
-			save = *v;
-			v->value = NULL;
-		}
-		w = split(list, &nw);
-		for (i = 0; i < nw; i++) {
-			v = var_set(y, w[i], 0, O_AUTO);
-			x = expand(a[2]);
-			if (i && *x)
-				sputc(&o, ' ');
-			else if (i && !*x && o.len)
-				sputc(&o, ' ');
-			sputs(&o, x);
-			free(x);
-		}
-		v = var_get(y);
-		if (had) {
-			if (v) {
-				free(v->value);
-				v->value = save.value;
-				v->recursive = save.recursive;
-				v->origin = save.origin;
-			}
-		} else if (v) {
-			var_del(y);
-		}
-		free_words(w, nw);
-		free(list);
-		free(y);
-		free_words(a, n);
-		return stake(&o);
-	}
-	if (!strcmp(name, "call")) {
-		char buf[16], *fn, *body;
-		struct var *v;
-		struct { char *value; int recursive, origin, had; } saved[32];
-		a = split_args(args, 33, &n);
-		fn = expand(a[0]);
-		y = strip_ws(fn);
-		free(fn);
-		for (i = 1; i < n && i < 33; i++) {
-			snprintf(buf, sizeof buf, "%d", i);
-			v = var_get(buf);
-			saved[i - 1].had = v != NULL;
-			if (v) {
-				saved[i - 1].value = xstrdup(v->value);
-				saved[i - 1].recursive = v->recursive;
-				saved[i - 1].origin = v->origin;
-			}
-			x = expand(a[i]);
-			var_set(buf, x, 0, O_AUTO);
-			free(x);
-		}
-		v = var_get(y);
-		if (!v) {
-			body = xstrdup("");
-		} else if (v->recursive) {
-			body = expand(v->value);
-		} else {
-			body = xstrdup(v->value);
-		}
-		for (i = 1; i < n && i < 33; i++) {
-			snprintf(buf, sizeof buf, "%d", i);
-			if (saved[i - 1].had) {
-				var_set(buf, saved[i - 1].value, saved[i - 1].recursive, O_AUTO)->origin = saved[i - 1].origin;
-				free(saved[i - 1].value);
-			} else {
-				var_del(buf);
-			}
-		}
-		free(y);
-		free_words(a, n);
-		return body;
-	}
-	if (!strcmp(name, "value")) {
-		struct var *v;
-		x = expand(args);
-		y = strip_ws(x);
-		v = var_get(y);
-		free(x);
-		free(y);
-		return xstrdup(v ? v->value : "");
-	}
-	x = expand(args);
-	if (!strcmp(name, "eval")) {
-		parse_text(x, cur_file);
-		free(x);
-		return xstrdup("");
-	}
-	if (!strcmp(name, "shell")) {
-		int st;
-		char buf[16];
-		y = run_shell(x, &st);
-		snprintf(buf, sizeof buf, "%d", st);
-		var_set(".SHELLSTATUS", buf, 0, O_AUTO);
-		free(x);
-		return y;
-	}
-	if (!strcmp(name, "info") || !strcmp(name, "warning") || !strcmp(name, "error")) {
-		fflush(stdout);
-		if (name[0] == 'i')
-			printf("%s\n", x);
-		else if (name[0] == 'w')
-			dprintf(2, "%s:%d: %s\n", cur_file, cur_line, x);
-		else
-			fatal(x);
-		free(x);
-		return xstrdup("");
-	}
-	if (!strcmp(name, "origin")) {
-		static const char *names[] = { "default", "environment", "file", "environment override", "command line", "override", "automatic" };
-		struct var *v;
-		y = strip_ws(x);
-		v = var_get(y);
-		free(x);
-		free(y);
-		return xstrdup(v ? names[v->origin] : "undefined");
-	}
-	if (!strcmp(name, "flavor")) {
-		struct var *v;
-		y = strip_ws(x);
-		v = var_get(y);
-		free(x);
-		free(y);
-		return xstrdup(!v ? "undefined" : v->recursive ? "recursive" : "simple");
-	}
-	free(x);
-	a = split_args(args, 3, &n);
-	for (i = 0; i < n; i++) {
-		x = expand(a[i]);
-		free(a[i]);
-		a[i] = x;
-	}
-	if (!strcmp(name, "subst") && n == 3) {
-		const char *p = a[2], *q;
-		size_t fl = strlen(a[0]);
-		if (!fl) {
-			sputs(&o, p);
-			sputs(&o, a[1]);
-		} else {
-			while ((q = strstr(p, a[0]))) {
-				sput(&o, p, q - p);
-				sputs(&o, a[1]);
-				p = q + fl;
-			}
-			sputs(&o, p);
-		}
-	} else if (!strcmp(name, "patsubst") && n == 3) {
-		x = strip_ws(a[0]);
-		y = strip_ws(a[1]);
-		z = patsubst(x, y, a[2]);
-		sputs(&o, z);
-		free(x);
-		free(y);
-		free(z);
-	} else if (!strcmp(name, "strip")) {
-		x = strip_ws(a[0]);
-		sputs(&o, x);
-		free(x);
-	} else if (!strcmp(name, "findstring") && n == 2) {
-		if (strstr(a[1], a[0]))
-			sputs(&o, a[0]);
-	} else if ((!strcmp(name, "filter") || !strcmp(name, "filter-out")) && n == 2) {
-		int np, keep = name[6] != '-', k;
-		char **p = split(a[0], &np);
-		w = split(a[1], &nw);
-		for (i = 0; i < nw; i++) {
-			int m = 0;
-			for (k = 0; k < np && !m; k++)
-				m = pat_match(p[k], w[i], NULL, NULL);
-			if (m == keep) {
-				if (o.len)
-					sputc(&o, ' ');
-				sputs(&o, w[i]);
-			}
-		}
-		free_words(p, np);
-		free_words(w, nw);
-	} else if (!strcmp(name, "sort")) {
-		w = split(a[0], &nw);
-		qsort(w, nw, sizeof *w, cmp_str);
-		for (i = 0; i < nw; i++) {
-			if (i && !strcmp(w[i], w[i - 1]))
-				continue;
-			if (o.len)
-				sputc(&o, ' ');
-			sputs(&o, w[i]);
-		}
-		free_words(w, nw);
-	} else if (!strcmp(name, "words")) {
-		char buf[16];
-		w = split(a[0], &nw);
-		snprintf(buf, sizeof buf, "%d", nw);
-		sputs(&o, buf);
-		free_words(w, nw);
-	} else if (!strcmp(name, "word") && n == 2) {
-		long k = strtol(a[0], NULL, 10);
-		if (k <= 0)
-			fatal("first argument to 'word' function must be greater than 0");
-		w = split(a[1], &nw);
-		if (k <= nw)
-			sputs(&o, w[k - 1]);
-		free_words(w, nw);
-	} else if (!strcmp(name, "wordlist") && n == 3) {
-		long s = strtol(a[0], NULL, 10), e = strtol(a[1], NULL, 10);
-		w = split(a[2], &nw);
-		for (i = s - 1; i < e && i < nw; i++) {
-			if (i < 0)
-				continue;
-			if (o.len)
-				sputc(&o, ' ');
-			sputs(&o, w[i]);
-		}
-		free_words(w, nw);
-	} else if (!strcmp(name, "firstword") || !strcmp(name, "lastword")) {
-		w = split(a[0], &nw);
-		if (nw)
-			sputs(&o, name[0] == 'f' ? w[0] : w[nw - 1]);
-		free_words(w, nw);
-	} else if (!strcmp(name, "dir")) {
-		words_op(&o, a[0], 0, NULL);
-	} else if (!strcmp(name, "notdir")) {
-		words_op(&o, a[0], 1, NULL);
-	} else if (!strcmp(name, "suffix")) {
-		words_op(&o, a[0], 2, NULL);
-	} else if (!strcmp(name, "basename")) {
-		words_op(&o, a[0], 3, NULL);
-	} else if (!strcmp(name, "addsuffix") && n == 2) {
-		words_op(&o, a[1], 4, a[0]);
-	} else if (!strcmp(name, "addprefix") && n == 2) {
-		words_op(&o, a[1], 5, a[0]);
-	} else if (!strcmp(name, "join") && n == 2) {
-		int nb;
-		char **b = split(a[1], &nb);
-		w = split(a[0], &nw);
-		for (i = 0; i < nw || i < nb; i++) {
-			if (i)
-				sputc(&o, ' ');
-			if (i < nw)
-				sputs(&o, w[i]);
-			if (i < nb)
-				sputs(&o, b[i]);
-		}
-		free_words(w, nw);
-		free_words(b, nb);
-	} else if (!strcmp(name, "wildcard")) {
-		w = split(a[0], &nw);
-		for (i = 0; i < nw; i++) {
-			glob_t g;
-			size_t k;
-			if (glob(w[i], 0, NULL, &g))
-				continue;
-			for (k = 0; k < g.gl_pathc; k++) {
-				if (o.len)
-					sputc(&o, ' ');
-				sputs(&o, g.gl_pathv[k]);
-			}
-			globfree(&g);
-		}
-		free_words(w, nw);
-	} else if (!strcmp(name, "realpath") || !strcmp(name, "abspath")) {
-		w = split(a[0], &nw);
-		for (i = 0; i < nw; i++) {
-			char *r = name[0] == 'r' ? realpath(w[i], NULL) : abspath(w[i]);
-			if (!r)
-				continue;
-			if (o.len)
-				sputc(&o, ' ');
-			sputs(&o, r);
-			free(r);
-		}
-		free_words(w, nw);
-	} else {
-		char msg[128];
-		snprintf(msg, sizeof msg, "unterminated call to function '%s': missing ')'", name);
-		free_words(a, n);
-		fatal(msg);
-	}
-	free_words(a, n);
-	return stake(&o);
+	if (o->len)
+		sputc(o, ' ');
+	sputs(o, word);
 }
 
-static const char *funcs[] = { "subst", "patsubst", "strip", "findstring", "filter", "filter-out", "sort", "word", "words",
-	"wordlist", "firstword", "lastword", "dir", "notdir", "suffix", "basename", "addsuffix", "addprefix", "join", "wildcard",
-	"realpath", "abspath", "if", "or", "and", "foreach", "call", "value", "eval", "shell", "info", "warning", "error",
-	"origin", "flavor", NULL };
+static void fn_subst(struct str *o, char **a, int n)
+{
+	const char *p = a[2], *q;
+	size_t from = strlen(a[0]);
+	(void)n;
+	while (from && (q = strstr(p, a[0]))) {
+		sput(o, p, q - p);
+		sputs(o, a[1]);
+		p = q + from;
+	}
+	sputs(o, p);
+	if (!from)
+		sputs(o, a[1]);
+}
+
+static void fn_patsubst(struct str *o, char **a, int n)
+{
+	char *from = strip_ws(a[0]), *to = strip_ws(a[1]), *r = patsubst(from, to, a[2]);
+	(void)n;
+	sputs(o, r);
+	free(from);
+	free(to);
+	free(r);
+}
+
+static void fn_strip(struct str *o, char **a, int n)
+{
+	char *s = strip_ws(a[0]);
+	(void)n;
+	sputs(o, s);
+	free(s);
+}
+
+static void fn_findstring(struct str *o, char **a, int n)
+{
+	(void)n;
+	if (strstr(a[1], a[0]))
+		sputs(o, a[0]);
+}
+
+static void filter(struct str *o, char **a, int keep)
+{
+	int np, nw, i, k;
+	char **p = split(a[0], &np), **w = split(a[1], &nw);
+	for (i = 0; i < nw; i++) {
+		int match = 0;
+		for (k = 0; k < np && !match; k++)
+			match = pat_match(p[k], w[i], NULL, NULL);
+		if (match == keep)
+			add_word(o, w[i]);
+	}
+	free_words(p, np);
+	free_words(w, nw);
+}
+
+static void fn_filter(struct str *o, char **a, int n)
+{
+	(void)n;
+	filter(o, a, 1);
+}
+
+static void fn_filter_out(struct str *o, char **a, int n)
+{
+	(void)n;
+	filter(o, a, 0);
+}
+
+static void fn_sort(struct str *o, char **a, int n)
+{
+	int i;
+	char **w = split(a[0], &n);
+	qsort(w, n, sizeof *w, cmp_str);
+	for (i = 0; i < n; i++)
+		if (!i || strcmp(w[i], w[i - 1]))
+			add_word(o, w[i]);
+	free_words(w, n);
+}
+
+static void put_number(struct str *o, int v)
+{
+	char buf[16];
+	snprintf(buf, sizeof buf, "%d", v);
+	sputs(o, buf);
+}
+
+static void fn_words(struct str *o, char **a, int n)
+{
+	char **w = split(a[0], &n);
+	put_number(o, n);
+	free_words(w, n);
+}
+
+static void word_range(struct str *o, const char *text, long first, long last)
+{
+	int n;
+	long i;
+	char **w = split(text, &n);
+	for (i = first < 1 ? 1 : first; i <= last && i <= n; i++)
+		add_word(o, w[i - 1]);
+	free_words(w, n);
+}
+
+static void fn_word(struct str *o, char **a, int n)
+{
+	long k = strtol(a[0], NULL, 10);
+	(void)n;
+	if (k <= 0)
+		fatal("first argument to 'word' function must be greater than 0");
+	word_range(o, a[1], k, k);
+}
+
+static void fn_wordlist(struct str *o, char **a, int n)
+{
+	(void)n;
+	word_range(o, a[2], strtol(a[0], NULL, 10), strtol(a[1], NULL, 10));
+}
+
+static void fn_firstword(struct str *o, char **a, int n)
+{
+	(void)n;
+	word_range(o, a[0], 1, 1);
+}
+
+static void fn_lastword(struct str *o, char **a, int n)
+{
+	char **w = split(a[0], &n);
+	if (n)
+		sputs(o, w[n - 1]);
+	free_words(w, n);
+}
+
+static const char *name_dot(const char *path)
+{
+	const char *dot = strrchr(path, '.'), *slash = strrchr(path, '/');
+	return dot && (!slash || dot > slash) ? dot : NULL;
+}
+
+static void fn_dir(struct str *o, char **a, int n)
+{
+	int i;
+	char **w = split(a[0], &n);
+	for (i = 0; i < n; i++) {
+		char *slash = strrchr(w[i], '/');
+		if (slash)
+			slash[1] = 0;
+		add_word(o, slash ? w[i] : "./");
+	}
+	free_words(w, n);
+}
+
+static void fn_notdir(struct str *o, char **a, int n)
+{
+	int i;
+	char **w = split(a[0], &n);
+	for (i = 0; i < n; i++) {
+		char *slash = strrchr(w[i], '/');
+		add_word(o, slash ? slash + 1 : w[i]);
+	}
+	free_words(w, n);
+}
+
+static void fn_suffix(struct str *o, char **a, int n)
+{
+	int i;
+	char **w = split(a[0], &n);
+	for (i = 0; i < n; i++)
+		if (name_dot(w[i]))
+			add_word(o, name_dot(w[i]));
+	free_words(w, n);
+}
+
+static void fn_basename(struct str *o, char **a, int n)
+{
+	int i;
+	char **w = split(a[0], &n);
+	for (i = 0; i < n; i++) {
+		const char *dot = name_dot(w[i]);
+		if (dot)
+			w[i][dot - w[i]] = 0;
+		add_word(o, w[i]);
+	}
+	free_words(w, n);
+}
+
+static void wrap_words(struct str *o, const char *before, const char *text, const char *after)
+{
+	int n, i;
+	char **w = split(text, &n);
+	for (i = 0; i < n; i++) {
+		add_word(o, before);
+		sputs(o, w[i]);
+		sputs(o, after);
+	}
+	free_words(w, n);
+}
+
+static void fn_addsuffix(struct str *o, char **a, int n)
+{
+	(void)n;
+	wrap_words(o, "", a[1], a[0]);
+}
+
+static void fn_addprefix(struct str *o, char **a, int n)
+{
+	(void)n;
+	wrap_words(o, a[0], a[1], "");
+}
+
+static void fn_join(struct str *o, char **a, int n)
+{
+	int na, nb, i;
+	char **first = split(a[0], &na), **second = split(a[1], &nb);
+	(void)n;
+	for (i = 0; i < na || i < nb; i++) {
+		add_word(o, i < na ? first[i] : "");
+		sputs(o, i < nb ? second[i] : "");
+	}
+	free_words(first, na);
+	free_words(second, nb);
+}
+
+static void fn_wildcard(struct str *o, char **a, int n)
+{
+	int i;
+	size_t k;
+	char **w = split(a[0], &n);
+	for (i = 0; i < n; i++) {
+		glob_t g;
+		if (glob(w[i], 0, NULL, &g))
+			continue;
+		for (k = 0; k < g.gl_pathc; k++)
+			add_word(o, g.gl_pathv[k]);
+		globfree(&g);
+	}
+	free_words(w, n);
+}
+
+static void full_paths(struct str *o, const char *text, int real)
+{
+	int n, i;
+	char **w = split(text, &n);
+	for (i = 0; i < n; i++) {
+		char *path = real ? realpath(w[i], NULL) : abspath(w[i]);
+		if (path)
+			add_word(o, path);
+		free(path);
+	}
+	free_words(w, n);
+}
+
+static void fn_realpath(struct str *o, char **a, int n)
+{
+	(void)n;
+	full_paths(o, a[0], 1);
+}
+
+static void fn_abspath(struct str *o, char **a, int n)
+{
+	(void)n;
+	full_paths(o, a[0], 0);
+}
+
+static void put_expanded(struct str *o, const char *text)
+{
+	char *s = expand(text);
+	sputs(o, s);
+	free(s);
+}
+
+static char *expand_strip(const char *text)
+{
+	char *s = expand(text), *r = strip_ws(s);
+	free(s);
+	return r;
+}
+
+static void fn_if(struct str *o, char **a, int n)
+{
+	char *cond = expand_strip(a[0]);
+	if (*cond)
+		put_expanded(o, a[1]);
+	else if (n > 2)
+		put_expanded(o, a[2]);
+	free(cond);
+}
+
+static void fn_or(struct str *o, char **a, int n)
+{
+	int i;
+	for (i = 0; i < n && !o->len; i++) {
+		char *s = expand_strip(a[i]);
+		sputs(o, s);
+		free(s);
+	}
+}
+
+static void fn_and(struct str *o, char **a, int n)
+{
+	char *s = NULL;
+	int i;
+	for (i = 0; i < n && (!s || *s); i++) {
+		free(s);
+		s = expand_strip(a[i]);
+	}
+	sputs(o, s);
+	free(s);
+}
+
+static struct var *hide_var(const char *name)
+{
+	struct var **at = &vars[hash(name)], *v;
+	while (*at && strcmp((*at)->name, name))
+		at = &(*at)->next;
+	if ((v = *at))
+		*at = v->next;
+	return v;
+}
+
+static void unhide_var(const char *name, struct var *v)
+{
+	unsigned h = hash(name);
+	var_del(name);
+	if (v) {
+		v->next = vars[h];
+		vars[h] = v;
+	}
+}
+
+static void fn_foreach(struct str *o, char **a, int n)
+{
+	char *name = expand_strip(a[0]), *list = expand(a[1]), **w = split(list, &n);
+	struct var *old = hide_var(name);
+	int i;
+	for (i = 0; i < n; i++) {
+		var_set(name, w[i], 0, O_AUTO);
+		if (i)
+			sputc(o, ' ');
+		put_expanded(o, a[2]);
+	}
+	unhide_var(name, old);
+	free_words(w, n);
+	free(list);
+	free(name);
+}
+
+static void fn_call(struct str *o, char **a, int n)
+{
+	char num[16], *name = expand_strip(a[0]);
+	struct var **old = xmalloc(n * sizeof *old), *v;
+	int i;
+	for (i = 1; i < n; i++) {
+		char *value = expand(a[i]);
+		free(a[i]);
+		a[i] = value;
+	}
+	for (i = 1; i < n; i++) {
+		snprintf(num, sizeof num, "%d", i);
+		old[i] = hide_var(num);
+		var_set(num, a[i], 0, O_AUTO);
+	}
+	if ((v = var_get(name))) {
+		if (v->recursive)
+			put_expanded(o, v->value);
+		else
+			sputs(o, v->value);
+	}
+	for (i = 1; i < n; i++) {
+		snprintf(num, sizeof num, "%d", i);
+		unhide_var(num, old[i]);
+	}
+	free(old);
+	free(name);
+}
+
+static struct var *named_var(const char *text)
+{
+	char *name = strip_ws(text);
+	struct var *v = var_get(name);
+	free(name);
+	return v;
+}
+
+static void fn_value(struct str *o, char **a, int n)
+{
+	struct var *v = named_var(a[0]);
+	(void)n;
+	if (v)
+		sputs(o, v->value);
+}
+
+static void fn_origin(struct str *o, char **a, int n)
+{
+	static const char *const names[] = { "default", "environment", "file", "environment override", "command line",
+		"override", "automatic" };
+	struct var *v = named_var(a[0]);
+	(void)n;
+	sputs(o, v ? names[v->origin] : "undefined");
+}
+
+static void fn_flavor(struct str *o, char **a, int n)
+{
+	struct var *v = named_var(a[0]);
+	(void)n;
+	sputs(o, !v ? "undefined" : v->recursive ? "recursive" : "simple");
+}
+
+static void fn_eval(struct str *o, char **a, int n)
+{
+	(void)o;
+	(void)n;
+	parse_text(a[0], cur_file);
+}
+
+static void fn_shell(struct str *o, char **a, int n)
+{
+	char buf[16], *out = run_shell(a[0], &n);
+	snprintf(buf, sizeof buf, "%d", n);
+	var_set(".SHELLSTATUS", buf, 0, O_AUTO);
+	sputs(o, out);
+	free(out);
+}
+
+static void fn_info(struct str *o, char **a, int n)
+{
+	(void)o;
+	(void)n;
+	printf("%s\n", a[0]);
+}
+
+static void fn_warning(struct str *o, char **a, int n)
+{
+	(void)o;
+	(void)n;
+	fflush(stdout);
+	dprintf(2, "%s:%d: %s\n", cur_file, cur_line, a[0]);
+}
+
+static void fn_error(struct str *o, char **a, int n)
+{
+	(void)o;
+	(void)n;
+	fflush(stdout);
+	fatal(a[0]);
+}
+
+enum { EXPANDED, RAW };
+
+static const struct func {
+	const char *name;
+	void (*run)(struct str *o, char **a, int n);
+	int min, max, raw;
+} funcs[] = {
+	{ "subst", fn_subst, 3, 3, EXPANDED },
+	{ "patsubst", fn_patsubst, 3, 3, EXPANDED },
+	{ "strip", fn_strip, 1, 1, EXPANDED },
+	{ "findstring", fn_findstring, 2, 2, EXPANDED },
+	{ "filter", fn_filter, 2, 2, EXPANDED },
+	{ "filter-out", fn_filter_out, 2, 2, EXPANDED },
+	{ "sort", fn_sort, 1, 1, EXPANDED },
+	{ "word", fn_word, 2, 2, EXPANDED },
+	{ "words", fn_words, 1, 1, EXPANDED },
+	{ "wordlist", fn_wordlist, 3, 3, EXPANDED },
+	{ "firstword", fn_firstword, 1, 1, EXPANDED },
+	{ "lastword", fn_lastword, 1, 1, EXPANDED },
+	{ "dir", fn_dir, 1, 1, EXPANDED },
+	{ "notdir", fn_notdir, 1, 1, EXPANDED },
+	{ "suffix", fn_suffix, 1, 1, EXPANDED },
+	{ "basename", fn_basename, 1, 1, EXPANDED },
+	{ "addsuffix", fn_addsuffix, 2, 2, EXPANDED },
+	{ "addprefix", fn_addprefix, 2, 2, EXPANDED },
+	{ "join", fn_join, 2, 2, EXPANDED },
+	{ "wildcard", fn_wildcard, 1, 1, EXPANDED },
+	{ "realpath", fn_realpath, 1, 1, EXPANDED },
+	{ "abspath", fn_abspath, 1, 1, EXPANDED },
+	{ "value", fn_value, 1, 1, EXPANDED },
+	{ "origin", fn_origin, 1, 1, EXPANDED },
+	{ "flavor", fn_flavor, 1, 1, EXPANDED },
+	{ "eval", fn_eval, 1, 1, EXPANDED },
+	{ "shell", fn_shell, 1, 1, EXPANDED },
+	{ "info", fn_info, 1, 1, EXPANDED },
+	{ "warning", fn_warning, 1, 1, EXPANDED },
+	{ "error", fn_error, 1, 1, EXPANDED },
+	{ "if", fn_if, 2, 3, RAW },
+	{ "or", fn_or, 1, 0, RAW },
+	{ "and", fn_and, 1, 0, RAW },
+	{ "foreach", fn_foreach, 3, 3, RAW },
+	{ "call", fn_call, 1, 0, RAW },
+};
+
+static const struct func *find_func(const char *ref)
+{
+	size_t i, l = strcspn(ref, " \t\n");
+	for (i = 0; ref[l] && i < sizeof funcs / sizeof *funcs; i++)
+		if (strlen(funcs[i].name) == l && !strncmp(ref, funcs[i].name, l))
+			return &funcs[i];
+	return NULL;
+}
+
+static void call_func(struct str *o, const struct func *f, const char *args)
+{
+	struct str own = { 0 };
+	char msg[128], **a;
+	int n, i;
+	while (is_space(*args))
+		args++;
+	a = split_args(args, f->max, &n);
+	if (n < f->min) {
+		snprintf(msg, sizeof msg, "insufficient number of arguments (%d) to function '%s'", n, f->name);
+		fatal(msg);
+	}
+	for (i = 0; i < n && !f->raw; i++) {
+		char *value = expand(a[i]);
+		free(a[i]);
+		a[i] = value;
+	}
+	f->run(&own, a, n);
+	if (own.s)
+		sputs(o, own.s);
+	free(own.s);
+	free_words(a, n);
+}
 
 static char *var_value(const char *name)
 {
@@ -836,19 +986,12 @@ static char *var_value(const char *name)
 static void expand_ref(struct str *o, const char *ref)
 {
 	const char *p = ref, *colon, *eq;
-	int i, depth = 0;
+	const struct func *f;
+	int depth = 0;
 	char *name, *val;
-	for (i = 0; funcs[i]; i++) {
-		size_t l = strlen(funcs[i]);
-		if (!strncmp(ref, funcs[i], l) && (is_space(ref[l]))) {
-			const char *args = ref + l;
-			while (is_space(*args))
-				args++;
-			val = call_func(funcs[i], args);
-			sputs(o, val);
-			free(val);
-			return;
-		}
+	if ((f = find_func(ref))) {
+		call_func(o, f, ref + strlen(f->name));
+		return;
 	}
 	colon = NULL;
 	for (; *p; p++) {
@@ -2454,186 +2597,320 @@ static void usage(void)
 	       "  --no-print-directory        Turn off -w.\n");
 }
 
-int main(int argc, char **argv)
+static const struct flag {
+	char letter;
+	int *value;
+	const char *name;
+} flags[] = {
+	{ 'n', &opt_n, "dry-run" },
+	{ 'n', &opt_n, "just-print" },
+	{ 's', &opt_s, "silent" },
+	{ 's', &opt_s, "quiet" },
+	{ 'k', &opt_k, "keep-going" },
+	{ 'i', &opt_i, "ignore-errors" },
+	{ 'B', &opt_B, "always-make" },
+	{ 'e', &opt_e, "environment-overrides" },
+	{ 'r', &opt_r, "no-builtin-rules" },
+	{ 'R', &opt_R, "no-builtin-variables" },
+	{ 'q', &opt_q, "question" },
+	{ 'w', &opt_w, "print-directory" },
+	{ 0, &opt_no_dir, "no-print-directory" },
+};
+#define NFLAGS (sizeof flags / sizeof *flags)
+
+struct list {
+	char **v;
+	int n;
+};
+
+static struct list makefiles, goals;
+static struct str cmdvars;
+static const char *start_dir;
+
+static void list_add(struct list *l, const char *s)
 {
-	extern char **environ;
-	char **files = NULL, **goals = NULL, *dir = NULL;
-	int nfiles = 0, ngoals = 0, i, ret = 0;
-	char cwd[4096], buf[64];
-	struct str flags = { 0 }, cmdvars = { 0 };
-	struct var *mv;
-	const char *mf = getenv("MAKEFLAGS"), *ml = getenv("MAKELEVEL");
-	char **args;
-	const char *aop;
-	int nargs = 0, aoplen;
-	setvbuf(stdout, NULL, _IOLBF, 0);
-	level = ml ? atoi(ml) : 0;
-	args = xmalloc((argc + 64) * sizeof *args);
-	if (mf && *mf) {
-		int n, k, dd = 0;
-		char **w = split_escaped(mf, &n);
-		for (k = 0; k < n; k++) {
-			if (!strcmp(w[k], "--")) {
-				dd = 1;
-				continue;
+	l->v = xrealloc(l->v, (l->n + 1) * sizeof *l->v);
+	l->v[l->n++] = (char *)s;
+}
+
+static void bad_usage(const char *fmt, const char *what)
+{
+	dprintf(2, fmt, what);
+	usage();
+	exit(2);
+}
+
+static void print_version(void)
+{
+	printf("Bishop make 1.0\n");
+	exit(0);
+}
+
+static void goal_or_variable(const char *arg)
+{
+	const char *op;
+	int oplen;
+	if (!strchr(arg, '=') || !find_assign(arg, &op, &oplen)) {
+		list_add(&goals, arg);
+		return;
+	}
+	if (cmdvars.len)
+		sputc(&cmdvars, ' ');
+	for (; *arg; arg++) {
+		if (*arg == ' ' || *arg == '\\')
+			sputc(&cmdvars, '\\');
+		sputc(&cmdvars, *arg);
+	}
+}
+
+static void long_option(const char *arg)
+{
+	const char *name = arg + 2;
+	size_t i;
+	for (i = 0; i < NFLAGS; i++)
+		if (!strcmp(name, flags[i].name)) {
+			*flags[i].value = 1;
+			return;
+		}
+	if (!strcmp(name, "help")) {
+		usage();
+		exit(0);
+	}
+	if (!strcmp(name, "version"))
+		print_version();
+	if (!strncmp(name, "directory=", 10))
+		start_dir = name + 10;
+	else if (!strncmp(name, "file=", 5) || !strncmp(name, "makefile=", 9))
+		list_add(&makefiles, strchr(name, '=') + 1);
+	else if (strncmp(name, "jobs", 4))
+		bad_usage("make: unrecognized option '%s'\n", arg);
+}
+
+static int short_options(char **args, int i)
+{
+	const char *p;
+	size_t k;
+	for (p = args[i] + 1; *p; p++) {
+		char letter[2] = { *p, 0 };
+		if (strchr("fCIoW", *p)) {
+			const char *value = p[1] ? p + 1 : args[++i];
+			if (!value) {
+				dprintf(2, "make: option requires an argument -- '%c'\n", *p);
+				exit(2);
 			}
-			if (dd || strchr(w[k], '='))
-				args[nargs++] = w[k];
-			else if (w[k][0] == '-')
-				args[nargs++] = w[k];
-			else if (k == 0) {
-				char *f = xmalloc(strlen(w[k]) + 2);
-				sprintf(f, "-%s", w[k]);
-				args[nargs++] = f;
-			}
+			if (*p == 'f')
+				list_add(&makefiles, value);
+			else if (*p == 'C')
+				start_dir = value;
+			return i;
+		}
+		if (*p == 'j' || *p == 'l') {
+			p += strspn(p + 1, "0123456789");
+			if (!p[1] && args[i + 1] && args[i + 1][0] >= '0' && args[i + 1][0] <= '9')
+				i++;
+			continue;
+		}
+		for (k = 0; k < NFLAGS && flags[k].letter != *p; k++)
+			;
+		if (k < NFLAGS) {
+			*flags[k].value = 1;
+		} else if (*p == 'S') {
+			opt_k = 0;
+		} else if (*p == 'h') {
+			usage();
+			exit(0);
+		} else if (*p == 'v') {
+			print_version();
+		} else if (!strchr("dpt", *p)) {
+			bad_usage("make: invalid option -- '%s'\n", letter);
 		}
 	}
-	for (i = 1; i < argc; i++)
-		args[nargs++] = argv[i];
-	args[nargs] = NULL;
-	for (i = 0; i < nargs; i++) {
-		char *a = args[i];
-		if (!strcmp(a, "--")) {
-			for (i++; i < nargs; i++) {
-				a = args[i];
-				if (strchr(a, '=') && find_assign(a, &aop, &aoplen)) {
-					const char *q;
-					if (cmdvars.len)
-						sputc(&cmdvars, ' ');
-					for (q = a; *q; q++) {
-						if (*q == ' ' || *q == '\\')
-							sputc(&cmdvars, '\\');
-						sputc(&cmdvars, *q);
-					}
-				} else {
-					goals = xrealloc(goals, (ngoals + 1) * sizeof *goals);
-					goals[ngoals++] = a;
-				}
-			}
+	return i;
+}
+
+static void read_options(char **args)
+{
+	int i;
+	for (i = 0; args[i]; i++) {
+		if (!strcmp(args[i], "--")) {
+			while (args[++i])
+				goal_or_variable(args[i]);
 			break;
 		}
-		if (a[0] == '-' && a[1] == '-') {
-			if (!strcmp(a, "--no-print-directory"))
-				opt_no_dir = 1;
-			else if (!strcmp(a, "--print-directory"))
-				opt_w = 1;
-			else if (!strcmp(a, "--help")) {
-				usage();
-				return 0;
-			} else if (!strcmp(a, "--version")) {
-				printf("Bishop make 1.0\n");
-				return 0;
-			} else if (!strncmp(a, "--directory=", 12))
-				dir = a + 12;
-			else if (!strncmp(a, "--file=", 7) || !strncmp(a, "--makefile=", 11)) {
-				files = xrealloc(files, (nfiles + 1) * sizeof *files);
-				files[nfiles++] = strchr(a, '=') + 1;
-			} else if (!strcmp(a, "--just-print") || !strcmp(a, "--dry-run"))
-				opt_n = 1;
-			else if (!strcmp(a, "--silent") || !strcmp(a, "--quiet"))
-				opt_s = 1;
-			else if (!strcmp(a, "--keep-going"))
-				opt_k = 1;
-			else if (!strcmp(a, "--always-make"))
-				opt_B = 1;
-			else if (!strcmp(a, "--question"))
-				opt_q = 1;
-			else if (!strcmp(a, "--ignore-errors"))
-				opt_i = 1;
-			else if (!strcmp(a, "--no-builtin-rules"))
-				opt_r = 1;
-			else if (!strcmp(a, "--no-builtin-variables"))
-				opt_r = opt_R = 1;
-			else if (!strcmp(a, "--environment-overrides"))
-				opt_e = 1;
-			else if (!strncmp(a, "--jobs", 6))
-				;
-			else if (a[2]) {
-				dprintf(2, "make: unrecognized option '%s'\n", a);
-				usage();
-				return 2;
-			}
-			continue;
-		}
-		if (a[0] == '-' && a[1]) {
-			int k;
-			for (k = 1; a[k]; k++) {
-				char c = a[k];
-				const char *val = NULL;
-				if (c == 'f' || c == 'C' || c == 'I' || c == 'o' || c == 'W') {
-					if (a[k + 1])
-						val = a + k + 1;
-					else if (i + 1 < nargs)
-						val = args[++i];
-					else {
-						dprintf(2, "make: option requires an argument -- '%c'\n", c);
-						return 2;
-					}
-					if (c == 'f') {
-						files = xrealloc(files, (nfiles + 1) * sizeof *files);
-						files[nfiles++] = (char *)val;
-					} else if (c == 'C') {
-						dir = (char *)val;
-					}
-					break;
-				}
-				if (c == 'j' || c == 'l') {
-					while (a[k + 1] >= '0' && a[k + 1] <= '9')
-						k++;
-					if (!a[k + 1] && i + 1 < nargs && args[i + 1][0] >= '0' && args[i + 1][0] <= '9')
-						i++;
-					continue;
-				}
-				switch (c) {
-				case 'n': opt_n = 1; break;
-				case 's': opt_s = 1; break;
-				case 'k': opt_k = 1; break;
-				case 'S': opt_k = 0; break;
-				case 'i': opt_i = 1; break;
-				case 'B': opt_B = 1; break;
-				case 'q': opt_q = 1; break;
-				case 'e': opt_e = 1; break;
-				case 'r': opt_r = 1; break;
-				case 'R': opt_r = opt_R = 1; break;
-				case 'w': opt_w = 1; break;
-				case 'h': usage(); return 0;
-				case 'v': printf("Bishop make 1.0\n"); return 0;
-				case 'd': case 'p': case 't': break;
-				default:
-					dprintf(2, "make: invalid option -- '%c'\n", c);
-					usage();
-					return 2;
-				}
-			}
-			continue;
-		}
-		if (strchr(a, '=') && find_assign(a, &aop, &aoplen)) {
-			if (cmdvars.len)
-				sputc(&cmdvars, ' ');
-			{
-				const char *q;
-				for (q = a; *q; q++) {
-					if (*q == ' ' || *q == '\\')
-						sputc(&cmdvars, '\\');
-					sputc(&cmdvars, *q);
-				}
-			}
-			continue;
-		}
-		goals = xrealloc(goals, (ngoals + 1) * sizeof *goals);
-		goals[ngoals++] = a;
+		if (args[i][0] != '-' || !args[i][1])
+			goal_or_variable(args[i]);
+		else if (args[i][1] == '-')
+			long_option(args[i]);
+		else
+			i = short_options(args, i);
 	}
-	if (dir) {
-		if (chdir(dir) < 0) {
-			dprintf(2, "make: *** %s: %s.  Stop.\n", dir, strerror(errno));
-			return 2;
+	opt_r |= opt_R;
+}
+
+static char **all_args(char **argv)
+{
+	const char *inherited = getenv("MAKEFLAGS");
+	struct list args = { 0 };
+	int n, i, past_flags = 0;
+	if (inherited && *inherited) {
+		char **w = split_escaped(inherited, &n);
+		for (i = 0; i < n; i++) {
+			if (!strcmp(w[i], "--")) {
+				past_flags = 1;
+			} else if (past_flags || w[i][0] == '-' || strchr(w[i], '=')) {
+				list_add(&args, w[i]);
+			} else if (!i) {
+				char *letters = xmalloc(strlen(w[i]) + 2);
+				sprintf(letters, "-%s", w[i]);
+				list_add(&args, letters);
+			}
 		}
-		opt_w = 1;
 	}
-	if (level > 0)
-		opt_w = 1;
-	if (opt_s)
-		opt_no_dir = 1;
+	while (*++argv)
+		list_add(&args, *argv);
+	list_add(&args, NULL);
+	return args.v;
+}
+
+static void import_environment(void)
+{
+	static const char *const ours[] = { "MAKEFLAGS", "MAKELEVEL", "MFLAGS", "SHELL" };
+	extern char **environ;
+	size_t k;
+	int i;
+	for (i = 0; environ[i]; i++) {
+		char *eq = strchr(environ[i], '='), *name;
+		if (!eq)
+			continue;
+		name = xstrndup(environ[i], eq - environ[i]);
+		for (k = 0; k < 4 && strcmp(name, ours[k]); k++)
+			;
+		if (k == 4)
+			var_set(name, eq + 1, 1, opt_e ? O_ENV_OVERRIDE : O_ENV);
+		free(name);
+	}
+}
+
+static void set_variables(const char *self, const char *cwd)
+{
+	char num[16];
+	int i;
+	builtin_defaults();
+	make_path = self[0] == '/' || !strchr(self, '/') ? xstrdup(self) : abspath(self);
+	snprintf(num, sizeof num, "%d", level);
+	var_set("SHELL", "/bin/sh", 1, O_DEFAULT);
+	var_set(".SHELLFLAGS", "-c", 1, O_DEFAULT);
+	var_set("CURDIR", cwd, 0, O_FILE);
+	var_set("MAKE", make_path, 1, O_DEFAULT);
+	var_set("MAKE_COMMAND", make_path, 1, O_DEFAULT);
+	var_set("MAKELEVEL", num, 0, O_ENV)->export = 1;
+	var_set("MAKEFILE_LIST", "", 0, O_FILE);
+	var_set("MAKECMDGOALS", "", 0, O_DEFAULT);
+	for (i = 0; i < goals.n; i++)
+		add_list("MAKECMDGOALS", goals.v[i]);
+}
+
+static void set_command_line_variables(void)
+{
+	int n, i, oplen;
+	char **w = split_escaped(cmdvars.s ? cmdvars.s : "", &n);
+	for (i = 0; i < n; i++) {
+		char kind[4], *name;
+		const char *op, *eq = find_assign(w[i], &op, &oplen);
+		if (!eq)
+			continue;
+		name = xstrndup(w[i], op - w[i]);
+		snprintf(kind, sizeof kind, "%.*s", oplen, op);
+		assign(trim(name), kind, eq + 1, O_CMDLINE);
+		free(name);
+	}
+	free_words(w, n);
+}
+
+static void export_flags(void)
+{
+	struct str s = { 0 };
+	size_t i;
+	for (i = 0; i < NFLAGS; i++)
+		if (*flags[i].value && flags[i].letter && !strchr("qw", flags[i].letter) &&
+		    (!i || flags[i].letter != flags[i - 1].letter))
+			sputc(&s, flags[i].letter);
+	if (cmdvars.s) {
+		sputs(&s, s.len ? " -- " : "-- ");
+		sputs(&s, cmdvars.s);
+	}
+	var_set("MAKEFLAGS", s.s ? s.s : "", 0, O_FILE)->export = 1;
+	free(s.s);
+}
+
+static int read_makefiles(void)
+{
+	static const char *const usual[] = { "GNUmakefile", "makefile", "Makefile" };
+	struct var *goal;
+	char *text;
+	int i;
+	for (i = 0; i < 3 && !makefiles.n; i++)
+		if (access(usual[i], F_OK) == 0)
+			list_add(&makefiles, usual[i]);
+	for (i = 0; i < makefiles.n; i++) {
+		if (read_file(makefiles.v[i], &text) < 0) {
+			fflush(stdout);
+			dprintf(2, "make: %s: %s\n", makefiles.v[i], strerror(errno));
+			dprintf(2, "make: *** No rule to make target '%s'.  Stop.\n", makefiles.v[i]);
+			return -1;
+		}
+		add_list("MAKEFILE_LIST", makefiles.v[i]);
+		parse_text(text, makefiles.v[i]);
+		free(text);
+	}
+	goal = var_get(".DEFAULT_GOAL");
+	if (goal && *goal->value) {
+		free(default_goal);
+		default_goal = strip_ws(goal->value);
+	}
+	return 0;
+}
+
+static int build_goals(void)
+{
+	int i, ret = 0;
+	if (!goals.n && !default_goal) {
+		fflush(stdout);
+		dprintf(2, "make: *** No targets%s.  Stop.\n", makefiles.n ? "" : " specified and no makefile found");
+		return 2;
+	}
+	if (!goals.n)
+		list_add(&goals, default_goal);
+	for (i = 0; i < goals.n; i++) {
+		int before = commands_started, failed = build(goals.v[i], NULL, 0);
+		struct target *t = tgt_get(goals.v[i], 0);
+		if (failed) {
+			ret = opt_q && stopped ? 1 : 2;
+			if (!opt_k)
+				break;
+		} else if (!opt_q && commands_started == before && t) {
+			printf(t->phony || !t->nrecipe ? "%s: Nothing to be done for '%s'.\n" : "%s: '%s' is up to date.\n", prog(),
+			       goals.v[i]);
+		}
+	}
+	return ret;
+}
+
+int main(int argc, char **argv)
+{
+	const char *parent = getenv("MAKELEVEL");
+	char cwd[4096];
+	int i, ret;
+	(void)argc;
+	setvbuf(stdout, NULL, _IOLBF, 0);
+	level = parent ? atoi(parent) : 0;
+	read_options(all_args(argv));
+	if (start_dir && chdir(start_dir) < 0) {
+		dprintf(2, "make: *** %s: %s.  Stop.\n", start_dir, strerror(errno));
+		return 2;
+	}
+	opt_w |= start_dir || level > 0;
+	opt_no_dir |= opt_s;
 	if (!getcwd(cwd, sizeof cwd))
 		strcpy(cwd, ".");
 	dir_msg_cwd = cwd;
@@ -2642,160 +2919,14 @@ int main(int argc, char **argv)
 		if (sig_ignored[i])
 			signal(sigs[i], SIG_IGN);
 	}
-	for (i = 0; environ[i]; i++) {
-		char *eq = strchr(environ[i], '=');
-		char *nm;
-		if (!eq)
-			continue;
-		nm = xstrndup(environ[i], eq - environ[i]);
-		if (strcmp(nm, "MAKEFLAGS") && strcmp(nm, "SHELL") && strcmp(nm, "MAKELEVEL") && strcmp(nm, "MFLAGS"))
-			var_set(nm, eq + 1, 1, opt_e ? O_ENV_OVERRIDE : O_ENV);
-		free(nm);
-	}
-	builtin_defaults();
-	var_set("SHELL", "/bin/sh", 1, O_DEFAULT);
-	var_set(".SHELLFLAGS", "-c", 1, O_DEFAULT);
-	var_set("CURDIR", cwd, 0, O_FILE);
-	if (argv[0][0] == '/' || !strchr(argv[0], '/'))
-		make_path = xstrdup(argv[0]);
-	else
-		make_path = abspath(argv[0]);
-	var_set("MAKE", make_path, 1, O_DEFAULT);
-	var_set("MAKE_COMMAND", make_path, 1, O_DEFAULT);
-	snprintf(buf, sizeof buf, "%d", level);
-	var_set("MAKELEVEL", buf, 0, O_ENV);
-	var_set("MAKEFILE_LIST", "", 0, O_FILE);
-	{
-		struct str g = { 0 };
-		for (i = 0; i < ngoals; i++) {
-			if (i)
-				sputc(&g, ' ');
-			sputs(&g, goals[i]);
-		}
-		var_set("MAKECMDGOALS", g.s ? g.s : "", 0, O_DEFAULT);
-		free(g.s);
-	}
-	if (cmdvars.s) {
-		struct str cur = { 0 };
-		const char *q = cmdvars.s;
-		for (;;) {
-			if (*q == '\\' && q[1]) {
-				sputc(&cur, q[1]);
-				q += 2;
-				continue;
-			}
-			if (*q == ' ' || !*q) {
-				if (cur.s) {
-					const char *op;
-					int oplen;
-					const char *eq = find_assign(cur.s, &op, &oplen);
-					if (eq) {
-						char *nm = xstrndup(cur.s, op - cur.s);
-						char opb[4];
-						memcpy(opb, op, oplen);
-						opb[oplen] = 0;
-						assign(trim(nm), opb, eq + 1, O_CMDLINE);
-						free(nm);
-					}
-					free(cur.s);
-					cur.s = NULL;
-					cur.len = cur.cap = 0;
-				}
-				if (!*q)
-					break;
-				q++;
-				continue;
-			}
-			sputc(&cur, *q++);
-		}
-	}
-	if (opt_n)
-		sputc(&flags, 'n');
-	if (opt_s)
-		sputc(&flags, 's');
-	if (opt_k)
-		sputc(&flags, 'k');
-	if (opt_i)
-		sputc(&flags, 'i');
-	if (opt_B)
-		sputc(&flags, 'B');
-	if (opt_e)
-		sputc(&flags, 'e');
-	if (opt_r)
-		sputc(&flags, 'r');
-	if (opt_R)
-		sputc(&flags, 'R');
-	if (cmdvars.s) {
-		if (flags.len)
-			sputc(&flags, ' ');
-		sputs(&flags, "-- ");
-		sputs(&flags, cmdvars.s);
-	}
-	mv = var_set("MAKEFLAGS", flags.s ? flags.s : "", 0, O_FILE);
-	mv->export = 1;
-	var_get("MAKELEVEL")->export = 1;
+	import_environment();
+	set_variables(argv[0], cwd);
+	set_command_line_variables();
+	export_flags();
 	dir_message(1);
-	if (!nfiles) {
-		static char *defs[] = { "GNUmakefile", "makefile", "Makefile" };
-		for (i = 0; i < 3; i++)
-			if (access(defs[i], F_OK) == 0) {
-				files = xmalloc(sizeof *files);
-				files[nfiles++] = defs[i];
-				break;
-			}
-	}
-	for (i = 0; i < nfiles; i++) {
-		char *text;
-		if (read_file(files[i], &text) < 0) {
-			fflush(stdout);
-			dprintf(2, "make: %s: %s\n", files[i], strerror(errno));
-			dprintf(2, "make: *** No rule to make target '%s'.  Stop.\n", files[i]);
-			return 2;
-		}
-		add_list("MAKEFILE_LIST", files[i]);
-		parse_text(text, files[i]);
-		free(text);
-	}
-	{
-		struct var *dg = var_get(".DEFAULT_GOAL");
-		if (dg && *dg->value) {
-			free(default_goal);
-			default_goal = strip_ws(dg->value);
-		}
-	}
-	if (!ngoals) {
-		if (!default_goal) {
-			fflush(stdout);
-			if (!nfiles)
-				dprintf(2, "make: *** No targets specified and no makefile found.  Stop.\n");
-			else
-				dprintf(2, "make: *** No targets.  Stop.\n");
-			dir_message(0);
-			return 2;
-		}
-		goals = xmalloc(sizeof *goals);
-		goals[ngoals++] = default_goal;
-	}
-	for (i = 0; i < ngoals; i++) {
-		int before = commands_started, r;
-		struct target *t;
-		r = build(goals[i], NULL, 0);
-		t = tgt_get(goals[i], 0);
-		if (r) {
-			ret = opt_q && stopped ? 1 : 2;
-			if (!opt_k)
-				break;
-			continue;
-		}
-		if (opt_q)
-			continue;
-		if (commands_started == before && t) {
-			if (t->phony || !t->nrecipe)
-				printf("%s: Nothing to be done for '%s'.\n", prog(), goals[i]);
-			else
-				printf("%s: '%s' is up to date.\n", prog(), goals[i]);
-		}
-	}
+	if (read_makefiles() < 0)
+		return 2;
+	ret = build_goals();
 	fflush(stdout);
 	dir_message(0);
 	return ret;

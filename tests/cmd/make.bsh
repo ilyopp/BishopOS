@@ -241,3 +241,13 @@ make
 echo status=$?
 make -f nofile
 echo status=$?
+case_args() {
+cat > args.mk <<'M'
+swap = $1-$2
+turn = $(call swap,$2,$1)
+i = kept
+all: ; @echo '$(call turn,x,y) $(strip  a,b  c ) $(foreach i,1 2,$(i)$(foreach i,x y,$(i))) $(i)'
+M
+make -f args.mk
+}
+case_args

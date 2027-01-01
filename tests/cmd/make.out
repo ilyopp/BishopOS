@@ -235,3 +235,4 @@ status=2
 make: nofile: No such file or directory
 make: *** No rule to make target 'nofile'.  Stop.
 status=2
+y-x a,b c 1x y 2x y kept
