@@ -1147,146 +1147,163 @@ static int keep_fd(const char *var, int fd, int owned)
 	return -1;
 }
 
+static int place_fd(int fd, int to)
+{
+	if (fd == to)
+		return fcntl(fd, F_SETFD, 0);
+	if (dup2(fd, to) < 0) {
+		sherr("%d: %s\n", to, strerror(errno));
+		close(fd);
+		return -1;
+	}
+	close(fd);
+	return 0;
+}
+
+static char *redir_body(struct redir *r)
+{
+	const char *body = r->body ? r->body : "";
+	struct sbuf b = { 0 };
+	char *word;
+	if (r->type == R_HEREDOC)
+		return r->quoted ? xstrdup(body) : expand_heredoc(body);
+	word = expand_str(r->word);
+	sb_puts(&b, word);
+	sb_putc(&b, '\n');
+	free(word);
+	return sb_take(&b);
+}
+
+static int redir_text(struct redir *r, struct rstack *s)
+{
+	char *text = redir_body(r);
+	int fd;
+	if (exp_failed || (!r->var && save_fd(s, r->fd) < 0)) {
+		free(text);
+		return -1;
+	}
+	fd = text_fd(text);
+	free(text);
+	if (r->var && fd >= 0)
+		return keep_fd(r->var, fd, 1);
+	if (fd < 0) {
+		sherr("cannot create here-document: %s\n", strerror(errno));
+		return -1;
+	}
+	return place_fd(fd, r->fd);
+}
+
+static int names_fd(const char *word)
+{
+	size_t n = strlen(word);
+	char *digits;
+	int ok;
+	if (!strcmp(word, "-") || all_digits(word))
+		return 1;
+	if (n < 2 || word[n - 1] != '-')
+		return 0;
+	digits = xstrndup(word, n - 1);
+	ok = all_digits(digits);
+	free(digits);
+	return ok;
+}
+
+static int close_redir(struct redir *r, struct rstack *s)
+{
+	char *fd;
+	int ret = -1;
+	if (!r->var) {
+		if (save_fd(s, r->fd) < 0)
+			return -1;
+		close(r->fd);
+		return 0;
+	}
+	fd = ref_get(r->var);
+	if (!fd || !all_digits(fd))
+		sherr("%s: Bad file descriptor\n", r->var);
+	else
+		ret = close(atoi(fd));
+	free(fd);
+	return ret;
+}
+
+static int redir_fd(struct redir *r, struct rstack *s, const char *word)
+{
+	int from = atoi(word), move = word[strlen(word) - 1] == '-', ret;
+	if (!strcmp(word, "-"))
+		return close_redir(r, s);
+	if (fcntl(from, F_GETFD) < 0) {
+		sherr("%d: Bad file descriptor\n", from);
+		return -1;
+	}
+	if (r->var) {
+		ret = keep_fd(r->var, from, 0);
+		if (move)
+			close(from);
+		return ret;
+	}
+	if (save_fd(s, r->fd) < 0)
+		return -1;
+	if (from == r->fd)
+		return 0;
+	if (dup2(from, r->fd) < 0) {
+		sherr("%d: %s\n", from, strerror(errno));
+		return -1;
+	}
+	if (move) {
+		if (save_fd(s, from) < 0)
+			return -1;
+		close(from);
+	}
+	return 0;
+}
+
+static int redir_file(struct redir *r, struct rstack *s, int type, const char *path)
+{
+	int both = type == R_BOTH || type == R_BOTHAPP, flags = O_WRONLY | O_CREAT, fd;
+	struct stat st;
+	if (type == R_IN)
+		flags = O_RDONLY;
+	else if (type == R_RDWR)
+		flags = O_RDWR | O_CREAT;
+	else
+		flags |= type == R_APPEND || type == R_BOTHAPP ? O_APPEND : O_TRUNC;
+	if (opt_noclobber && (type == R_OUT || type == R_BOTH) && stat(path, &st) == 0 && S_ISREG(st.st_mode)) {
+		sherr("%s: cannot overwrite existing file\n", path);
+		return -1;
+	}
+	if ((!r->var && save_fd(s, r->fd) < 0) || (both && save_fd(s, 2) < 0))
+		return -1;
+	fd = open(path, flags | O_CLOEXEC, 0666);
+	if (fd < 0) {
+		sherr("%s: %s\n", path, strerror(errno));
+		return -1;
+	}
+	if (r->var)
+		return keep_fd(r->var, fd, 1);
+	if (place_fd(fd, r->fd) < 0)
+		return -1;
+	if (both)
+		dup2(1, 2);
+	return 0;
+}
+
 static int do_redir(struct redir *r, struct rstack *s)
 {
 	struct strv w = { 0 };
-	struct sbuf b = { 0 };
-	char *text, *word = NULL;
-	int fd = -1, src, flags, type = r->type, tfd = r->fd, ret = -1;
-
-	if (type == R_HEREDOC || type == R_HERESTR) {
-		if (type == R_HEREDOC) {
-			text = r->quoted ? xstrdup(r->body ? r->body : "") : expand_heredoc(r->body ? r->body : "");
-		} else {
-			sb_puts(&b, (text = expand_str(r->word)));
-			free(text);
-			sb_putc(&b, '\n');
-			text = sb_take(&b);
-		}
-		if (exp_failed) {
-			free(text);
-			return -1;
-		}
-		if (!r->var && save_fd(s, tfd) < 0) {
-			free(text);
-			return -1;
-		}
-		fd = text_fd(text);
-		free(text);
-		if (r->var && fd >= 0)
-			return keep_fd(r->var, fd, 1);
-		if (fd < 0) {
-			sherr("cannot create here-document: %s\n", strerror(errno));
-			return -1;
-		}
-		goto place;
-	}
+	int type = r->type, dup = type == R_DUPIN || type == R_DUPOUT, ret = -1;
+	if (type == R_HEREDOC || type == R_HERESTR)
+		return redir_text(r, s);
 	if (expand_fields(r->word, &w) < 0 || w.n != 1) {
 		if (!exp_failed)
 			sherr("%s: ambiguous redirect\n", r->word);
-		goto out;
-	}
-	word = w.v[0];
-	if (type == R_DUPIN || type == R_DUPOUT) {
-		size_t wl = strlen(word);
-		int move = wl > 1 && word[wl - 1] == '-';
-		if (r->var && !strcmp(word, "-")) {
-			text = ref_get(r->var);
-			if (!text || !all_digits(text))
-				sherr("%s: Bad file descriptor\n", r->var);
-			else
-				ret = close(atoi(text));
-			free(text);
-			goto out;
-		}
-		if (move)
-			word[wl - 1] = 0;
-		if (move && !all_digits(word)) {
-			word[wl - 1] = '-';
-			move = 0;
-		}
-		if (!strcmp(word, "-")) {
-			if (save_fd(s, tfd) == 0) {
-				close(tfd);
-				ret = 0;
-			}
-			goto out;
-		}
-		if (all_digits(word)) {
-			src = atoi(word);
-			if (fcntl(src, F_GETFD) < 0) {
-				sherr("%s: Bad file descriptor\n", word);
-				goto out;
-			}
-			if (r->var) {
-				ret = keep_fd(r->var, src, 0);
-				if (move)
-					close(src);
-				goto out;
-			}
-			if (save_fd(s, tfd) < 0)
-				goto out;
-			if (src != tfd && dup2(src, tfd) < 0) {
-				sherr("%s: %s\n", word, strerror(errno));
-				goto out;
-			}
-			if (move && src != tfd) {
-				if (save_fd(s, src) < 0)
-					goto out;
-				close(src);
-			}
-			ret = 0;
-			goto out;
-		}
-		if (type == R_DUPOUT && tfd == 1) {
-			type = R_BOTH;
-		} else {
-			sherr("%s: ambiguous redirect\n", word);
-			goto out;
-		}
-	}
-	switch (type) {
-	case R_IN: flags = O_RDONLY; break;
-	case R_RDWR: flags = O_RDWR | O_CREAT; break;
-	case R_APPEND:
-	case R_BOTHAPP: flags = O_WRONLY | O_CREAT | O_APPEND; break;
-	default: flags = O_WRONLY | O_CREAT | O_TRUNC; break;
-	}
-	if (opt_noclobber && (type == R_OUT || type == R_BOTH)) {
-		struct stat sb2;
-		if (stat(word, &sb2) == 0 && S_ISREG(sb2.st_mode)) {
-			sherr("%s: cannot overwrite existing file\n", word);
-			goto out;
-		}
-	}
-	if (!r->var && save_fd(s, tfd) < 0)
-		goto out;
-	if ((type == R_BOTH || type == R_BOTHAPP) && save_fd(s, 2) < 0)
-		goto out;
-	fd = open(word, flags | O_CLOEXEC, 0666);
-	if (fd < 0) {
-		sherr("%s: %s\n", word, strerror(errno));
-		goto out;
-	}
-	if (r->var) {
-		ret = keep_fd(r->var, fd, 1);
-		goto out;
-	}
-place:
-	if (fd != tfd) {
-		if (dup2(fd, tfd) < 0) {
-			sherr("%d: %s\n", tfd, strerror(errno));
-			close(fd);
-			goto out;
-		}
-		close(fd);
+	} else if (dup && names_fd(w.v[0])) {
+		ret = redir_fd(r, s, w.v[0]);
+	} else if (dup && (type == R_DUPIN || r->fd != 1)) {
+		sherr("%s: ambiguous redirect\n", w.v[0]);
 	} else {
-		fcntl(fd, F_SETFD, 0);
+		ret = redir_file(r, s, dup ? R_BOTH : type, w.v[0]);
 	}
-	if (type == R_BOTH || type == R_BOTHAPP)
-		dup2(1, 2);
-	ret = 0;
-out:
 	strv_free(&w);
 	return ret;
 }
