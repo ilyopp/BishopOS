@@ -19,3 +19,4 @@ history -p 'a b'; history -w h; echo $?; history -s zz; history -a h; cat h
 x='\W \$ $(echo hi) \\ \101'; mkdir '$(echo no)'; cd '$(echo no)'; y=${x@P}; echo "${y/[#$] hi/PROMPT hi}"; cd ..
 coproc A { cat; }; { coproc B { cat; }; } 2>/dev/null; exec {A[1]}>&-; read -t 3 -u ${A[0]}; echo $?; exec {B[1]}>&-; wait
 (ulimit -n 40; coproc cat) 2>/dev/null; echo $?
+for s in 'x:' 'x::' ':x:y:' 'a\:b:c'; do echo "$s" | { IFS=: read a; echo "$s" | { IFS=: read b c; echo "[$a] [$b] [$c]"; }; }; done

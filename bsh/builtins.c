@@ -1290,228 +1290,256 @@ static int b_readonly(int argc, char **argv)
 	return st;
 }
 
-int b_read(int argc, char **argv)
-{
-	struct sbuf line = { 0 }, esc = { 0 };
-	struct termios saved, t;
-	const char *prompt = NULL, *f = ifs();
-	char c, **names, *def[] = { "REPLY", NULL };
-	const char *arr = NULL;
-	int i, j, raw = 0, silent = 0, fd = 0, eof = 0, nnames, st = 0, tty = 0, exact = 0, left;
-	double limit = -1;
-	struct timespec t0, t1;
-	struct pollfd pf;
-	long nchars = -1, k;
-	char delim = '\n';
-	ssize_t r;
-	size_t pos, start, end;
+struct reading {
+	const char *prompt, *array;
+	int raw, silent, exact, fd;
+	char delim;
+	long limit;
+	double timeout;
+};
 
+static int read_options(int argc, char **argv, struct reading *o, int *first)
+{
+	int i, j;
 	for (i = 1; i < argc && argv[i][0] == '-' && argv[i][1]; i++) {
 		if (!strcmp(argv[i], "--")) {
 			i++;
 			break;
 		}
 		for (j = 1; argv[i][j]; j++) {
-			char o = argv[i][j];
+			char c = argv[i][j], *end;
 			const char *val = NULL;
-			if (strchr("pnNdutai", o)) {
+			if (strchr("pnNdutai", c)) {
 				val = argv[i][j + 1] ? argv[i] + j + 1 : i + 1 < argc ? argv[++i] : NULL;
 				if (!val)
 					return usage("read", "option requires an argument");
 			}
-			switch (o) {
-			case 'r': raw = 1; break;
-			case 's': silent = 1; break;
-			case 'p': prompt = val; break;
+			switch (c) {
+			case 'r': o->raw = 1; break;
+			case 's': o->silent = 1; break;
+			case 'p': o->prompt = val; break;
+			case 'd': o->delim = *val; break;
+			case 'u': o->fd = atoi(val); break;
+			case 'a': o->array = val; break;
+			case 'e':
+			case 'E':
+			case 'i': break;
 			case 'N':
 			case 'n':
-				exact = o == 'N';
-				if (parse_int(val, &nchars) < 0 || nchars < 0)
+				o->exact = c == 'N';
+				if (parse_int(val, &o->limit) < 0 || o->limit < 0)
 					return usage("read", "invalid number") - 1;
 				break;
-			case 'd': delim = *val; break;
-			case 'u': fd = atoi(val); break;
-			case 't': {
-				char *te;
-				limit = strtod(val, &te);
-				if (*te || te == val || limit < 0) {
+			case 't':
+				o->timeout = strtod(val, &end);
+				if (*end || end == val || o->timeout < 0) {
 					sherr("read: %s: invalid timeout specification\n", val);
 					return 1;
 				}
 				break;
-			}
-			case 'e':
-			case 'E':
-			case 'i': break;
-			case 'a': arr = val; break;
 			default:
-				sherr("read: -%c: invalid option\n", o);
+				sherr("read: -%c: invalid option\n", c);
 				return 2;
 			}
 			if (val)
 				break;
 		}
 	}
-	names = i < argc ? argv + i : def;
-	if (arr && !is_name(arr))
-		return bad_ident("read", arr);
-	for (nnames = 0; names[nnames]; nnames++) {
+	*first = i;
+	return 0;
+}
+
+static int ms_left(double timeout, const struct timespec *start)
+{
+	struct timespec now;
+	clock_gettime(CLOCK_MONOTONIC, &now);
+	return (int)((timeout - (now.tv_sec - start->tv_sec)) * 1000 - (now.tv_nsec - start->tv_nsec) / 1000000 + 0.999);
+}
+
+static int read_text(const struct reading *o, struct sbuf *line, struct sbuf *escaped)
+{
+	struct pollfd pf = { o->fd, POLLIN, 0 };
+	struct timespec start;
+	long count = 0;
+	ssize_t r;
+	char c;
+	int left, ready;
+	clock_gettime(CLOCK_MONOTONIC, &start);
+	while (o->limit < 0 || count < o->limit) {
+		int quoted = 0;
+		if (o->timeout > 0) {
+			left = ms_left(o->timeout, &start);
+			ready = left > 0 ? poll(&pf, 1, left) : 0;
+			if (ready < 0 && errno == EINTR && !(sigint && interactive))
+				continue;
+			if (!ready)
+				return 142;
+		}
+		r = read(o->fd, &c, 1);
+		if (r < 0 && errno == EINTR) {
+			if (sigint && interactive)
+				return 130;
+			continue;
+		}
+		if (r <= 0)
+			return 1;
+		if (c == o->delim && !o->exact)
+			break;
+		if (c == '\\' && !o->raw) {
+			if (read(o->fd, &c, 1) <= 0)
+				return 1;
+			if (c == '\n')
+				continue;
+			quoted = 1;
+		}
+		sb_putc(line, c);
+		sb_putc(escaped, quoted);
+		count++;
+	}
+	return 0;
+}
+
+struct fields {
+	const char *text, *escaped, *ifs;
+	size_t pos, len;
+};
+
+static int is_sep(const struct fields *f, size_t at)
+{
+	return at < f->len && !f->escaped[at] && f->text[at] && strchr(f->ifs, f->text[at]);
+}
+
+static int is_blank(const struct fields *f, size_t at)
+{
+	return is_sep(f, at) && strchr(" \t\n", f->text[at]);
+}
+
+static void skip_blanks(struct fields *f)
+{
+	while (is_blank(f, f->pos))
+		f->pos++;
+}
+
+static char *next_field(struct fields *f)
+{
+	size_t start = f->pos;
+	char *word;
+	while (f->pos < f->len && !is_sep(f, f->pos))
+		f->pos++;
+	word = xstrndup(f->text + start, f->pos - start);
+	skip_blanks(f);
+	if (is_sep(f, f->pos) && (f->pos == start + strlen(word) || is_blank(f, f->pos - 1))) {
+		f->pos++;
+		skip_blanks(f);
+	}
+	return word;
+}
+
+static char *last_field(struct fields *f)
+{
+	size_t start = f->pos, end = f->len;
+	char *word = next_field(f);
+	if (f->pos == f->len)
+		return word;
+	free(word);
+	while (end > start && is_blank(f, end - 1))
+		end--;
+	return xstrndup(f->text + start, end - start);
+}
+
+static int fill_array(const char *name, struct fields *f)
+{
+	long i = 0;
+	if (arr_kind(name) == 2) {
+		sherr("read: %s: not an indexed array\n", name);
+		return 1;
+	}
+	if (arr_clear(name, 1) < 0)
+		return 1;
+	skip_blanks(f);
+	while (f->pos < f->len) {
+		char *word = next_field(f);
+		arr_set(name, i++, NULL, word, 0);
+		free(word);
+	}
+	return 0;
+}
+
+static int fill_names(char **names, int n, struct fields *f)
+{
+	int i, st = 0;
+	skip_blanks(f);
+	for (i = 0; i < n; i++) {
+		char *word = i + 1 < n ? next_field(f) : last_field(f);
+		st |= ref_set(names[i], word, 0) < 0;
+		free(word);
+	}
+	return st;
+}
+
+static int read_prepare(const struct reading *o, struct termios *saved)
+{
+	struct termios t;
+	int by_char = o->limit >= 0 || o->delim != '\n';
+	if ((!o->silent && !by_char) || tcgetattr(o->fd, saved) < 0)
+		return 0;
+	t = *saved;
+	if (o->silent)
+		t.c_lflag &= ~ECHO;
+	if (by_char) {
+		t.c_lflag &= ~ICANON;
+		t.c_cc[VMIN] = 1;
+		t.c_cc[VTIME] = 0;
+	}
+	tcsetattr(o->fd, TCSADRAIN, &t);
+	return 1;
+}
+
+int b_read(int argc, char **argv)
+{
+	struct reading o = { .delim = '\n', .limit = -1, .timeout = -1 };
+	struct sbuf line = { 0 }, escaped = { 0 };
+	struct fields f = { .ifs = ifs() };
+	struct termios saved;
+	char **names, *reply[] = { "REPLY", NULL };
+	int i, n, first, changed, ended, st;
+	if ((st = read_options(argc, argv, &o, &first)))
+		return st;
+	names = first < argc ? argv + first : reply;
+	if (o.array && !is_name(o.array))
+		return bad_ident("read", o.array);
+	for (n = 0; names[n]; n++) {
 		char *base, *sub;
-		if (ref_split(names[nnames], &base, &sub) < 0)
-			return bad_ident("read", names[nnames]);
+		if (ref_split(names[n], &base, &sub) < 0)
+			return bad_ident("read", names[n]);
 		free(base);
 		free(sub);
 	}
-	if (limit > 1e6)
-		limit = 1e6;
-	pf.fd = fd;
-	pf.events = POLLIN;
-	if (limit >= 0 && limit < 1e-6)
-		return poll(&pf, 1, 0) > 0 ? 0 : 1;
-	clock_gettime(CLOCK_MONOTONIC, &t0);
-	if (prompt && isatty(fd))
-		dprintf(2, "%s", prompt);
-	if ((silent || nchars >= 0 || delim != '\n') && tcgetattr(fd, &saved) == 0) {
-		t = saved;
-		if (silent)
-			t.c_lflag &= ~ECHO;
-		if (nchars >= 0 || delim != '\n') {
-			t.c_lflag &= ~ICANON;
-			t.c_cc[VMIN] = 1;
-			t.c_cc[VTIME] = 0;
-		}
-		tcsetattr(fd, TCSADRAIN, &t);
-		tty = 1;
-	}
-	for (k = 0; nchars < 0 || k < nchars;) {
-		if (limit > 0) {
-			clock_gettime(CLOCK_MONOTONIC, &t1);
-			left = (int)((limit - (t1.tv_sec - t0.tv_sec)) * 1000 - (t1.tv_nsec - t0.tv_nsec) / 1000000 + 0.999);
-			j = left > 0 ? poll(&pf, 1, left) : 0;
-			if (j < 0 && errno == EINTR && !(sigint && interactive))
-				continue;
-			if (j == 0) {
-				eof = 142;
-				break;
-			}
-		}
-		r = read(fd, &c, 1);
-		if (r < 0 && errno == EINTR) {
-			if (sigint && interactive) {
-				st = 130;
-				break;
-			}
-			continue;
-		}
-		if (r <= 0) {
-			eof = 1;
-			break;
-		}
-		if (c == delim && !exact)
-			break;
-		if (!raw && c == '\\') {
-			r = read(fd, &c, 1);
-			if (r <= 0) {
-				eof = 1;
-				break;
-			}
-			if (c == '\n')
-				continue;
-			sb_putc(&line, c);
-			sb_putc(&esc, 1);
-			k++;
-			continue;
-		}
-		sb_putc(&line, c);
-		sb_putc(&esc, 0);
-		k++;
-	}
-	if (tty)
-		tcsetattr(fd, TCSADRAIN, &saved);
-	if (!line.s) {
-		sb_puts(&line, "");
-		sb_puts(&esc, "");
-	}
-#define IS_IFS(x) (!esc.s[x] && line.s[x] && strchr(f, line.s[x]))
-#define IS_WS(x) (IS_IFS(x) && strchr(" \t\n", line.s[x]))
-	if (arr) {
-		long idx = 0;
-		if (arr_kind(arr) == 2) {
-			sherr("read: %s: not an indexed array\n", arr);
-			st = 1;
-		} else if (arr_clear(arr, 1) < 0)
-			st = 1;
-		pos = 0;
-		while (!st && pos < line.len) {
-			while (pos < line.len && IS_WS(pos))
-				pos++;
-			if (pos >= line.len)
-				break;
-			start = pos;
-			while (pos < line.len && !IS_IFS(pos))
-				pos++;
-			end = pos;
-			{
-				char *v = xstrndup(line.s + start, end - start);
-				arr_set(arr, idx++, NULL, v, 0);
-				free(v);
-			}
-			if (pos < line.len) {
-				int ws = IS_WS(pos);
-				pos++;
-				while (pos < line.len && IS_WS(pos))
-					pos++;
-				if (ws && pos < line.len && IS_IFS(pos)) {
-					pos++;
-				}
-			}
-		}
-	} else if (names == def || exact) {
-		st = ref_set(names[0], line.s, 0) < 0;
-		for (i = 1; i < nnames; i++)
+	if (o.timeout > 1e6)
+		o.timeout = 1e6;
+	if (o.timeout >= 0 && o.timeout < 1e-6)
+		return poll(&(struct pollfd){ o.fd, POLLIN, 0 }, 1, 0) > 0 ? 0 : 1;
+	if (o.prompt && isatty(o.fd))
+		dprintf(2, "%s", o.prompt);
+	changed = read_prepare(&o, &saved);
+	ended = read_text(&o, &line, &escaped);
+	if (changed)
+		tcsetattr(o.fd, TCSADRAIN, &saved);
+	f.text = line.s ? line.s : "";
+	f.escaped = escaped.s;
+	f.len = line.len;
+	if (o.array) {
+		st = fill_array(o.array, &f);
+	} else if (names == reply || o.exact) {
+		st = ref_set(names[0], f.text, 0) < 0;
+		for (i = 1; i < n; i++)
 			st |= ref_set(names[i], "", 0) < 0;
 	} else {
-		pos = 0;
-		while (pos < line.len && IS_WS(pos))
-			pos++;
-		for (i = 0; i < nnames; i++) {
-			start = pos;
-			if (i + 1 < nnames) {
-				while (pos < line.len && !IS_IFS(pos))
-					pos++;
-				end = pos;
-				if (pos < line.len) {
-					int ws = IS_WS(pos);
-					pos++;
-					while (pos < line.len && IS_WS(pos))
-						pos++;
-					if (ws && pos < line.len && IS_IFS(pos)) {
-						pos++;
-						while (pos < line.len && IS_WS(pos))
-							pos++;
-					}
-				}
-			} else {
-				end = line.len;
-				while (end > start && IS_WS(end - 1))
-					end--;
-				pos = line.len;
-			}
-			{
-				char *v = xstrndup(line.s + start, end - start);
-				if (ref_set(names[i], v, 0) < 0)
-					st = 1;
-				free(v);
-			}
-		}
+		st = fill_names(names, n, &f);
 	}
-#undef IS_IFS
-#undef IS_WS
 	free(line.s);
-	free(esc.s);
-	if (st)
-		return st;
-	return eof;
+	free(escaped.s);
+	return st ? st : ended;
 }
 
 static char *find_source(const char *name)

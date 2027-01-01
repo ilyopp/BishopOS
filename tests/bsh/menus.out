@@ -83,3 +83,7 @@ zz
 $(echo no) PROMPT hi \ A
 1
 0
+[x] [x] []
+[x::] [x] []
+[:x:y:] [] [x:y:]
+[a:b:c] [a:b] [c]
