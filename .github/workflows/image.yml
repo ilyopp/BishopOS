@@ -19,6 +19,9 @@ env:
   FIRMWARE_DATE: "20261224"
   FIRMWARE_SUM: c87e3991a53c78308c1eaa96d2ccf546980593eb09831fdba0a100acde37500c
   OVMF: /home/runner/ovmf
+  ARCH_KEYRING: /home/runner/data/usr/share/pacman/keyrings
+  ZONEINFO: /home/runner/data/usr/share/zoneinfo
+  CA_BUNDLE: /home/runner/data/cacert-2026-12-03.pem
 
 jobs:
   image:
@@ -49,6 +52,21 @@ jobs:
           mkdir -p "$FIRMWARE_LICENSES/linux-firmware"
           cp WHENCE "$FIRMWARE_LICENSES/linux-firmware/"
           find . -type f \( -name 'LICEN[CS]E*' -o -name 'NOTICE*' -o -path './LICENSES/*' \) -exec cp {} "$FIRMWARE_LICENSES/linux-firmware/" \;
+      - name: Keys, certificates and time zones
+        run: |
+          mkdir -p /home/runner/data
+          cd /home/runner/data
+          curl -fsSLO https://archive.archlinux.org/packages/a/archlinux-keyring/archlinux-keyring-20261204-1-any.pkg.tar.zst
+          curl -fsSLO https://archive.archlinux.org/packages/t/tzdata/tzdata-2026f-1-x86_64.pkg.tar.zst
+          curl -fsSLO https://curl.se/ca/cacert-2026-12-03.pem
+          sha256sum -c - << 'END'
+          adddf1ca7b3f89731c9821b6dad9f69c438a407bc977ff43c16f7d0cfc1d3303  archlinux-keyring-20261204-1-any.pkg.tar.zst
+          01436856cacfbac7eb539a25a91570f6c6a806d3bd2bfb2bcdf79e8bc49af5f4  tzdata-2026f-1-x86_64.pkg.tar.zst
+          e356a5219f234da64b8589947e3a6f1ed9fc0906358c8d354d804bf3c0ff2f12  cacert-2026-12-03.pem
+          END
+          for f in *.zst; do tar -xf "$f"; done
+      - name: Test
+        run: make -j4 test
       - name: Build
         run: make images
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
