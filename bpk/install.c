@@ -348,143 +348,164 @@ static void give_owners(const char *list)
 	free(text);
 }
 
-static void install_fpkg(struct source *s, const struct fpkg *fp, char **batch, int nbatch, const char *old)
+struct unpacked {
+	char *tmp, *root, *scripts, *owners;
+};
+
+static int as_signed(const struct fpkg *fp, const char *file)
 {
-	const char *url = fp->f[F_URL], *base = strrchr(url, '/');
-	char *cachedir = fmt("%s/var/cache/bpk/%s", main_root, s->name), *file, *tmp, *staging, *scripts, *owners;
-	char *tmpbase = fmt("%s/var/lib/bpk/tmp", root);
+	unsigned long long size = is_aur(fp) ? 0 : strtoull(fp->f[F_SIZE], NULL, 10);
+	struct stat st;
+	char hex[65];
+	if (stat(file, &st) < 0 || (size && (unsigned long long)st.st_size != size))
+		return 0;
+	return strncmp(fp->f[F_HASH], "sha256:", 7) || (hash_file(file, hex) == 0 && !strcmp(hex, fp->f[F_HASH] + 7));
+}
+
+static void download(const struct fpkg *fp, const char *file)
+{
 	unsigned long long size = strtoull(fp->f[F_SIZE], NULL, 10);
-	struct walk w;
-	struct pkg *p;
-	struct buf line = { 0 };
-	struct fpkg built;
-	char *builtdir = NULL;
-	int ok;
-	if (!base || !base[1] || base[1] == '.')
-		die("%s: bad package URL %s", fp->f[F_NAME], url);
-	mkdir_p(cachedir, 0755);
-	file = fmt("%s/%s", cachedir, base + 1);
-	if (is_aur(fp)) {
-		char *aurcache = fmt("%s/aur", cachedir);
-		built = *fp;
-		free(file);
-		file = aur_build(s, fp, aurcache, main_root);
-		builtdir = xstrdup(file);
-		fp = &built;
-		size = 0;
-		free(aurcache);
-	} else if (!strncmp(fp->f[F_HASH], "sha256:", 7)) {
-		char hex[65];
-		struct stat st;
-		if (stat(file, &st) < 0 || (unsigned long long)st.st_size != size || hash_file(file, hex) < 0 ||
-		    strcmp(hex, fp->f[F_HASH] + 7)) {
-			if (fetch_checked(url, file, size, fp->f[F_HASH] + 7))
-				die("%s: download failed", fp->f[F_NAME]);
-		}
-	} else if (fetch_max(url, file, size ? size : FETCH_MAX))
-		die("%s: download failed", url);
-	tmp = make_temp_dir(tmpbase);
-	staging = fmt("%s/root", tmp);
-	scripts = fmt("%s/scripts", tmp);
-	owners = fmt("%s/owners", tmp);
-	mkdir_p(staging, 0755);
-	mkdir_p(scripts, 0755);
-	{
-		char *copy = fmt("%s/pkg", tmp), hex[65];
-		struct stat st;
-		copy_file(file, copy);
-		if (stat(copy, &st) < 0 || (size && (unsigned long long)st.st_size != size) ||
-		    (!strncmp(fp->f[F_HASH], "sha256:", 7) && (hash_file(copy, hex) < 0 || strcmp(hex, fp->f[F_HASH] + 7)))) {
-			rm_rf(tmp);
-			unlink(file);
-			die("%s: the package does not match its signed index", fp->f[F_NAME]);
-		}
-		free(file);
-		file = copy;
+	if (!strncmp(fp->f[F_HASH], "sha256:", 7)) {
+		if (!as_signed(fp, file) && fetch_checked(fp->f[F_URL], file, size, fp->f[F_HASH] + 7))
+			die("%s: download failed", fp->f[F_NAME]);
+	} else if (fetch_max(fp->f[F_URL], file, size ? size : FETCH_MAX)) {
+		die("%s: download failed", fp->f[F_URL]);
+	}
+}
+
+static void unpack(struct source *s, const struct fpkg *fp, const char *file, const char *cached, struct unpacked *u)
+{
+	char *tmpbase = fmt("%s/var/lib/bpk/tmp", root), *copy;
+	int failed;
+	u->tmp = make_temp_dir(tmpbase);
+	u->root = fmt("%s/root", u->tmp);
+	u->scripts = fmt("%s/scripts", u->tmp);
+	u->owners = fmt("%s/owners", u->tmp);
+	mkdir_p(u->root, 0755);
+	mkdir_p(u->scripts, 0755);
+	copy = fmt("%s/pkg", u->tmp);
+	copy_file(file, copy);
+	if (!as_signed(fp, copy)) {
+		rm_rf(u->tmp);
+		unlink(file);
+		die("%s: the package does not match its signed index", fp->f[F_NAME]);
+	}
+	if (!strcmp(s->type, "arch") && !is_aur(fp) && arch_check(s, fp, copy)) {
+		unlink(cached);
+		rm_rf(u->tmp);
+		die("%s: no valid signature from the keys of %s", fp->f[F_NAME], mirror_keys_for(s, fp->f[F_URL]));
 	}
 	if (!strcmp(s->type, "deb"))
-		ok = !deb_unpack(file, tmp, staging, scripts, owners);
-	else if (!strcmp(s->type, "arch")) {
-		if (!is_aur(fp) && arch_check(s, fp, file)) {
-			unlink(fmt("%s/%s", cachedir, base + 1));
-			rm_rf(tmp);
-			die("%s: no valid signature from the keys of %s", fp->f[F_NAME], mirror_keys_for(s, fp->f[F_URL]));
-		}
-		ok = !untar(file, staging, owners);
-	}
+		failed = deb_unpack(copy, u->tmp, u->root, u->scripts, u->owners);
+	else if (!strcmp(s->type, "arch"))
+		failed = untar(copy, u->root, u->owners);
 	else
-		ok = !apk_unpack(s, fp, file, tmp, staging, scripts, owners);
-	if (!ok) {
-		unlink(fmt("%s/%s", cachedir, base + 1));
-		rm_rf(tmp);
+		failed = apk_unpack(s, fp, copy, u->tmp, u->root, u->scripts, u->owners);
+	if (failed) {
+		unlink(cached);
+		rm_rf(u->tmp);
 		die("%s: the package does not match its signed index or cannot be unpacked", fp->f[F_NAME]);
 	}
 	if (!strcmp(s->type, "arch"))
-		move_control(staging, scripts);
-	p = calloc(1, sizeof *p);
+		move_control(u->root, u->scripts);
+	free(copy);
+	free(tmpbase);
+}
+
+static struct pkg *unpacked_pkg(const struct fpkg *fp, const char *tree)
+{
+	struct walk w = { 0 };
+	struct pkg *p = calloc(1, sizeof *p);
 	if (!p)
 		die("out of memory");
 	p->name = xstrdup(fp->f[F_NAME]);
 	split_version(fp->f[F_VERSION], &p->version, &p->release);
 	p->desc = xstrdup(fp->f[F_DESC]);
-	memset(&w, 0, sizeof w);
 	w.p = p;
-	w.base = staging;
+	w.base = tree;
 	walk_tree(&w, "");
 	p->size = w.size;
-	{
-		static const char *const placeholders[] = { "passwd", "group", "resolv.conf", "hosts", "hostname", "localtime" };
-		unsigned i;
-		for (i = 0; i < sizeof placeholders / sizeof *placeholders; i++) {
-			char *mine = fmt("%s/etc/%s", staging, placeholders[i]), *there = fmt("%s/etc/%s", root, placeholders[i]);
-			struct stat st;
-			if (lstat(mine, &st) == 0 && lstat(there, &st) == 0 && S_ISREG(st.st_mode) && !st.st_size)
-				unlink(there);
-			free(mine);
-			free(there);
-		}
+	return p;
+}
+
+static void drop_placeholders(const char *tree)
+{
+	static const char *const names[] = { "passwd", "group", "resolv.conf", "hosts", "hostname", "localtime" };
+	size_t i;
+	for (i = 0; i < sizeof names / sizeof *names; i++) {
+		char *new = fmt("%s/etc/%s", tree, names[i]), *old = fmt("%s/etc/%s", root, names[i]);
+		struct stat st;
+		if (lstat(new, &st) == 0 && lstat(old, &st) == 0 && S_ISREG(st.st_mode) && !st.st_size)
+			unlink(old);
+		free(new);
+		free(old);
 	}
-	{
-		char *vs = view_path(scripts);
-		hook(s, vs, fp->f[F_NAME], old ? PRE_UPGRADE : PRE_INSTALL, fp->f[F_VERSION], old);
-		free(vs);
+}
+
+static void keep_scripts(const char *scripts, const char *name)
+{
+	char *dir = fmt("%s/var/lib/bpk/scripts", root), *to = fmt("%s/%s", dir, name);
+	mkdir_p(dir, 0755);
+	rm_rf(to);
+	if (rename(scripts, to) < 0)
+		die("%s: %s", to, strerror(errno));
+	free(to);
+	free(dir);
+}
+
+static void record(const struct fpkg *fp)
+{
+	char *dir = meta_dir(), *path = fmt("%s/%s", dir, fp->f[F_NAME]);
+	struct fpkg kept = *fp;
+	struct buf line = { 0 };
+	if (is_aur(fp) && fp->f[F_EXTRA][3]) {
+		kept.f[F_DEPENDS] = fp->f[F_EXTRA] + 4;
+		kept.f[F_EXTRA] = "aur";
 	}
-	install_staged(staging, p, batch, nbatch);
-	give_owners(owners);
-	{
-		char *dst = fmt("%s/var/lib/bpk/scripts/%s", root, fp->f[F_NAME]), *dir = fmt("%s/var/lib/bpk/scripts", root);
-		mkdir_p(dir, 0755);
-		rm_rf(dst);
-		if (rename(scripts, dst) < 0)
-			die("%s: %s", dst, strerror(errno));
-		free(dst);
-		free(dir);
-	}
-	{
-		char *md = meta_dir(), *mp = fmt("%s/%s", md, fp->f[F_NAME]);
-		mkdir_p(md, 0755);
-		struct fpkg rec = *fp;
-		if (is_aur(fp) && fp->f[F_EXTRA][3]) {
-			rec.f[F_DEPENDS] = fp->f[F_EXTRA] + 4;
-			rec.f[F_EXTRA] = "aur";
-		}
-		ix_add(&line, &rec);
-		write_atomic(mp, line.s, line.len);
-		free(md);
-		free(mp);
-	}
+	mkdir_p(dir, 0755);
+	ix_add(&line, &kept);
+	write_atomic(path, line.s, line.len);
 	free(line.s);
-	rm_rf(tmp);
-	free(tmp);
-	free(staging);
+	free(path);
+	free(dir);
+}
+
+static void install_fpkg(struct source *s, const struct fpkg *fp, char **batch, int nbatch, const char *old)
+{
+	const char *name = fp->f[F_NAME], *base = strrchr(fp->f[F_URL], '/');
+	char *cache = fmt("%s/var/cache/bpk/%s", main_root, s->name), *cached, *file, *scripts;
+	struct unpacked u;
+	if (!base || !base[1] || base[1] == '.')
+		die("%s: bad package URL %s", name, fp->f[F_URL]);
+	mkdir_p(cache, 0755);
+	cached = fmt("%s/%s", cache, base + 1);
+	if (is_aur(fp)) {
+		char *dir = fmt("%s/aur", cache);
+		file = aur_build(s, fp, dir, main_root);
+		free(dir);
+	} else {
+		file = xstrdup(cached);
+		download(fp, file);
+	}
+	unpack(s, fp, file, cached, &u);
+	drop_placeholders(u.root);
+	scripts = view_path(u.scripts);
+	hook(s, scripts, name, old ? PRE_UPGRADE : PRE_INSTALL, fp->f[F_VERSION], old);
+	install_staged(u.root, unpacked_pkg(fp, u.root), batch, nbatch);
+	give_owners(u.owners);
+	keep_scripts(u.scripts, name);
+	record(fp);
+	rm_rf(u.tmp);
+	if (is_aur(fp))
+		unlink(file);
 	free(scripts);
-	free(owners);
+	free(u.tmp);
+	free(u.root);
+	free(u.scripts);
+	free(u.owners);
 	free(file);
-	free(cachedir);
-	free(tmpbase);
-	if (builtdir)
-		unlink(builtdir);
-	free(builtdir);
+	free(cached);
+	free(cache);
 }
 
 static char **read_auto(int *n)
