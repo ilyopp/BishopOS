@@ -163,173 +163,211 @@ static const char *default_name(const char *path)
 	return name;
 }
 
-int main(int argc, char **argv)
+struct reply {
+	int status, chunked;
+	long long length;
+	char location[2048];
+};
+
+static const char *read_options(char **argv, const char **out_name)
 {
-	const char *out_name = NULL, *url_arg = NULL;
-	char url[2048], line[8192];
-	int i, redirects = 0;
-	for (i = 1; i < argc; i++) {
-		if (!strcmp(argv[i], "-q") || !strcmp(argv[i], "--quiet"))
+	const char *url = NULL;
+	char *end;
+	for (argv++; *argv; argv++) {
+		const char *a = *argv;
+		if (!strcmp(a, "-q") || !strcmp(a, "--quiet"))
 			quiet = 1;
-		else if (!strcmp(argv[i], "-O") && i + 1 < argc)
-			out_name = argv[++i];
-		else if (!strncmp(argv[i], "-O", 2) && argv[i][2])
-			out_name = argv[i] + 2;
-		else if (!strncmp(argv[i], "--output-document=", 18))
-			out_name = argv[i] + 18;
-		else if (!strcmp(argv[i], "--no-check-certificate"))
+		else if (!strcmp(a, "-O") && argv[1])
+			*out_name = *++argv;
+		else if (!strncmp(a, "-O", 2) && a[2])
+			*out_name = a + 2;
+		else if (!strncmp(a, "--output-document=", 18))
+			*out_name = a + 18;
+		else if (!strcmp(a, "--no-check-certificate"))
 			insecure = 1;
-		else if (!strcmp(argv[i], "-T") && i + 1 < argc)
-			timeout_ms = atoi(argv[++i]) * 1000;
-		else if (!strncmp(argv[i], "--max-size=", 11)) {
-			char *end;
-			max_size = strtoull(argv[i] + 11, &end, 10);
+		else if (!strcmp(a, "-T") && argv[1])
+			timeout_ms = atoi(*++argv) * 1000;
+		else if (!strncmp(a, "--max-size=", 11)) {
+			max_size = strtoull(a + 11, &end, 10);
 			if (!max_size || *end)
 				fail(2, "--max-size needs a positive number of bytes", NULL);
-		}
-		else if (argv[i][0] == '-' && argv[i][1])
+		} else if (a[0] == '-' && a[1])
 			fail(2, "usage: wget [-q] [-O FILE] [-T SECONDS] [--max-size=BYTES] [--no-check-certificate] URL", NULL);
-		else if (url_arg)
+		else if (url)
 			fail(2, "only one URL is supported", NULL);
 		else
-			url_arg = argv[i];
+			url = a;
 	}
-	if (!url_arg)
+	if (!url)
 		fail(2, "usage: wget [-q] [-O FILE] [-T SECONDS] URL", NULL);
 	if (timeout_ms <= 0)
 		timeout_ms = 30000;
-	if (strlen(url_arg) >= sizeof url - 1)
-		fail(1, "URL too long", NULL);
-	strcpy(url, url_arg);
-	for (;;) {
-		char *host, *port, *path, location[2048];
-		int have_location = 0;
-		int fd, status, chunked = 0, out, secure;
-		const char *scheme_name, *default_port;
-		char request[4096];
-		size_t rlen;
-		long long length = -1;
-		unsigned long long total = 0;
-		split(url, &host, &port, &path, &secure);
-		scheme_name = secure ? "https" : "http";
-		default_port = secure ? "443" : "80";
-		if (!quiet)
-			dprintf(2, "Connecting to %s:%s... ", host, port);
-		fd = connect_to(host, port);
-		{
-			struct timeval tv = { timeout_ms / 1000, timeout_ms % 1000 * 1000 };
-			setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
-			setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv);
-		}
-		conn = NULL;
-		if (secure) {
-			char err[200];
-			if (!insecure && !roots.n && x509_store_load(&roots, TLS_CA_FILE) <= 0)
-				fail(5, TLS_CA_FILE, "cannot load trusted certificates");
-			conn = tls_connect(fd, host, &roots, insecure ? TLS_INSECURE : 0, err, sizeof err);
-			if (!conn)
-				fail(5, host, err);
-		}
-		if (!quiet)
-			dprintf(2, conn ? "connected (%s).\n" : "connected.\n", conn ? tls_cipher(conn) : "");
-		rlen = snprintf(request, sizeof request,
-				"GET /%s HTTP/1.1\r\nHost: %s%s%s\r\nUser-Agent: wget-bishop\r\nAccept: */*\r\nConnection: close\r\n\r\n",
-				path, host, strcmp(port, default_port) ? ":" : "", strcmp(port, default_port) ? port : "");
-		if (rlen >= sizeof request)
-			fail(1, "URL too long", NULL);
-		if ((conn ? tls_write(conn, request, rlen) : write(fd, request, rlen)) != (ssize_t)rlen)
-			fail(4, "write", conn ? tls_error(conn) : strerror(errno));
-		blen = bpos = 0;
-		if (get_line(fd, line, sizeof line) < 12 || strncmp(line, "HTTP/1.", 7) || line[8] != ' ')
-			fail(4, host, "invalid response");
-		status = atoi(line + 9);
-		for (i = 9; line[i]; i++)
-			if ((unsigned char)line[i] < 32 || line[i] == 127)
-				line[i] = '?';
-		if (!quiet)
-			dprintf(2, "HTTP request sent, awaiting response... %s\n", line + 9);
-		while (get_line(fd, line, sizeof line) > 0) {
-			char *v = strchr(line, ':');
-			if (!v)
-				continue;
-			*v++ = 0;
-			v += strspn(v, " \t");
-			if (!strcasecmp(line, "Content-Length"))
-				length = strtoll(v, NULL, 10);
-			else if (!strcasecmp(line, "Transfer-Encoding") && strstr(v, "chunked"))
-				chunked = 1;
-			else if (!strcasecmp(line, "Location") && strlen(v) < sizeof location) {
-				strcpy(location, v);
-				have_location = 1;
-			}
-		}
-		if (status >= 300 && status < 400 && have_location) {
-			char next[4200];
-			size_t scheme = strspn(location, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+-.");
-			tls_close(conn);
-			conn = NULL;
-			close(fd);
-			if (++redirects > 10)
-				fail(4, "too many redirects", NULL);
-			if (scheme && !strncmp(location + scheme, "://", 3))
-				snprintf(next, sizeof next, "%s", location);
-			else if (location[0] == '/' && location[1] == '/')
-				snprintf(next, sizeof next, "%s:%s", scheme_name, location);
-			else if (location[0] == '/')
-				snprintf(next, sizeof next, "%s://%s:%s%s", scheme_name, host, port, location);
-			else {
-				int dir = strcspn(path, "?");
-				while (dir > 0 && path[dir - 1] != '/')
-					dir--;
-				snprintf(next, sizeof next, "%s://%s:%s/%.*s%s", scheme_name, host, port, dir, path, location);
-			}
-			if (strlen(next) >= sizeof url - 1)
-				fail(4, "redirect URL too long", NULL);
-			if (secure && strncasecmp(next, "https://", 8))
-				fail(4, next, "refusing to follow a redirect from HTTPS to an unencrypted URL");
-			strcpy(url, next);
-			if (!quiet)
-				dprintf(2, "Location: %s [following]\n", url);
-			continue;
-		}
-		if (status != 200) {
-			snprintf(line, sizeof line, "server returned status %d", status);
-			fail(8, url_arg, line);
-		}
-		if (!out_name) {
-			out_name = default_name(path);
-			if (!strcmp(out_name, "-"))
-				out_name = "./-";
-		}
-		out = strcmp(out_name, "-") ? open(out_name, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644) : 1;
-		if (out < 0)
-			fail(3, out_name, strerror(errno));
-		if (!quiet)
-			dprintf(2, "Saving to: '%s'\n", out_name);
-		if (chunked) {
-			for (;;) {
-				char *end;
-				unsigned long long n;
-				if (get_line(fd, line, sizeof line) < 0)
-					fail(4, "connection closed early", NULL);
-				n = strtoull(line, &end, 16);
-				if (end == line)
-					fail(4, "invalid chunk", NULL);
-				if (!n)
-					break;
-				total += copy(fd, out, n, 1);
-				get_line(fd, line, sizeof line);
-			}
-		} else {
-			total = copy(fd, out, length, length >= 0);
-		}
-		tls_close(conn);
-		conn = NULL;
-		close(fd);
-		if (out != 1 && close(out) < 0)
-			fail(3, out_name, strerror(errno));
-		if (!quiet)
-			dprintf(2, "'%s' saved [%llu]\n", out_name, total);
-		return 0;
+	return url;
+}
+
+static int open_connection(const char *host, const char *port, int secure)
+{
+	struct timeval tv = { timeout_ms / 1000, timeout_ms % 1000 * 1000 };
+	char err[200];
+	int fd;
+	if (!quiet)
+		dprintf(2, "Connecting to %s:%s... ", host, port);
+	fd = connect_to(host, port);
+	setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
+	setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv);
+	conn = NULL;
+	if (secure) {
+		if (!insecure && !roots.n && x509_store_load(&roots, TLS_CA_FILE) <= 0)
+			fail(5, TLS_CA_FILE, "cannot load trusted certificates");
+		conn = tls_connect(fd, host, &roots, insecure ? TLS_INSECURE : 0, err, sizeof err);
+		if (!conn)
+			fail(5, host, err);
 	}
+	if (!quiet)
+		dprintf(2, conn ? "connected (%s).\n" : "connected.\n", conn ? tls_cipher(conn) : "");
+	return fd;
+}
+
+static void close_connection(int fd)
+{
+	tls_close(conn);
+	conn = NULL;
+	close(fd);
+}
+
+static void send_request(int fd, const char *host, const char *port, const char *path, int secure)
+{
+	int usual = !strcmp(port, secure ? "443" : "80");
+	char request[4096];
+	size_t n = snprintf(request, sizeof request,
+			    "GET /%s HTTP/1.1\r\nHost: %s%s%s\r\nUser-Agent: wget-bishop\r\nAccept: */*\r\nConnection: close\r\n\r\n",
+			    path, host, usual ? "" : ":", usual ? "" : port);
+	if (n >= sizeof request)
+		fail(1, "URL too long", NULL);
+	if ((conn ? tls_write(conn, request, n) : write(fd, request, n)) != (ssize_t)n)
+		fail(4, "write", conn ? tls_error(conn) : strerror(errno));
+}
+
+static void read_reply(int fd, const char *host, struct reply *r)
+{
+	char line[8192], *v;
+	memset(r, 0, sizeof *r);
+	r->length = -1;
+	blen = bpos = 0;
+	if (get_line(fd, line, sizeof line) < 12 || strncmp(line, "HTTP/1.", 7) || line[8] != ' ')
+		fail(4, host, "invalid response");
+	r->status = atoi(line + 9);
+	for (v = line + 9; *v; v++)
+		if ((unsigned char)*v < 32 || *v == 127)
+			*v = '?';
+	if (!quiet)
+		dprintf(2, "HTTP request sent, awaiting response... %s\n", line + 9);
+	while (get_line(fd, line, sizeof line) > 0) {
+		v = strchr(line, ':');
+		if (!v)
+			continue;
+		*v++ = 0;
+		v += strspn(v, " \t");
+		if (!strcasecmp(line, "Content-Length"))
+			r->length = strtoll(v, NULL, 10);
+		else if (!strcasecmp(line, "Transfer-Encoding") && strstr(v, "chunked"))
+			r->chunked = 1;
+		else if (!strcasecmp(line, "Location") && strlen(v) < sizeof r->location)
+			strcpy(r->location, v);
+	}
+}
+
+static void follow(char *url, size_t size, const char *to, const char *host, const char *port, const char *path, int secure)
+{
+	static const char scheme_chars[] = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+-.";
+	const char *scheme = secure ? "https" : "http";
+	size_t n = strspn(to, scheme_chars);
+	char next[4200];
+	int dir = strcspn(path, "?");
+	while (dir > 0 && path[dir - 1] != '/')
+		dir--;
+	if (n && !strncmp(to + n, "://", 3))
+		snprintf(next, sizeof next, "%s", to);
+	else if (to[0] == '/' && to[1] == '/')
+		snprintf(next, sizeof next, "%s:%s", scheme, to);
+	else if (to[0] == '/')
+		snprintf(next, sizeof next, "%s://%s:%s%s", scheme, host, port, to);
+	else
+		snprintf(next, sizeof next, "%s://%s:%s/%.*s%s", scheme, host, port, dir, path, to);
+	if (strlen(next) >= size - 1)
+		fail(4, "redirect URL too long", NULL);
+	if (secure && strncasecmp(next, "https://", 8))
+		fail(4, next, "refusing to follow a redirect from HTTPS to an unencrypted URL");
+	strcpy(url, next);
+	if (!quiet)
+		dprintf(2, "Location: %s [following]\n", url);
+}
+
+static unsigned long long copy_chunks(int fd, int out)
+{
+	unsigned long long total = 0, n;
+	char line[8192], *end;
+	for (;;) {
+		if (get_line(fd, line, sizeof line) < 0)
+			fail(4, "connection closed early", NULL);
+		n = strtoull(line, &end, 16);
+		if (end == line)
+			fail(4, "invalid chunk", NULL);
+		if (!n)
+			return total;
+		total += copy(fd, out, n, 1);
+		get_line(fd, line, sizeof line);
+	}
+}
+
+static void save(int fd, const struct reply *r, const char *name)
+{
+	int out = strcmp(name, "-") ? open(name, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644) : 1;
+	unsigned long long total;
+	if (out < 0)
+		fail(3, name, strerror(errno));
+	if (!quiet)
+		dprintf(2, "Saving to: '%s'\n", name);
+	total = r->chunked ? copy_chunks(fd, out) : copy(fd, out, r->length, r->length >= 0);
+	close_connection(fd);
+	if (out != 1 && close(out) < 0)
+		fail(3, name, strerror(errno));
+	if (!quiet)
+		dprintf(2, "'%s' saved [%llu]\n", name, total);
+}
+
+int main(int argc, char **argv)
+{
+	const char *out_name = NULL, *first;
+	char url[2048], error[64], *host, *port, *path;
+	struct reply r;
+	int fd, secure, redirects = 0;
+	(void)argc;
+	first = read_options(argv, &out_name);
+	if (strlen(first) >= sizeof url - 1)
+		fail(1, "URL too long", NULL);
+	strcpy(url, first);
+	for (;;) {
+		split(url, &host, &port, &path, &secure);
+		fd = open_connection(host, port, secure);
+		send_request(fd, host, port, path, secure);
+		read_reply(fd, host, &r);
+		if (r.status < 300 || r.status >= 400 || !*r.location)
+			break;
+		close_connection(fd);
+		if (++redirects > 10)
+			fail(4, "too many redirects", NULL);
+		follow(url, sizeof url, r.location, host, port, path, secure);
+	}
+	if (r.status != 200) {
+		snprintf(error, sizeof error, "server returned status %d", r.status);
+		fail(8, first, error);
+	}
+	if (!out_name) {
+		out_name = default_name(path);
+		if (!strcmp(out_name, "-"))
+			out_name = "./-";
+	}
+	save(fd, &r, out_name);
+	return 0;
 }
