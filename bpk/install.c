@@ -635,70 +635,79 @@ static void run_pending(struct source *s, const char *pending, struct fpkg *inst
 	unlink(pending);
 }
 
-static void post_range(struct source *s, struct fpkg *ix, long *plan, struct fpkg *inst, size_t ninst, size_t from,
-		       size_t to)
+static const char *version_in(const struct fpkg *list, size_t n, const char *name)
 {
-	size_t k, m;
-	for (k = from; k < to; k++) {
-		const struct fpkg *fp = &ix[plan[k]];
-		const char *old = NULL;
-		char *dir = fmt("/var/lib/bpk/scripts/%s", fp->f[F_NAME]);
-		for (m = 0; m < ninst; m++)
-			if (!strcmp(inst[m].f[F_NAME], fp->f[F_NAME]))
-				old = inst[m].f[F_VERSION];
-		hook(s, dir, fp->f[F_NAME], old ? POST_UPGRADE : POST_INSTALL, fp->f[F_VERSION], old);
+	size_t i;
+	for (i = 0; i < n; i++)
+		if (!strcmp(list[i].f[F_NAME], name))
+			return list[i].f[F_VERSION];
+	return NULL;
+}
+
+struct transaction {
+	struct source *s;
+	struct fpkg *ix, *inst;
+	size_t nix, ninst, count;
+	long *plan;
+	char **names, *pending;
+};
+
+static const struct fpkg *planned(const struct transaction *t, size_t k)
+{
+	return &t->ix[t->plan[k]];
+}
+
+static const char *old_version(const struct transaction *t, const char *name)
+{
+	return version_in(t->inst, t->ninst, name);
+}
+
+static void write_pending(const struct transaction *t, size_t from)
+{
+	struct buf rest = { 0 };
+	for (; from < t->count; from++) {
+		bput(&rest, t->names[from], strlen(t->names[from]));
+		bput(&rest, "\n", 1);
+	}
+	if (rest.len && !noscripts)
+		write_atomic(t->pending, rest.s, rest.len);
+	else
+		unlink(t->pending);
+	free(rest.s);
+}
+
+static void post_range(const struct transaction *t, size_t from, size_t to)
+{
+	for (; from < to; from++) {
+		const char *name = t->names[from], *old = old_version(t, name);
+		char *dir = fmt("/var/lib/bpk/scripts/%s", name);
+		hook(t->s, dir, name, old ? POST_UPGRADE : POST_INSTALL, planned(t, from)->f[F_VERSION], old);
 		free(dir);
 	}
 }
 
-static int was_installed(const struct fpkg *inst, size_t ninst, const char *name)
+static int arch_hooks(const struct transaction *t, size_t from, size_t to, int pre)
 {
-	size_t m;
-	for (m = 0; m < ninst; m++)
-		if (!strcmp(inst[m].f[F_NAME], name))
-			return 1;
-	return 0;
-}
-
-static int arch_hooks(struct source *s, struct fpkg *ix, long *plan, struct fpkg *inst, size_t ninst, size_t from,
-		      size_t to, int pre)
-{
-	char **names;
-	int *ops, r;
-	size_t k;
+	size_t k, n = to - from;
 	struct alpm *a;
-	if (noscripts || strcmp(s->type, "arch") || to <= from)
+	int *ops, r;
+	if (noscripts || strcmp(t->s->type, "arch") || to <= from)
 		return 0;
-	names = xmalloc((to - from + 1) * sizeof *names);
-	ops = xmalloc((to - from + 1) * sizeof *ops);
-	for (k = from; k < to; k++) {
-		names[k - from] = ix[plan[k]].f[F_NAME];
-		ops[k - from] = was_installed(inst, ninst, names[k - from]) ? OP_UPGRADE : OP_INSTALL;
-	}
-	a = alpm_open(s, names, ops, to - from);
+	ops = xmalloc(n * sizeof *ops);
+	for (k = 0; k < n; k++)
+		ops[k] = old_version(t, t->names[from + k]) ? OP_UPGRADE : OP_INSTALL;
+	a = alpm_open(t->s, t->names + from, ops, n);
 	r = alpm_run(a, main_root, pre);
 	alpm_close(a);
-	free(names);
 	free(ops);
 	return r;
 }
 
-static void post_segment(struct source *s, struct fpkg *ix, long *plan, size_t count, struct fpkg *inst, size_t ninst,
-			 size_t from, size_t to, const char *pending)
+static void post_segment(const struct transaction *t, size_t from, size_t to)
 {
-	struct buf rest = { 0 };
-	size_t k;
-	post_range(s, ix, plan, inst, ninst, from, to);
-	arch_hooks(s, ix, plan, inst, ninst, from, to, 0);
-	for (k = to; k < count; k++) {
-		bput(&rest, ix[plan[k]].f[F_NAME], strlen(ix[plan[k]].f[F_NAME]));
-		bput(&rest, "\n", 1);
-	}
-	if (rest.len && !noscripts)
-		write_atomic(pending, rest.s, rest.len);
-	else
-		unlink(pending);
-	free(rest.s);
+	post_range(t, from, to);
+	arch_hooks(t, from, to, 0);
+	write_pending(t, to);
 }
 
 static int offers(const struct fpkg *p, const char *name)
@@ -724,203 +733,231 @@ static int has_shell(const char *sroot)
 
 static void remove_in_source(struct source *s, char **names, int k, int check);
 
+static int install_source(struct source *s, char **names, int n, int upgrade);
+
+static void install_base(struct transaction *t, char **names, int n)
+{
+	in_base = 1;
+	install_source(t->s, names, n, 0);
+	in_base = 0;
+	free_index(t->inst, t->ninst);
+	t->inst = read_installed(&t->ninst);
+}
+
+static int add_named(const struct transaction *t, char **to, int n, const char *name)
+{
+	size_t k;
+	for (k = 0; k < t->nix; k++)
+		if (!strcmp(t->ix[k].f[F_NAME], name) && !is_aur(&t->ix[k])) {
+			to[n++] = t->ix[k].f[F_NAME];
+			break;
+		}
+	return n;
+}
+
+static int essential_packages(const struct transaction *t, char **to)
+{
+	size_t k;
+	int n = 0;
+	for (k = 0; k < t->nix; k++)
+		if (t->ix[k].f[F_EXTRA] && !strcmp(t->ix[k].f[F_EXTRA], "essential"))
+			to[n++] = t->ix[k].f[F_NAME];
+	return n;
+}
+
+static int shell_package(const struct transaction *t, char **to)
+{
+	const char *sh = !strcmp(t->s->type, "apk") ? "/bin/sh" : "sh";
+	size_t k;
+	int n = 0;
+	for (k = 0; k < t->nix; k++) {
+		char *name = t->ix[k].f[F_NAME];
+		if (!offers(&t->ix[k], sh) || is_aur(&t->ix[k]))
+			continue;
+		if (!n || !strcmp(name, "busybox-binsh"))
+			to[0] = name;
+		n = 1;
+	}
+	return n;
+}
+
+static void need_base_system(struct transaction *t, const char *sroot)
+{
+	static const char *const arch[] = { "filesystem", "coreutils", "findutils", "grep", "sed" };
+	char **base;
+	size_t i;
+	int n, k;
+	if (has_shell(sroot))
+		return;
+	base = xmalloc((t->nix + sizeof arch / sizeof *arch) * sizeof *base);
+	n = !strcmp(t->s->type, "deb") ? essential_packages(t, base) : shell_package(t, base);
+	for (i = 0; n && !strcmp(t->s->type, "arch") && i < sizeof arch / sizeof *arch; i++)
+		n = add_named(t, base, n, arch[i]);
+	for (k = 0; k < n && old_version(t, base[k]); k++)
+		;
+	if (k < n) {
+		printf("%s: installing its base system first\n", t->s->name);
+		install_base(t, base, n);
+	}
+	free(base);
+}
+
+static void need_alpine_layout(struct transaction *t)
+{
+	char *layout[] = { "alpine-baselayout" };
+	if (!strcmp(t->s->type, "apk") && !old_version(t, layout[0]) && version_in(t->ix, t->nix, layout[0]))
+		install_base(t, layout, 1);
+}
+
+static void make_plan(struct transaction *t, char **names, int n, int upgrade)
+{
+	int nheld;
+	char **held_names = source_holds(t->s, &nheld);
+	size_t k;
+	t->plan = solve(t->s->type, t->ix, t->nix, t->inst, t->ninst, names, n, upgrade, held_names, nheld, &t->count);
+	free(held_names);
+	t->names = xmalloc((t->count + 1) * sizeof *t->names);
+	for (k = 0; k < t->count; k++)
+		t->names[k] = planned(t, k)->f[F_NAME];
+}
+
+static void confirm_plan(const struct transaction *t)
+{
+	char **lines = xmalloc((t->count + 1) * sizeof *lines);
+	char *title = in_base ? fmt("Base system of %s to install first", t->s->name)
+			      : fmt("From %s, to install or upgrade", t->s->name);
+	size_t k;
+	for (k = 0; k < t->count; k++) {
+		const char *old = old_version(t, t->names[k]), *new = planned(t, k)->f[F_VERSION];
+		lines[k] = old ? fmt("%s %s -> %s", t->names[k], old, new) : fmt("%s %s", t->names[k], new);
+	}
+	if (!confirm(title, lines, t->count))
+		die("nothing was changed");
+	free_words(lines, t->count);
+	free(title);
+}
+
+static size_t review_aur(const struct transaction *t)
+{
+	const struct fpkg **aur = xmalloc((t->count + 1) * sizeof *aur);
+	size_t k, n = 0;
+	for (k = 0; k < t->count; k++)
+		if (is_aur(planned(t, k)))
+			aur[n++] = planned(t, k);
+	if (n) {
+		char *cache = fmt("%s/var/cache/bpk/%s/aur", main_root, t->s->name);
+		aur_review(t->s, aur, n, cache);
+		free(cache);
+	}
+	free(aur);
+	return n;
+}
+
+static void install_plan(const struct transaction *t)
+{
+	time_t start = time(NULL);
+	size_t posted = 0, k;
+	if (t->count && !noscripts)
+		write_pending(t, 0);
+	for (k = 0; k < t->count; k++) {
+		if (is_aur(planned(t, k))) {
+			post_segment(t, posted, k);
+			posted = k;
+		}
+		install_fpkg(t->s, planned(t, k), t->names, t->count, old_version(t, t->names[k]));
+	}
+	post_segment(t, posted, t->count);
+	run_triggers(t->s, start);
+}
+
+static int was_asked(const struct transaction *t, const char *name)
+{
+	size_t k;
+	for (k = 0; k < nsolve_asked; k++)
+		if (!strcmp(t->ix[solve_asked[k]].f[F_NAME], name))
+			return 1;
+	return 0;
+}
+
+static void mark_auto(const struct transaction *t)
+{
+	size_t k;
+	int n;
+	char **list = read_auto(&n);
+	list = xrealloc(list, (n + t->count + 1) * sizeof *list);
+	for (k = 0; k < nsolve_asked; k++)
+		drop_auto(list, n, t->ix[solve_asked[k]].f[F_NAME]);
+	for (k = 0; k < t->count; k++)
+		if (!was_asked(t, t->names[k]) && !old_version(t, t->names[k]))
+			list[n++] = xstrdup(t->names[k]);
+	write_auto(list, n);
+	free_words(list, n);
+}
+
+static void remove_build_tools(const struct transaction *t)
+{
+	size_t n, k;
+	struct fpkg *now = read_installed(&n);
+	int nautos, ngone = 0;
+	char **autos = read_auto(&nautos), **gone = xmalloc((n + 1) * sizeof *gone), *keep = xmalloc(n + 1);
+	for (k = 0; k < n; k++) {
+		char *name = now[k].f[F_NAME];
+		keep[k] = old_version(t, name) || was_asked(t, name) || !has_word(t->names, t->count, name) ||
+			  !has_word(autos, nautos, name);
+	}
+	keep_needed(t->s->type, now, n, keep);
+	for (k = 0; k < n; k++)
+		if (!keep[k])
+			gone[ngone++] = now[k].f[F_NAME];
+	if (ngone) {
+		printf("%s: removing what was only needed to build\n", t->s->name);
+		remove_in_source(t->s, gone, ngone, 2);
+	}
+	free_words(autos, nautos);
+	free(gone);
+	free(keep);
+	free_index(now, n);
+}
+
 static int install_source(struct source *s, char **names, int n, int upgrade)
 {
 	const char *saved = root;
-	char *sroot = sroot_of(s), **batch, *pending;
-	struct fpkg *ix, *inst;
-	size_t nix, ninst, count, k;
-	long *plan;
-	ix = read_index(s, &nix);
-	if (!ix || !nix)
+	char *sroot = sroot_of(s), *etc = fmt("%s/etc", sroot);
+	struct transaction t = { 0 };
+	size_t from_aur;
+	t.s = s;
+	t.ix = read_index(s, &t.nix);
+	if (!t.ix || !t.nix)
 		die("%s: no package list, run 'bpk update %s' first", s->name, s->name);
 	root = sroot;
 	lock_db();
-	{
-		char *etc = fmt("%s/etc", sroot);
-		mkdir_p(etc, 0755);
-		free(etc);
-	}
-	inst = read_installed(&ninst);
-	pending = fmt("%s/var/lib/bpk/pending", sroot);
+	mkdir_p(etc, 0755);
+	t.inst = read_installed(&t.ninst);
+	t.pending = fmt("%s/var/lib/bpk/pending", sroot);
 	if (!in_base)
-		run_pending(s, pending, inst, ninst);
-	if (!noscripts && !in_base && !has_shell(sroot)) {
-		char **base = xmalloc((nix + 1) * sizeof *base);
-		int nb = 0;
-		static const char *const archbase[] = { "filesystem", "coreutils", "findutils", "grep", "sed" };
-		size_t j;
-		for (k = 0; k < nix; k++)
-			if (!strcmp(s->type, "deb") ? ix[k].f[F_EXTRA] && !strcmp(ix[k].f[F_EXTRA], "essential")
-						    : offers(&ix[k], !strcmp(s->type, "apk") ? "/bin/sh" : "sh") && !is_aur(&ix[k]))
-				base[nb++] = ix[k].f[F_NAME];
-		for (k = 0; strcmp(s->type, "deb") && k < (size_t)nb; k++)
-			if (!strcmp(base[k], "busybox-binsh"))
-				base[0] = base[k];
-		if (strcmp(s->type, "deb") && nb)
-			nb = 1;
-		for (j = 0; !strcmp(s->type, "arch") && nb && j < sizeof archbase / sizeof *archbase; j++)
-			for (k = 0; k < nix; k++)
-				if (!strcmp(ix[k].f[F_NAME], archbase[j]) && !is_aur(&ix[k])) {
-					base[nb++] = ix[k].f[F_NAME];
-					break;
-				}
-		for (k = 0; k < (size_t)nb && was_installed(inst, ninst, base[k]); k++)
-			;
-		if (k < (size_t)nb) {
-			printf("%s: installing its base system first\n", s->name);
-			in_base = 1;
-			install_source(s, base, nb, 0);
-			in_base = 0;
-			free_index(inst, ninst);
-			inst = read_installed(&ninst);
-		}
-		free(base);
+		run_pending(s, t.pending, t.inst, t.ninst);
+	if (!in_base && !noscripts) {
+		need_base_system(&t, sroot);
+		need_alpine_layout(&t);
 	}
-	if (!noscripts && !in_base && !strcmp(s->type, "apk")) {
-		int have = 0;
-		for (k = 0; k < ninst && !have; k++)
-			have = !strcmp(inst[k].f[F_NAME], "alpine-baselayout");
-		for (k = 0; !have && k < nix; k++)
-			if (!strcmp(ix[k].f[F_NAME], "alpine-baselayout")) {
-				char *layout[] = { "alpine-baselayout" };
-				in_base = 1;
-				install_source(s, layout, 1, 0);
-				in_base = 0;
-				free_index(inst, ninst);
-				inst = read_installed(&ninst);
-				break;
-			}
-	}
-	{
-		int nh;
-		char **h = source_holds(s, &nh);
-		plan = solve(s->type, ix, nix, inst, ninst, names, n, upgrade, h, nh, &count);
-		free(h);
-	}
-	batch = xmalloc((count + 1) * sizeof *batch);
-	for (k = 0; k < count; k++)
-		batch[k] = ix[plan[k]].f[F_NAME];
-	{
-		char **it = xmalloc((count + 1) * sizeof *it), *title;
-		size_t m;
-		for (k = 0; k < count; k++) {
-			const char *old = NULL;
-			for (m = 0; m < ninst; m++)
-				if (!strcmp(inst[m].f[F_NAME], batch[k]))
-					old = inst[m].f[F_VERSION];
-			it[k] = old ? fmt("%s %s -> %s", batch[k], old, ix[plan[k]].f[F_VERSION])
-				    : fmt("%s %s", batch[k], ix[plan[k]].f[F_VERSION]);
-		}
-		title = in_base ? fmt("Base system of %s to install first", s->name) : fmt("From %s, to install or upgrade", s->name);
-		if (!confirm(title, it, count))
-			die("nothing was changed");
-		free_words(it, count);
-		free(title);
-	}
-	{
-		const struct fpkg **aur = xmalloc((count + 1) * sizeof *aur);
-		size_t na = 0;
-		for (k = 0; k < count; k++)
-			if (is_aur(&ix[plan[k]]))
-				aur[na++] = &ix[plan[k]];
-		if (na) {
-			char *cache = fmt("%s/var/cache/bpk/%s/aur", main_root, s->name);
-			aur_review(s, aur, na, cache);
-			free(cache);
-		}
-		free(aur);
-	}
-	if (arch_hooks(s, ix, plan, inst, ninst, 0, count, 1) < 0)
+	make_plan(&t, names, n, upgrade);
+	confirm_plan(&t);
+	from_aur = review_aur(&t);
+	if (arch_hooks(&t, 0, t.count, 1) < 0)
 		die("%s: a hook refused the transaction, nothing was installed", s->name);
-	{
-		size_t posted = 0;
-		time_t start = time(NULL);
-		struct buf pend = { 0 };
-		for (k = 0; k < count; k++) {
-			bput(&pend, ix[plan[k]].f[F_NAME], strlen(ix[plan[k]].f[F_NAME]));
-			bput(&pend, "\n", 1);
-		}
-		if (pend.len && !noscripts)
-			write_atomic(pending, pend.s, pend.len);
-		free(pend.s);
-		for (k = 0; k < count; k++) {
-			const char *nm = ix[plan[k]].f[F_NAME], *old = NULL;
-			size_t m;
-			if (is_aur(&ix[plan[k]])) {
-				post_segment(s, ix, plan, count, inst, ninst, posted, k, pending);
-				posted = k;
-			}
-			for (m = 0; m < ninst; m++)
-				if (!strcmp(inst[m].f[F_NAME], nm))
-					old = inst[m].f[F_VERSION];
-			install_fpkg(s, &ix[plan[k]], batch, count, old);
-		}
-		post_segment(s, ix, plan, count, inst, ninst, posted, count, pending);
-		run_triggers(s, start);
-	}
-	{
-		int na;
-		size_t j;
-		char **au = read_auto(&na);
-		au = xrealloc(au, (na + count + 1) * sizeof *au);
-		for (j = 0; j < nsolve_asked; j++)
-			drop_auto(au, na, ix[solve_asked[j]].f[F_NAME]);
-		for (k = 0; k < count; k++) {
-			const char *nm = ix[plan[k]].f[F_NAME];
-			size_t m;
-			int asked = 0;
-			for (j = 0; j < nsolve_asked && !asked; j++)
-				asked = solve_asked[j] == plan[k];
-			for (m = 0; m < ninst && strcmp(inst[m].f[F_NAME], nm); m++)
-				;
-			if (!asked && m == ninst)
-				au[na++] = xstrdup(nm);
-		}
-		write_auto(au, na);
-		free_words(au, na);
-	}
-	for (k = 0; k < count && !is_aur(&ix[plan[k]]); k++)
-		;
-	if (k < count && !keep_build && !in_base) {
-		struct fpkg *now;
-		size_t nnow, j;
-		char *keep, **gone, **au;
-		int ng = 0, na;
-		now = read_installed(&nnow);
-		au = read_auto(&na);
-		keep = xmalloc(nnow + 1);
-		gone = xmalloc((nnow + 1) * sizeof *gone);
-		for (j = 0; j < nnow; j++) {
-			size_t m;
-			keep[j] = was_installed(inst, ninst, now[j].f[F_NAME]);
-			for (m = 0; m < nsolve_asked && !keep[j]; m++)
-				keep[j] = !strcmp(ix[solve_asked[m]].f[F_NAME], now[j].f[F_NAME]);
-			for (m = 0; m < count && !keep[j] && strcmp(ix[plan[m]].f[F_NAME], now[j].f[F_NAME]); m++)
-				;
-			keep[j] |= m == count || !has_word(au, na, now[j].f[F_NAME]);
-		}
-		keep_needed(s->type, now, nnow, keep);
-		for (j = 0; j < nnow; j++)
-			if (!keep[j])
-				gone[ng++] = now[j].f[F_NAME];
-		if (ng) {
-			printf("%s: removing what was only needed to build\n", s->name);
-			remove_in_source(s, gone, ng, 2);
-		}
-		free_words(au, na);
-		free(gone);
-		free(keep);
-		free_index(now, nnow);
-	}
+	install_plan(&t);
+	mark_auto(&t);
+	if (from_aur && !keep_build && !in_base)
+		remove_build_tools(&t);
 	root = saved;
-	free(pending);
-	free(batch);
-	free(plan);
-	free_index(inst, ninst);
-	free_index(ix, nix);
+	free(t.pending);
+	free(t.names);
+	free(t.plan);
+	free_index(t.inst, t.ninst);
+	free_index(t.ix, t.nix);
+	free(etc);
 	free(sroot);
-	return count;
+	return t.count;
 }
 
 int foreign_install(char **specs, int n)
