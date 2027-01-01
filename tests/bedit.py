@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import fcntl
+import multiprocessing
 import os
 import pty
 import random
@@ -217,31 +218,30 @@ SPECIAL = [
 ]
 
 
+def case(name, initial, keys, expected):
+    with tempfile.TemporaryDirectory() as work:
+        path = os.path.join(work, "f")
+        if initial is not None:
+            with open(path, "w") as f:
+                f.write(initial)
+            os.chmod(path, 0o600)
+        code = run(work, ["f"], keys)
+        got = open(path).read() if os.path.exists(path) else None
+        leftovers = [n for n in os.listdir(work) if n.endswith(".bedit-tmp")]
+        mode_ok = initial is None or (os.stat(path).st_mode & 0o777) == 0o600
+        if code == 0 and got == expected and not leftovers and mode_ok:
+            return True
+        print(f"FAIL bedit {name}: exit={code} got={got!r} expected={expected!r} tmp={leftovers} mode_ok={mode_ok}", flush=True)
+        return False
+
+
 def main():
-    passed = failed = 0
-    for name, check in SPECIAL:
-        if special(name, check):
-            passed += 1
-        else:
-            failed += 1
-    for name, initial, keys, expected in CASES:
-        with tempfile.TemporaryDirectory() as work:
-            path = os.path.join(work, "f")
-            if initial is not None:
-                with open(path, "w") as f:
-                    f.write(initial)
-                os.chmod(path, 0o600)
-            code = run(work, ["f"], keys)
-            got = open(path).read() if os.path.exists(path) else None
-            leftovers = [n for n in os.listdir(work) if n.endswith(".bedit-tmp")]
-            mode_ok = initial is None or (os.stat(path).st_mode & 0o777) == 0o600
-            if code == 0 and got == expected and not leftovers and mode_ok:
-                passed += 1
-            else:
-                failed += 1
-                print(f"FAIL bedit {name}: exit={code} got={got!r} expected={expected!r} tmp={leftovers} mode_ok={mode_ok}")
-    print(f"bedit: {passed} passed, {failed} failed")
-    return failed == 0
+    with multiprocessing.Pool(4) as pool:
+        waiting = [pool.apply_async(special, one) for one in SPECIAL] + [pool.apply_async(case, one) for one in CASES]
+        results = [one.get() for one in waiting]
+    print(f"bedit: {sum(results)} passed, {len(results) - sum(results)} failed")
+    return all(results)
 
 
-sys.exit(0 if main() else 1)
+if __name__ == "__main__":
+    sys.exit(0 if main() else 1)
