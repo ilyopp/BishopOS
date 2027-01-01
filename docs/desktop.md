@@ -49,7 +49,7 @@ desktop and no shortcuts, except the volume and brightness keys.
 | Settings | `/etc/sway/config` | `/etc/sway/bishop` |
 | Your own copy | `~/.config/sway/config` | `~/.config/sway/bishop`, made by `bishop-sway config` |
 | Terminal, programs | Super+Return, Super+D | Super+Return, Super+D |
-| Leave | Super+Shift+E | Super+Escape: lock, suspend, restart, power off |
+| Leave | Super+Shift+E | Super+Escape: lock, log out, restart, power off |
 | Help | `/etc/sway/config` | Super+F1 |
 
 With both installed, the login screen lets you choose each time. Bishop's additions to the first one are in
@@ -173,5 +173,7 @@ desktop is installed, join it (log in again to get the sound).
 | `power suspend` | puts the computer to sleep (root) |
 
 With a desktop, `elogind` watches the lid and the power button: closing the lid locks the screen, the power button turns
-the computer off. In the Bishop style the screen is also locked before the computer sleeps. To choose otherwise, edit
-`/etc/elogind/logind.conf.d/bishop.conf`, for example `HandleLidSwitch=suspend`, then `service restart elogind`.
+the computer off. To choose otherwise, edit `/etc/elogind/logind.conf.d/bishop.conf`, then `service restart elogind`.
+
+Sleep has not been tried on enough computers yet, so the desktops do not offer it. To try it, set `AllowSuspend=yes` in
+`/etc/elogind/sleep.conf.d/bishop.conf`, then `service restart elogind`.

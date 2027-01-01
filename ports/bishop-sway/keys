@@ -14,7 +14,7 @@ help)
   Super+E                files
   Super+B                web browser
   Super+L                lock
-  Super+Escape           lock, suspend, restart, power off
+  Super+Escape           lock, log out, restart, power off
   Super+Shift+Q          close the window
 
   Super+arrows           go to another window
