@@ -1,4 +1,5 @@
 KVER   := 6.18.67
+KSUM   := 5101aecb9198c8153f6915b5f5186333b8e5f01b7f19ae465f39c14dc3a0a54c
 KDIR   := build/linux-$(KVER)
 JOBS   := $(shell nproc)
 CC     := gcc
@@ -32,7 +33,7 @@ TCCDEFS  := -DONE_SOURCE=1 -w -fno-strict-aliasing
 TCC_RT   := libtcc1 alloca va_list builtin atomic stdatomic dsohandle runmain
 LINK      = mkdir -p $(dir $@) && $(CC) $(CFLAGS) $(LDFLAGS) $(CRT0) $< out/libc.a -lgcc -o $@
 
-.PHONY: all commands kernel run test clean distclean disk disk-update disk-reset sysroot test-tcc packages usb dist release iso
+.PHONY: all commands kernel run test clean distclean disk disk-update disk-reset sysroot test-tcc packages usb images dist release iso
 
 all: out/bzImage out/initramfs.cpio
 
@@ -42,7 +43,9 @@ kernel: out/bzImage
 
 build/linux-$(KVER).tar.xz:
 	mkdir -p build
-	curl -fL -o $@ https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-$(KVER).tar.xz
+	curl -fL -o $@.part https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-$(KVER).tar.xz
+	echo "$(KSUM)  $@.part" | sha256sum -c --quiet -
+	mv $@.part $@
 
 $(KDIR)/Makefile: build/linux-$(KVER).tar.xz
 	tar -C build -xf $<
@@ -222,17 +225,51 @@ RELEASE_REPO ?= $(shell sed -n 's|^https://github.com/\([^/]*/[^/]*\)/releases/.
 SOURCE_REPO  ?= ilyopp/BishopOS
 OVMF         ?= /usr/share/edk2/x64
 DIST         := out/dist
-PORTS        ?= $(HOME)/.cache/bishop/repo
+BUILT         = out/built/$(shell git rev-parse --short HEAD)
 comma        := ,
 
 bootcheck = cp $(OVMF)/OVMF_VARS.4m.fd out/vars.fd && QRUN_BOOT=disk QRUN_DEVICES="$(1)" \
 	QRUN_EXTRA="-m 1G -drive if=pflash,format=raw,readonly=on,file=$(OVMF)/OVMF_CODE.4m.fd -drive if=pflash,format=raw,file=out/vars.fd" \
 	timeout 300 python3 tools/qrun.py tools/bootcheck.txt | tr -d '\r' | grep -qx BOOT-OK || { echo "$(2) does not boot"; exit 1; }
 
-dist: $(PKGDIR)/INDEX
+fetched = [ -d $(BUILT)/$(1) ] || { id=$$(gh run list -R $(SOURCE_REPO) -w $(1).yml -c "$$(git rev-parse HEAD)" -s success -L 1 \
+	--json databaseId -q '.[].databaseId') && [ -n "$$id" ] || { echo "GitHub has not built $(1) at this commit"; exit 1; }; \
+	gh run download $$id -R $(SOURCE_REPO) -n $(2) -D $(BUILT)/$(1); }
+attested = gh attestation verify $(2) -R $(SOURCE_REPO) --signer-workflow $(SOURCE_REPO)/.github/workflows/$(1).yml \
+	--source-digest "$$(git rev-parse HEAD)" > /dev/null
+listed = (cd $(1) && cut -f4,5 INDEX | sed 's/\t/  /' | sha256sum -c --quiet -)
+
+dist: build/rootfs/bin/bpk
 	@v=$$(cat packages/base/VERSION); for r in $(RELEASE_REPO) $(SOURCE_REPO); do \
 		if gh release view "v$$v" -R $$r > /dev/null 2>&1; then echo "v$$v is already published in $$r: raise packages/base/VERSION"; exit 1; fi; done
 	@git diff --quiet HEAD && git fetch -q && [ "$$(git rev-parse HEAD)" = "$$(git rev-parse @{u})" ] || { echo "commit and push first"; exit 1; }
+	$(call fetched,image,image)
+	$(call fetched,ports,packages)
+	for f in $(BUILT)/image/dist/* $(BUILT)/image/packages/INDEX; do $(call attested,image,$$f) || exit 1; done
+	$(call attested,ports,$(BUILT)/ports/INDEX)
+	$(call listed,$(BUILT)/image/packages)
+	$(call listed,$(BUILT)/ports)
+	rm -rf out/release $(DIST)
+	mkdir -p out/release
+	cut -f5 $(BUILT)/ports/INDEX | while read -r f; do cp "$(BUILT)/ports/$$f" out/release/ || exit 1; done
+	cut -f1 $(BUILT)/image/packages/INDEX | while read -r p; do rm -f out/release/$$p-[0-9]*.bpk; done
+	cp $(BUILT)/image/packages/*.bpk out/release/
+	for p in $(UNPUBLISHED); do rm -f out/release/$$p-[0-9]*.bpk; done
+	build/rootfs/bin/bpk index out/release
+	build/rootfs/bin/bpk sign $(KEY) out/release
+	cp -r $(BUILT)/image/dist $(DIST)
+	cd $(DIST) && sha256sum bishop-* > SHA256SUMS
+	build/rootfs/bin/bpk sign $(KEY) $(DIST)/SHA256SUMS
+	v=$$(cat packages/base/VERSION); git fetch -q --tags; prev=$$(git tag --sort=-v:refname | head -1); \
+		{ echo "Bishop OS $$v."; echo; echo "- \`bishop-$$v-x86_64.iso\`: start it from a DVD, a virtual machine or a USB stick (dd), try Bishop, then install it with \`bishop-install\`."; \
+		  echo "- \`bishop-$$v-x86_64.img.xz\`: the USB stick image (\`xz -d\`, then dd)."; \
+		  echo "- \`SHA256SUMS\` and its signature: \`sha256sum -c SHA256SUMS\`, and on Bishop \`bpk verify SHA256SUMS\`."; \
+		  echo "- GitHub built these files from the public source and recorded it: \`gh attestation verify FILE -R $(SOURCE_REPO)\`."; \
+		  echo "- Installed systems update with \`bpk upgrade\`."; echo; echo "Changes:"; \
+		  git log --no-merges --format='- %s' $${prev:+$$prev..}HEAD | head -60; } > out/notes.md
+	git rev-parse HEAD > out/dist.commit
+
+images: $(PKGDIR)/INDEX
 	$(MAKE) test
 	rm -f build/release-root.img
 	$(MAKE) usb iso DISK=build/release-root.img
@@ -240,26 +277,10 @@ dist: $(PKGDIR)/INDEX
 	cp $(USB) out/usb-check.img
 	$(call bootcheck,-drive file=out/usb-check.img$(comma)format=raw,the USB image)
 	rm -f out/usb-check.img out/vars.fd
-	rm -rf out/release $(DIST)
-	mkdir -p out/release $(DIST)
-	cut -f5 $(PORTS)/INDEX | while read -r f; do cp "$(PORTS)/$$f" out/release/; done
-	cut -f1 $(PKGDIR)/INDEX | while read -r p; do rm -f out/release/$$p-[0-9]*.bpk; done
-	cp $(PKGDIR)/*.bpk out/release/
-	for p in $(UNPUBLISHED); do rm -f out/release/$$p-[0-9]*.bpk; done
-	build/rootfs/bin/bpk index out/release
-	build/rootfs/bin/bpk sign $(KEY) out/release
+	mkdir -p $(DIST)
 	v=$$(cat packages/base/VERSION); cp $(ISO) $(DIST)/bishop-$$v-x86_64.iso && \
 		xz -T0 -6 -c $(USB) > $(DIST)/bishop-$$v-x86_64.img.xz && \
-		git archive --prefix=bishop-$$v/ HEAD | xz -T0 -6 > $(DIST)/bishop-$$v-src.tar.xz && \
-		(cd $(DIST) && sha256sum bishop-* > SHA256SUMS)
-	build/rootfs/bin/bpk sign $(KEY) $(DIST)/SHA256SUMS
-	v=$$(cat packages/base/VERSION); git fetch -q --tags; prev=$$(git tag --sort=-v:refname | head -1); \
-		{ echo "Bishop OS $$v."; echo; echo "- \`bishop-$$v-x86_64.iso\`: start it from a DVD, a virtual machine or a USB stick (dd), try Bishop, then install it with \`bishop-install\`."; \
-		  echo "- \`bishop-$$v-x86_64.img.xz\`: the USB stick image (\`xz -d\`, then dd)."; \
-		  echo "- \`SHA256SUMS\` and its signature: \`sha256sum -c SHA256SUMS\`, and on Bishop \`bpk verify SHA256SUMS\`."; \
-		  echo "- Installed systems update with \`bpk upgrade\`."; echo; echo "Changes:"; \
-		  git log --no-merges --format='- %s' $${prev:+$$prev..}HEAD | head -60; } > out/notes.md
-	git rev-parse HEAD > out/dist.commit
+		git archive --prefix=bishop-$$v/ HEAD | xz -T0 -6 > $(DIST)/bishop-$$v-src.tar.xz
 
 release:
 	@[ "$$(cat out/dist.commit)" = "$$(git rev-parse HEAD)" ] || { echo "run make dist first"; exit 1; }

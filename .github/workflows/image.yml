@@ -1,0 +1,66 @@
+name: image
+
+on:
+  push:
+    branches: [main]
+    paths: ["system/**", "boot/**", "packages/base/**", "branding/**", "tests/**", "tools/**", "Makefile", ".github/workflows/image.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: image
+  cancel-in-progress: true
+
+env:
+  FIRMWARE: /home/runner/firmware
+  FIRMWARE_LICENSES: /home/runner/licenses
+  FIRMWARE_DATE: "20261224"
+  FIRMWARE_SUM: c87e3991a53c78308c1eaa96d2ccf546980593eb09831fdba0a100acde37500c
+  OVMF: /home/runner/ovmf
+
+jobs:
+  image:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Tools
+        run: |
+          sudo sysctl -q kernel.apparmor_restrict_unprivileged_userns=0
+          sudo chmod 666 /dev/kvm
+          sudo apt-get update -q
+          sudo apt-get install -yq bc bison cpio e2fsprogs flex libarchive13t64 libelf-dev libssl-dev ovmf qemu-system-x86 xorriso zstd
+          mkdir -p "$OVMF"
+          for f in CODE VARS; do cp "/usr/share/OVMF/OVMF_${f}_4M.fd" "$OVMF/OVMF_$f.4m.fd"; done
+      - name: Firmware
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL -o firmware.tar.xz "https://cdn.kernel.org/pub/linux/kernel/firmware/linux-firmware-$FIRMWARE_DATE.tar.xz"
+          echo "$FIRMWARE_SUM  firmware.tar.xz" | sha256sum -c -
+          tar -xf firmware.tar.xz
+          cd "linux-firmware-$FIRMWARE_DATE"
+          ./copy-firmware.sh --zstd "$FIRMWARE"
+          mkdir -p "$FIRMWARE_LICENSES/linux-firmware"
+          cp WHENCE "$FIRMWARE_LICENSES/linux-firmware/"
+          find . -type f \( -name 'LICEN[CS]E*' -o -name 'NOTICE*' -o -path './LICENSES/*' \) -exec cp {} "$FIRMWARE_LICENSES/linux-firmware/" \;
+      - name: Build
+        run: make images
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            out/dist/*
+            out/packages/*
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image
+          path: |
+            out/dist
+            out/packages
+          retention-days: 30
+          compression-level: 0

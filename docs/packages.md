@@ -280,8 +280,10 @@ A system installed before this line was added keeps its `/etc/bpk.conf`; add it 
 To publish, with the GitHub command line `gh` logged in:
 
 1. raise `packages/base/VERSION` (an upgrade only takes a newer version);
-2. `make dist`, then `make release`: the first builds the packages, signs the list with `~/.config/bishop/repo.key` (`KEY=` to change it)
-   and creates the GitHub release `vVERSION` with every package (but those named in `UNPUBLISHED`),
+2. commit, push, and wait for the `image` and `ports` builds on GitHub;
+3. `make dist`, then `make release`: the first downloads what GitHub built from this commit, checks where each file comes from,
+   and signs the list with `~/.config/bishop/repo.key` (`KEY=` to change it), a key that never leaves the computer. The second
+   creates the GitHub release `vVERSION` with every package (but those named in `UNPUBLISHED`),
    `INDEX` and `INDEX.sig`.
 
 The key is made once with `bpk keygen ~/.config/bishop/repo.key`, which prints the public key to put in

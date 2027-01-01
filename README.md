@@ -41,6 +41,18 @@ See [docs/install.md](docs/install.md) to install it, [docs/boot.md](docs/boot.m
 Installed systems update with `bpk upgrade`, from the signed packages published in
 [bishop-packages](https://github.com/ilyopp/bishop-packages).
 
+## Where the files come from
+
+Nobody has to trust the computer of the author. GitHub builds the system image, Bishop's packages and every port from this
+public source, in the open ([Actions](https://github.com/ilyopp/BishopOS/actions)), starts the image once to check it, and
+records which commit each file was made from. To check a file you downloaded, with the GitHub command line:
+
+    gh attestation verify bishop-VERSION-x86_64.iso -R ilyopp/BishopOS
+
+It fails if a single byte differs from what GitHub built. This holds for the releases after 0.12. Sources from elsewhere are
+pinned by their SHA-256. Three things are not compiled here: Firefox, the Rust compiler used to build a few ports, and the
+firmware, taken as their makers publish them.
+
 ## Licenses
 
 - Bishop's own code (everything not listed below): MIT, see [LICENSE](LICENSE).
