@@ -1515,218 +1515,182 @@ static char *raw_recipe(char *raw, char *fallback)
 	return trim(fallback);
 }
 
+static char *find_outside(char *s, char wanted)
+{
+	int depth = 0;
+	for (; *s; s++) {
+		if (*s == '(' || *s == '{')
+			depth++;
+		else if (*s == ')' || *s == '}')
+			depth--;
+		else if (*s == wanted && !depth)
+			return s;
+	}
+	return NULL;
+}
+
+static char **expand_words(const char *text, int *n)
+{
+	char *s = expand(text), **w = split(s, n);
+	free(s);
+	return w;
+}
+
+static void target_variable(const char *targets, const char *assignment)
+{
+	const char *op, *eq;
+	int n, i, oplen;
+	char **w = expand_words(targets, &n), *name;
+	eq = find_assign(assignment, &op, &oplen);
+	name = xstrndup(assignment, op - assignment);
+	for (eq++; *eq == ' ' || *eq == '\t'; eq++)
+		;
+	for (i = 0; i < n; i++) {
+		struct tvar *v = xmalloc(sizeof *v), **tail = &tgt_get(w[i], 1)->vars;
+		v->name = expand_strip(trim(name));
+		v->value = xstrdup(eq);
+		v->op = *op == '+' ? 1 : *op == ':' ? 2 : *op == '?' ? 3 : 0;
+		v->next = NULL;
+		while (*tail)
+			tail = &(*tail)->next;
+		*tail = v;
+	}
+	free(name);
+	free_words(w, n);
+}
+
+struct parts {
+	char **targets, **prereqs, **order, *pattern, *recipe;
+	int ntargets, nprereqs, norder;
+};
+
+static void pattern_rule(struct parts *p, struct cur_rule *cr, const char *file, int line)
+{
+	struct rule *r = xmalloc(sizeof *r);
+	memset(r, 0, sizeof *r);
+	r->targets = p->targets;
+	r->ntargets = p->ntargets;
+	r->prereqs = p->prereqs;
+	r->nprereqs = p->nprereqs;
+	r->order = p->order;
+	r->norder = p->norder;
+	*pattern_tail = r;
+	pattern_tail = &r->next;
+	cr->pat = r;
+	if (p->recipe)
+		add_recipe(&r->recipe, &r->nrecipe, p->recipe, file, line);
+}
+
+static void add_prereq(struct target *t, const char *name, int order)
+{
+	if (order) {
+		push_word(&t->order, &t->norder, name);
+		return;
+	}
+	push_word(&t->prereqs, &t->nprereqs, name);
+	tgt_get(name, 1)->explicit_mention = 1;
+}
+
+static void add_prereqs(struct target *t, char **names, int n, int order, const char *stem, size_t len)
+{
+	int i;
+	for (i = 0; i < n; i++) {
+		struct str name = { 0 };
+		if (stem)
+			pat_subst(&name, names[i], stem, len);
+		add_prereq(t, stem ? name.s : names[i], order);
+		free(name.s);
+	}
+}
+
+static void target_rule(struct parts *p, const char *name, struct cur_rule *cr, const char *file, int line)
+{
+	struct target *t = tgt_get(name, 1);
+	const char *stem = NULL;
+	size_t len = 0;
+	t->explicit_mention = 1;
+	if (is_special(name)) {
+		special(name, p->prereqs, p->nprereqs);
+		return;
+	}
+	if (!default_goal && (name[0] == '.' ? !!strchr(name, '/') : !strchr(name, '%')))
+		default_goal = xstrdup(name);
+	if (p->pattern) {
+		if (!pat_match(p->pattern, name, &stem, &len)) {
+			fflush(stdout);
+			dprintf(2, "%s:%d: target '%s' doesn't match the target pattern\n", file, line, name);
+			return;
+		}
+		free(t->stem);
+		t->stem = xstrndup(stem, len);
+	}
+	add_prereqs(t, p->prereqs, p->nprereqs, 0, stem, len);
+	add_prereqs(t, p->order, p->norder, 1, stem, len);
+	t->has_rule = 1;
+	cr->tgts[cr->ntgts++] = t;
+	if (p->recipe)
+		add_target_recipe(t, cr->gen, p->recipe, file, line);
+}
+
 static void parse_rule(char *line, char *raw, const char *file, int lineno, struct cur_rule *cr)
 {
-	char *colon = NULL, *semi = NULL, *rest, *tpart, *ppart, *x, *order = NULL, *spat = NULL;
-	int depth = 0, nt, np, no, i, dbl = 0;
-	char **tw, **pw, **ow;
-	char *p;
-	for (p = line; *p; p++) {
-		if (*p == '(' || *p == '{')
-			depth++;
-		else if (*p == ')' || *p == '}')
-			depth--;
-		else if (*p == ':' && !depth) {
-			colon = p;
-			break;
-		}
-	}
+	static int gen;
+	struct parts p = { 0 };
+	const char *op;
+	char *colon = find_outside(line, ':'), *semi, *rest, *again, *bar, *s;
+	int i, oplen;
 	if (!colon) {
-		x = expand(line);
-		p = trim(x);
-		if (*p) {
-			free(x);
+		s = expand(line);
+		if (*trim(s)) {
 			cur_line = lineno;
 			cur_file = file;
 			fatal("missing separator");
 		}
-		free(x);
+		free(s);
 		return;
 	}
-	if (colon[1] == ':') {
-		dbl = 1;
+	*colon = 0;
+	rest = colon + 1 + (colon[1] == ':');
+	semi = find_outside(rest, ';');
+	if (semi)
+		*semi = 0;
+	if (find_assign(rest, &op, &oplen)) {
+		if (semi)
+			*semi = ';';
+		target_variable(line, rest);
+		cr->active = 0;
+		return;
 	}
-	tpart = xstrndup(line, colon - line);
-	rest = colon + 1 + dbl;
-	depth = 0;
-	for (p = rest; *p; p++) {
-		if (*p == '(' || *p == '{')
-			depth++;
-		else if (*p == ')' || *p == '}')
-			depth--;
-		else if (*p == ';' && !depth) {
-			semi = p;
-			break;
-		}
+	if (semi)
+		p.recipe = raw_recipe(raw, semi + 1);
+	p.targets = expand_words(line, &p.ntargets);
+	if ((again = find_outside(rest, ':'))) {
+		*again = 0;
+		p.pattern = expand_strip(rest);
+		rest = again + 1;
 	}
-	ppart = semi ? xstrndup(rest, semi - rest) : xstrdup(rest);
-	{
-		const char *op;
-		int oplen;
-		if (find_assign(ppart, &op, &oplen)) {
-			char *tx = expand(tpart);
-			tw = split(tx, &nt);
-			free(tx);
-			for (i = 0; i < nt; i++) {
-				struct target *t = tgt_get(tw[i], 1);
-				const char *eq;
-				struct tvar *tv = xmalloc(sizeof *tv), **tail;
-				char *nm, *val;
-				char *full = semi ? xstrdup(rest) : xstrdup(ppart);
-				char *ex;
-				int ol;
-				eq = find_assign(full, &op, &ol);
-				nm = xstrndup(full, op - full);
-				ex = expand(trim(nm));
-				tv->name = strip_ws(ex);
-				free(ex);
-				free(nm);
-				val = (char *)eq + 1;
-				while (*val == ' ' || *val == '\t')
-					val++;
-				tv->value = xstrdup(val);
-				tv->op = op[0] == '+' ? 1 : op[0] == ':' ? 2 : op[0] == '?' ? 3 : 0;
-				tv->next = NULL;
-				for (tail = &t->vars; *tail; tail = &(*tail)->next)
-					;
-				*tail = tv;
-				free(full);
-			}
-			free_words(tw, nt);
-			free(tpart);
-			free(ppart);
-			cr->active = 0;
-			return;
-		}
-	}
-	x = expand(tpart);
-	tw = split(x, &nt);
-	free(x);
-	{
-		char *c2 = NULL;
-		depth = 0;
-		for (p = ppart; *p; p++) {
-			if (*p == '(' || *p == '{')
-				depth++;
-			else if (*p == ')' || *p == '}')
-				depth--;
-			else if (*p == ':' && !depth) {
-				c2 = p;
-				break;
-			}
-		}
-		if (c2) {
-			char *sx;
-			*c2 = 0;
-			sx = expand(ppart);
-			spat = strip_ws(sx);
-			free(sx);
-			memmove(ppart, c2 + 1, strlen(c2 + 1) + 1);
-		}
-	}
-	p = strchr(ppart, '|');
-	if (p) {
-		*p = 0;
-		order = p + 1;
-	}
-	x = expand(ppart);
-	pw = split(x, &np);
-	free(x);
-	if (order) {
-		x = expand(order);
-		ow = split(x, &no);
-		free(x);
-	} else {
-		ow = split("", &no);
-	}
-	static int gen;
-	cr->ntgts = 0;
-	cr->pat = NULL;
-	cr->active = 1;
-	cr->gen = ++gen;
+	if ((bar = strchr(rest, '|')))
+		*bar++ = 0;
+	p.prereqs = expand_words(rest, &p.nprereqs);
+	p.order = expand_words(bar ? bar : "", &p.norder);
 	free(cr->tgts);
 	cr->tgts = NULL;
-	if (!nt) {
-		cr->active = 0;
-		goto out;
-	}
-	if (!spat && strchr(tw[0], '%')) {
-		struct rule *r = xmalloc(sizeof *r);
-		memset(r, 0, sizeof *r);
-		r->targets = tw;
-		r->ntargets = nt;
-		r->prereqs = pw;
-		r->nprereqs = np;
-		r->order = ow;
-		r->norder = no;
-		*pattern_tail = r;
-		pattern_tail = &r->next;
-		cr->pat = r;
-		if (semi)
-			add_recipe(&r->recipe, &r->nrecipe, raw_recipe(raw, semi + 1), file, lineno);
-		free(tpart);
-		free(ppart);
-		free(spat);
+	cr->ntgts = 0;
+	cr->pat = NULL;
+	cr->gen = ++gen;
+	if (p.ntargets && !p.pattern && strchr(p.targets[0], '%')) {
+		cr->active = 1;
+		pattern_rule(&p, cr, file, lineno);
 		return;
 	}
-	cr->tgts = xmalloc(nt * sizeof *cr->tgts);
-	for (i = 0; i < nt; i++) {
-		struct target *t = tgt_get(tw[i], 1);
-		int k;
-		t->explicit_mention = 1;
-		if (is_special(tw[i])) {
-			special(tw[i], pw, np);
-			continue;
-		}
-		if (!default_goal && tw[i][0] != '.' && !strchr(tw[i], '%'))
-			default_goal = xstrdup(tw[i]);
-		else if (!default_goal && tw[i][0] == '.' && strchr(tw[i], '/'))
-			default_goal = xstrdup(tw[i]);
-		if (spat) {
-			const char *stem;
-			size_t sl;
-			if (!pat_match(spat, tw[i], &stem, &sl)) {
-				fflush(stdout);
-				dprintf(2, "%s:%d: target '%s' doesn't match the target pattern\n", file, lineno, tw[i]);
-				continue;
-			}
-			free(t->stem);
-			t->stem = xstrndup(stem, sl);
-			for (k = 0; k < np; k++) {
-				struct str o = { 0 };
-				pat_subst(&o, pw[k], stem, sl);
-				push_word(&t->prereqs, &t->nprereqs, o.s);
-				tgt_get(o.s, 1)->explicit_mention = 1;
-				free(o.s);
-			}
-			for (k = 0; k < no; k++) {
-				struct str o = { 0 };
-				pat_subst(&o, ow[k], stem, sl);
-				push_word(&t->order, &t->norder, o.s);
-				free(o.s);
-			}
-		} else {
-			for (k = 0; k < np; k++) {
-				push_word(&t->prereqs, &t->nprereqs, pw[k]);
-				tgt_get(pw[k], 1)->explicit_mention = 1;
-			}
-			for (k = 0; k < no; k++)
-				push_word(&t->order, &t->norder, ow[k]);
-		}
-		t->has_rule = 1;
-		cr->tgts[cr->ntgts++] = t;
-		if (semi)
-			add_target_recipe(t, cr->gen, raw_recipe(raw, semi + 1), file, lineno);
-	}
-	if (!cr->ntgts)
-		cr->active = 0;
-out:
-	free_words(tw, nt);
-	free_words(pw, np);
-	free_words(ow, no);
-	free(tpart);
-	free(ppart);
-	free(spat);
+	cr->tgts = xmalloc(p.ntargets * sizeof *cr->tgts);
+	for (i = 0; i < p.ntargets; i++)
+		target_rule(&p, p.targets[i], cr, file, lineno);
+	cr->active = cr->ntgts > 0;
+	free_words(p.targets, p.ntargets);
+	free_words(p.prereqs, p.nprereqs);
+	free_words(p.order, p.norder);
+	free(p.pattern);
 }
 
 static int read_file(const char *name, char **out)
@@ -1791,75 +1755,54 @@ struct cond {
 	int active, seen, parent;
 };
 
-static int eval_cond(char *kw, char *arg)
+static void bad_condition(void)
 {
-	if (!strcmp(kw, "ifdef") || !strcmp(kw, "ifndef")) {
-		char *x = expand(arg), *n = strip_ws(x);
-		struct var *v = var_get(n);
-		int def = v && *v->value;
-		free(x);
-		free(n);
-		return kw[2] == 'd' ? def : !def;
-	} else {
-		char *a, *b, *xa, *xb;
-		int eq;
-		arg = trim(arg);
-		if (*arg == '(') {
-			char *e = arg + strlen(arg) - 1;
-			int depth = 0;
-			char *c = NULL, *p;
-			if (*e != ')')
-				fatal("invalid syntax in conditional");
-			*e = 0;
-			for (p = arg + 1; *p; p++) {
-				if (*p == '(' || *p == '{')
-					depth++;
-				else if (*p == ')' || *p == '}')
-					depth--;
-				else if (*p == ',' && !depth) {
-					c = p;
-					break;
-				}
-			}
-			if (!c)
-				fatal("invalid syntax in conditional");
-			*c = 0;
-			a = arg + 1;
-			b = c + 1;
-			while (*b == ' ' || *b == '\t')
-				b++;
-			a = trim(a);
-			{
-				char *t = b + strlen(b);
-				while (t > b && is_space(t[-1]))
-					*--t = 0;
-			}
-		} else {
-			char q = *arg, *e;
-			if (q != '"' && q != '\'')
-				fatal("invalid syntax in conditional");
-			a = arg + 1;
-			e = strchr(a, q);
-			if (!e)
-				fatal("invalid syntax in conditional");
-			*e = 0;
-			b = trim(e + 1);
-			q = *b;
-			if (q != '"' && q != '\'')
-				fatal("invalid syntax in conditional");
-			b++;
-			e = strchr(b, q);
-			if (!e)
-				fatal("invalid syntax in conditional");
-			*e = 0;
-		}
-		xa = expand(a);
-		xb = expand(b);
-		eq = !strcmp(xa, xb);
-		free(xa);
-		free(xb);
-		return kw[2] == 'e' ? eq : !eq;
+	fatal("invalid syntax in conditional");
+}
+
+static char *quoted(char **at)
+{
+	char *s = *at, *end;
+	if (*s != '"' && *s != '\'')
+		bad_condition();
+	end = strchr(s + 1, *s);
+	if (!end)
+		bad_condition();
+	*end = 0;
+	*at = trim(end + 1);
+	return s + 1;
+}
+
+static int eval_cond(const char *kind, char *arg)
+{
+	int negate = !strncmp(kind, "ifn", 3), yes;
+	char *a, *b;
+	if (strstr(kind, "def")) {
+		char *name = expand_strip(arg);
+		struct var *v = var_get(name);
+		free(name);
+		return (v && *v->value) != negate;
 	}
+	arg = trim(arg);
+	if (*arg == '(') {
+		char *end = arg + strlen(arg) - 1;
+		b = find_outside(arg + 1, ',');
+		if (*end != ')' || !b)
+			bad_condition();
+		*end = 0;
+		*b = 0;
+		a = trim(arg + 1);
+		b = trim(b + 1);
+	} else {
+		a = quoted(&arg);
+		b = quoted(&arg);
+	}
+	a = expand(a);
+	b = expand(b);
+	yes = !strcmp(a, b);
+	free(a);
+	free(b);
+	return yes != negate;
 }
 
 static int word_is(const char *s, const char *w)
@@ -1868,238 +1811,226 @@ static int word_is(const char *s, const char *w)
 	return !strncmp(s, w, n) && (!s[n] || is_space(s[n]) || (s[n] == '(' && w[0] == 'i'));
 }
 
+static const char *condition(const char *s)
+{
+	static const char *const kinds[] = { "ifeq", "ifneq", "ifdef", "ifndef" };
+	int i;
+	for (i = 0; i < 4; i++)
+		if (word_is(s, kinds[i]))
+			return kinds[i];
+	return NULL;
+}
+
+struct conds {
+	struct cond at[64];
+	int n;
+};
+
+static int reading(const struct conds *c)
+{
+	return !c->n || c->at[c->n - 1].active;
+}
+
+static int conditional_line(struct conds *c, char *s)
+{
+	const char *kind = condition(s);
+	struct cond *last = c->n ? &c->at[c->n - 1] : NULL;
+	int open;
+	if (kind) {
+		if (c->n == 64)
+			fatal("too many nested conditionals");
+		strip_comment(s);
+		last = &c->at[c->n];
+		last->parent = reading(c);
+		last->active = last->seen = last->parent && eval_cond(kind, s + strlen(kind));
+		c->n++;
+		return 1;
+	}
+	if (word_is(s, "else")) {
+		if (!last)
+			fatal("extraneous 'else'");
+		strip_comment(s);
+		s = trim(s + 4);
+		kind = condition(s);
+		open = last->parent && !last->seen;
+		last->active = open && (!kind || eval_cond(kind, s + strlen(kind)));
+		last->seen |= last->active || !kind;
+		return 1;
+	}
+	if (word_is(s, "endif")) {
+		if (!last)
+			fatal("extraneous 'endif'");
+		c->n--;
+		return 1;
+	}
+	return 0;
+}
+
+static char *read_define(struct reader *r)
+{
+	struct str body = { 0 }, line = { 0 };
+	int depth = 1, first;
+	while (read_line(r, &line, &first, 0)) {
+		char *s = line.s + strspn(line.s, " \t");
+		depth += word_is(s, "define");
+		if (word_is(s, "endef") && !--depth)
+			break;
+		if (body.s)
+			sputc(&body, '\n');
+		sputs(&body, line.s);
+	}
+	free(line.s);
+	if (depth)
+		fatal("missing 'endef', unterminated 'define'");
+	return stake(&body);
+}
+
+static int define_line(struct reader *r, char *s, int active)
+{
+	static const char *const ops[] = { "::=", ":=", "+=", "?=", "!=", "=" };
+	int origin = word_is(s, "override") ? O_OVERRIDE : O_FILE, exported = word_is(s, "export");
+	const char *op = "=";
+	char *name, *body;
+	size_t i, n;
+	if (origin == O_OVERRIDE || exported)
+		s = trim(s + (exported ? 6 : 8));
+	if (!word_is(s, "define"))
+		return 0;
+	name = xstrdup(s + 6);
+	strip_comment(name);
+	s = trim(name);
+	n = strlen(s);
+	for (i = 0; i < 6; i++) {
+		size_t len = strlen(ops[i]);
+		if (n >= len && !strcmp(s + n - len, ops[i])) {
+			op = ops[i];
+			s[n - len] = 0;
+			break;
+		}
+	}
+	body = read_define(r);
+	if (active) {
+		char *full = expand_strip(s);
+		struct var *v;
+		assign(full, op, body, origin);
+		if (exported && (v = var_get(full)))
+			v->export = 1;
+		free(full);
+	}
+	free(body);
+	free(name);
+	return 1;
+}
+
+static void include_line(const char *s)
+{
+	int optional = *s != 'i', n, i;
+	char **w = expand_words(s + strcspn(s, " \t"), &n);
+	for (i = 0; i < n; i++)
+		include_file(w[i], optional);
+	free_words(w, n);
+}
+
+static void export_line(char *s)
+{
+	int off = *s == 'u', n, i;
+	char **w;
+	s = trim(s + (off ? 8 : 6));
+	if (!*s) {
+		export_all = !off;
+		return;
+	}
+	if (!off && do_assign_line(s, O_FILE, 1))
+		return;
+	w = expand_words(s, &n);
+	for (i = 0; i < n; i++) {
+		struct var *v = var_get(w[i]);
+		if (!v)
+			v = var_set(w[i], "", 1, O_FILE);
+		v->export = off ? -1 : 1;
+	}
+	free_words(w, n);
+}
+
+static int directive_line(char *s)
+{
+	if (word_is(s, "include") || word_is(s, "-include") || word_is(s, "sinclude")) {
+		include_line(s);
+	} else if (word_is(s, "override")) {
+		if (!do_assign_line(trim(s + 8), O_OVERRIDE, 0))
+			fatal("missing separator");
+	} else if (word_is(s, "export") || word_is(s, "unexport")) {
+		export_line(s);
+	} else if (word_is(s, "undefine")) {
+		char *name = expand_strip(s + 8);
+		var_del(name);
+		free(name);
+	} else {
+		return word_is(s, "vpath") || do_assign_line(s, O_FILE, 0);
+	}
+	return 1;
+}
+
+static void recipe_line(const struct cur_rule *cr, char *s, const char *file, int line)
+{
+	int i;
+	if (cr->pat)
+		add_recipe(&cr->pat->recipe, &cr->pat->nrecipe, s, file, line);
+	else
+		for (i = 0; i < cr->ntgts; i++)
+			add_target_recipe(cr->tgts[i], cr->gen, s, file, line);
+}
+
 static void parse_text(const char *text, const char *file)
 {
 	struct reader r = { text, 0 };
-	struct str ln = { 0 }, rawcopy = { 0 };
+	struct str line = { 0 }, raw = { 0 };
 	struct cur_rule cr = { 0 };
-	struct cond conds[64];
-	int nconds = 0, first;
+	struct conds conds = { 0 };
 	const char *saved_file = cur_file;
-	int saved_line = cur_line;
-	while (read_line(&r, &ln, &first, cr.active)) {
-		char *line = ln.s, *s;
-		rawcopy.len = 0;
-		sputs(&rawcopy, raw_line.s);
-		int active = !nconds || conds[nconds - 1].active;
+	int saved_line = cur_line, first;
+	while (read_line(&r, &line, &first, cr.active)) {
+		char *s = line.s + strspn(line.s, " \t");
+		int active = reading(&conds);
+		raw.len = 0;
+		sputs(&raw, raw_line.s);
 		cur_file = file;
 		cur_line = first;
-		if (line[0] == '\t' && cr.active) {
-			if (!active)
-				continue;
-			if (cr.pat)
-				add_recipe(&cr.pat->recipe, &cr.pat->nrecipe, line + 1, file, first);
-			else {
-				int i;
-				for (i = 0; i < cr.ntgts; i++)
-					add_target_recipe(cr.tgts[i], cr.gen, line + 1, file, first);
-			}
-			continue;
-		}
-		s = line;
-		while (*s == ' ' || *s == '\t')
-			s++;
-		if (word_is(s, "ifeq") || word_is(s, "ifneq") || word_is(s, "ifdef") || word_is(s, "ifndef")) {
-			char kw[8];
-			int k = 0, v = 0;
-			strip_comment(s);
-			while (s[k] && !is_space(s[k]) && s[k] != '(' && k < 7) {
-				kw[k] = s[k];
-				k++;
-			}
-			kw[k] = 0;
-			if (nconds == 64)
-				fatal("too many nested conditionals");
+		if (line.s[0] == '\t' && cr.active) {
 			if (active)
-				v = eval_cond(kw, s + k);
-			conds[nconds].parent = active;
-			conds[nconds].active = active && v;
-			conds[nconds].seen = v;
-			nconds++;
+				recipe_line(&cr, line.s + 1, file, first);
 			continue;
 		}
-		if (word_is(s, "else")) {
-			char *rest;
-			if (!nconds)
-				fatal("extraneous 'else'");
-			strip_comment(s);
-			rest = trim(s + 4);
-			if (*rest && (word_is(rest, "ifeq") || word_is(rest, "ifneq") || word_is(rest, "ifdef") || word_is(rest, "ifndef"))) {
-				char kw[8];
-				int k = 0, v = 0;
-				while (rest[k] && !is_space(rest[k]) && rest[k] != '(' && k < 7) {
-					kw[k] = rest[k];
-					k++;
-				}
-				kw[k] = 0;
-				if (conds[nconds - 1].parent && !conds[nconds - 1].seen)
-					v = eval_cond(kw, rest + k);
-				conds[nconds - 1].active = conds[nconds - 1].parent && !conds[nconds - 1].seen && v;
-				if (v)
-					conds[nconds - 1].seen = 1;
-			} else {
-				conds[nconds - 1].active = conds[nconds - 1].parent && !conds[nconds - 1].seen;
-				conds[nconds - 1].seen = 1;
-			}
+		if (conditional_line(&conds, s))
+			continue;
+		if (define_line(&r, s, active)) {
+			cr.active &= !active;
 			continue;
 		}
-		if (word_is(s, "endif")) {
-			if (!nconds)
-				fatal("extraneous 'endif'");
-			nconds--;
+		if (!active)
 			continue;
-		}
-		if (!active) {
-			if (word_is(s, "define")) {
-				struct str tmp = { 0 };
-				int depth = 1, f2;
-				while (read_line(&r, &tmp, &f2, 0)) {
-					char *t = trim(tmp.s);
-					if (word_is(t, "define"))
-						depth++;
-					else if (word_is(t, "endef") && !--depth)
-						break;
-				}
-				free(tmp.s);
-			}
-			continue;
-		}
-		if (word_is(s, "define") || ((word_is(s, "override") || word_is(s, "export")) && word_is(trim(s + (s[0] == 'o' ? 8 : 6)), "define"))) {
-			struct str body = { 0 };
-			struct str tmp = { 0 };
-			int depth = 1, f2, origin = O_FILE, exp = 0;
-			char *name, *op = "=", *e;
-			if (s[0] == 'o') {
-				origin = O_OVERRIDE;
-				s = trim(s + 8);
-			} else if (s[0] == 'e' && s[1] == 'x') {
-				exp = 1;
-				s = trim(s + 6);
-			}
-			name = trim(s + 6);
-			strip_comment(name);
-			name = trim(name);
-			e = name + strlen(name);
-			if (e > name && e[-1] == '=') {
-				if (e - 1 > name && (e[-2] == ':' || e[-2] == '+' || e[-2] == '?' || e[-2] == '!')) {
-					op = e[-2] == ':' ? (e - 2 > name && e[-3] == ':' ? "::=" : ":=") : e[-2] == '+' ? "+=" : e[-2] == '?' ? "?=" : "!=";
-					e[-strlen(op)] = 0;
-				} else {
-					e[-1] = 0;
-				}
-				name = trim(name);
-			}
-			name = xstrdup(name);
-			while (read_line(&r, &tmp, &f2, 0)) {
-				char *t = tmp.s;
-				while (*t == ' ' || *t == '\t')
-					t++;
-				if (word_is(t, "define"))
-					depth++;
-				else if (word_is(t, "endef") && !--depth)
-					break;
-				if (body.s)
-					sputc(&body, '\n');
-				sputs(&body, tmp.s);
-			}
-			if (depth)
-				fatal("missing 'endef', unterminated 'define'");
-			{
-				char *x = expand(name), *nm = strip_ws(x);
-				struct var *v;
-				assign(nm, op, body.s ? body.s : "", origin);
-				if (exp && (v = var_get(nm)))
-					v->export = 1;
-				free(nm);
-				free(x);
-			}
-			free(name);
-			free(body.s);
-			free(tmp.s);
-			cr.active = 0;
-			continue;
-		}
 		strip_comment(s);
-		while (is_space(*s))
-			s++;
-		{
-			char *t = s;
-			while (is_space(*t))
-				t++;
-			if (!*t)
-				continue;
-		}
-		if (word_is(s, "include") || word_is(s, "-include") || word_is(s, "sinclude")) {
-			int opt = s[0] != 'i';
-			char *x = expand(s + (s[0] == '-' ? 8 : 7) + (s[0] == 's' ? 1 : 0));
-			int n, i;
-			char **w = split(x, &n);
-			for (i = 0; i < n; i++)
-				include_file(w[i], opt);
-			free_words(w, n);
-			free(x);
+		s += strspn(s, " \t\r\v\f\n");
+		if (!*s)
+			continue;
+		if (directive_line(s)) {
 			cr.active = 0;
 			continue;
 		}
-		if (word_is(s, "override")) {
-			char *o = s + 8;
-			while (is_space(*o))
-				o++;
-			if (!do_assign_line(o, O_OVERRIDE, 0))
-				fatal("missing separator");
-			cr.active = 0;
-			continue;
-		}
-		if (word_is(s, "export") || word_is(s, "unexport")) {
-			int un = s[0] == 'u';
-			char *rest = s + (un ? 8 : 6);
-			while (is_space(*rest))
-				rest++;
-			if (!*rest) {
-				export_all = !un;
-			} else if (un || !do_assign_line(rest, O_FILE, 1)) {
-				char *x = expand(rest);
-				int n, i;
-				char **w = split(x, &n);
-				for (i = 0; i < n; i++) {
-					struct var *v = var_get(w[i]);
-					if (!v)
-						v = var_set(w[i], "", 1, O_FILE);
-					v->export = un ? -1 : 1;
-				}
-				free_words(w, n);
-				free(x);
-			}
-			cr.active = 0;
-			continue;
-		}
-		if (word_is(s, "vpath") || word_is(s, "undefine")) {
-			if (s[0] == 'u') {
-				char *x = expand(trim(s + 8)), *nm = strip_ws(x);
-				var_del(nm);
-				free(nm);
-				free(x);
-			}
-			continue;
-		}
-		if (do_assign_line(s, O_FILE, 0)) {
-			cr.active = 0;
-			continue;
-		}
-		if (line[0] == '\t' && !cr.active) {
+		if (line.s[0] == '\t') {
 			char *x = expand(s);
 			if (*trim(x))
 				fatal("recipe commences before first target");
 			free(x);
 			continue;
 		}
-		parse_rule(s, rawcopy.s, file, first, &cr);
+		parse_rule(s, raw.s, file, first, &cr);
 	}
-	if (nconds)
+	if (conds.n)
 		fatal_at(file, r.lineno + 1, "missing 'endif'");
 	free(cr.tgts);
-	free(ln.s);
-	free(rawcopy.s);
+	free(line.s);
+	free(raw.s);
 	cur_file = saved_file;
 	cur_line = saved_line;
 }
