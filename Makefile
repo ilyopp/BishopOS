@@ -70,10 +70,10 @@ out/libc.a: $(LIBC_OBJ)
 	mkdir -p out
 	ar rcs $@ $^
 
-build/rootfs/init: init/boot.c init/screen.h $(CRT0) out/libc.a $(LIBC_HDR)
+build/rootfs/init: init/boot.c init/early.h init/screen.h $(CRT0) out/libc.a $(LIBC_HDR)
 	$(LINK)
 
-build/rootfs/sbin/init: init/init.c $(CRT0) out/libc.a $(LIBC_HDR)
+build/rootfs/sbin/init: init/init.c init/early.h $(CRT0) out/libc.a $(LIBC_HDR)
 	$(LINK)
 
 build/rootfs/bin/bsh: $(BSH_SRC) bsh/bsh.h $(CRT0) out/libc.a $(LIBC_HDR)

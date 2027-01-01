@@ -12,6 +12,7 @@
 #include <sys/reboot.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
+#include "early.h"
 
 #define SHELL "/bin/bsh"
 #define LOGIN "/bin/login"
@@ -22,18 +23,6 @@ static char *const login_argv[] = { "login", NULL };
 static char *shell_env[64];
 static volatile sig_atomic_t request;
 static const struct timespec forever = { 3600, 0 };
-
-static void console(void)
-{
-	int fd = open("/dev/console", O_RDWR | O_NOCTTY);
-	if (fd < 0)
-		return;
-	dup2(fd, 0);
-	dup2(fd, 1);
-	dup2(fd, 2);
-	if (fd > 2)
-		close(fd);
-}
 
 static int mounted(const char *target)
 {
@@ -87,8 +76,15 @@ static void root_rw(void)
 
 #define MAXCON 4
 
-static char ttys[MAXCON][64];
-static int ncon;
+struct session {
+	char tty[64];
+	pid_t pid;
+	int wait_ms;
+	struct timespec since;
+};
+
+static struct session sessions[MAXCON];
+static int nsessions;
 
 static void put_str(const char *path, const char *s)
 {
@@ -146,41 +142,6 @@ static void reprobe(const char *bus, int pci)
 	closedir(d);
 }
 
-static void consoles(void)
-{
-	char active[256], *name, *save;
-	ssize_t n = -1;
-	int fd = open("/sys/class/tty/console/active", O_RDONLY);
-	if (fd >= 0) {
-		n = read(fd, active, sizeof active - 1);
-		close(fd);
-	}
-	active[n > 0 ? n : 0] = 0;
-	for (name = strtok_r(active, " \n", &save); name && ncon < MAXCON; name = strtok_r(NULL, " \n", &save))
-		snprintf(ttys[ncon++], sizeof ttys[0], "/dev/%s", name);
-	if (!ncon)
-		snprintf(ttys[ncon++], sizeof ttys[0], "/dev/console");
-}
-
-static void setup_env(char **envp)
-{
-	static const char *const defaults[] = { "PATH=/bin:/sbin:/usr/bin:/var/lib/bpk/bin", "HOME=/root", "TERM=linux" };
-	int n = 0, i, j, have;
-	for (i = 0; i < 3; i++) {
-		have = 0;
-		for (j = 0; envp && envp[j]; j++)
-			if (!strncmp(envp[j], defaults[i], strchr(defaults[i], '=') - defaults[i] + 1) &&
-			    strcmp(envp[j], "HOME=/"))
-				have = 1;
-		if (!have)
-			shell_env[n++] = (char *)defaults[i];
-	}
-	for (j = 0; envp && envp[j] && n < 63; j++)
-		if (strcmp(envp[j], "HOME=/") && strncmp(envp[j], "hostname=", 9))
-			shell_env[n++] = envp[j];
-	shell_env[n] = NULL;
-}
-
 static void show_rc_log(void)
 {
 	char buf[4096];
@@ -233,17 +194,6 @@ static void on_signal(int sig)
 		return;
 	}
 	request = sig == SIGINT ? SIGTERM : sig;
-}
-
-static void reexec(char **envp, const pid_t *sess)
-{
-	char pid[24 * MAXCON] = "";
-	char *argv[] = { "init", "--reexec", pid, NULL };
-	int i;
-	for (i = 0; i < ncon; i++)
-		snprintf(pid + strlen(pid), sizeof pid - strlen(pid), "%s%d", i ? "," : "", (int)sess[i]);
-	execve("/sbin/init", argv, envp);
-	dprintf(2, "init: cannot restart /sbin/init: %s\n", strerror(errno));
 }
 
 static void on_child(int sig)
@@ -347,6 +297,29 @@ static void shutdown_system(int sig)
 		nanosleep(&forever, NULL);
 }
 
+static void add_session(const char *tty)
+{
+	struct session *s = &sessions[nsessions++];
+	snprintf(s->tty, sizeof s->tty, "/dev/%s", tty);
+	s->pid = -1;
+}
+
+static void find_consoles(void)
+{
+	char active[256], *name, *save;
+	ssize_t n = -1;
+	int fd = open("/sys/class/tty/console/active", O_RDONLY);
+	if (fd >= 0) {
+		n = read(fd, active, sizeof active - 1);
+		close(fd);
+	}
+	active[n > 0 ? n : 0] = 0;
+	for (name = strtok_r(active, " \n", &save); name && nsessions < MAXCON; name = strtok_r(NULL, " \n", &save))
+		add_session(name);
+	if (!nsessions)
+		add_session("console");
+}
+
 static int ms_since(const struct timespec *t)
 {
 	struct timespec now;
@@ -354,157 +327,199 @@ static int ms_since(const struct timespec *t)
 	return (now.tv_sec - t->tv_sec) * 1000 + (now.tv_nsec - t->tv_nsec) / 1000000;
 }
 
+static void catch_signals(void)
+{
+	static const int asked[] = { SIGTERM, SIGUSR1, SIGUSR2, SIGINT, SIGHUP };
+	struct sigaction sa;
+	sigset_t block;
+	size_t i;
+	sigemptyset(&block);
+	memset(&sa, 0, sizeof sa);
+	sa.sa_handler = on_signal;
+	for (i = 0; i < sizeof asked / sizeof *asked; i++)
+		sigaddset(&block, asked[i]);
+	sigaddset(&block, SIGCHLD);
+	sigprocmask(SIG_BLOCK, &block, NULL);
+	for (i = 0; i < sizeof asked / sizeof *asked; i++)
+		sigaction(asked[i], &sa, NULL);
+	sa.sa_handler = on_child;
+	sigaction(SIGCHLD, &sa, NULL);
+}
+
+static void wait_signal(int ms)
+{
+	struct timespec pause_for = { 0, ms * 1000000L };
+	sigset_t none, old;
+	sigemptyset(&none);
+	if (!ms) {
+		sigsuspend(&none);
+		return;
+	}
+	sigprocmask(SIG_SETMASK, &none, &old);
+	nanosleep(&pause_for, NULL);
+	sigprocmask(SIG_SETMASK, &old, NULL);
+}
+
+static void fill_dev(void)
+{
+	mnt("devtmpfs", "/dev", MS_NOSUID);
+	symlink("/proc/self/fd", "/dev/fd");
+	symlink("/proc/self/fd/0", "/dev/stdin");
+	symlink("/proc/self/fd/1", "/dev/stdout");
+	symlink("/proc/self/fd/2", "/dev/stderr");
+	console();
+	mkdir("/dev/pts", 0755);
+	if (mount("devpts", "/dev/pts", "devpts", MS_NOSUID | MS_NOEXEC, "mode=620,ptmxmode=666") < 0 && errno != EBUSY)
+		dprintf(2, "init: cannot mount /dev/pts: %s\n", strerror(errno));
+	mkdir("/dev/shm", 01777);
+	mnt("tmpfs", "/dev/shm", MS_NOSUID | MS_NODEV);
+}
+
+static void fill_run(void)
+{
+	mkdir("/run", 0755);
+	mnt("tmpfs", "/run", MS_NOSUID | MS_NODEV);
+	chmod("/run", 0755);
+	mount(NULL, "/run", NULL, MS_SHARED, NULL);
+	mkdir("/run/host", 0755);
+	if (mount("tmpfs", "/run/host", "tmpfs", MS_NOSUID | MS_NODEV, "mode=755,size=64k") == 0)
+		mount(NULL, "/run/host", NULL, MS_PRIVATE, NULL);
+	mkdir("/run/user", 0755);
+}
+
+static void mount_system(void)
+{
+	fill_dev();
+	mnt("proc", "/proc", MS_NOSUID | MS_NODEV | MS_NOEXEC);
+	mnt("sysfs", "/sys", MS_NOSUID | MS_NODEV | MS_NOEXEC);
+	if (access("/sys/fs/cgroup", F_OK) == 0)
+		mnt("cgroup2", "/sys/fs/cgroup", MS_NOSUID | MS_NODEV | MS_NOEXEC);
+	root_rw();
+	if (access("/lib/firmware", F_OK) == 0 && fork() == 0) {
+		reprobe("pci", 1);
+		reprobe("usb", 0);
+		_exit(0);
+	}
+	mnt("tmpfs", "/tmp", MS_NOSUID | MS_NODEV);
+	if (access("/sys/firmware/efi/efivars", F_OK) == 0)
+		mount("efivarfs", "/sys/firmware/efi/efivars", "efivarfs", MS_NOSUID | MS_NODEV | MS_NOEXEC, NULL);
+	fill_run();
+}
+
+static void run_rc(void)
+{
+	static char *const logged[] = { "bsh", "-c", "exec >> " RCLOG " 2>&1; . /etc/rc", NULL };
+	static char *const plain[] = { "bsh", "/etc/rc", NULL };
+	struct timespec tick = { 0, 50000000 };
+	int log, left = 600;
+	pid_t rc;
+	if (access("/etc/rc", R_OK) < 0)
+		return;
+	log = open(RCLOG, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+	rc = spawn(sessions[nsessions - 1].tty, SHELL, log >= 0 ? logged : plain);
+	while (rc > 0 && left-- > 0 && waitpid(rc, NULL, WNOHANG) == 0)
+		nanosleep(&tick, NULL);
+	if (left < 0)
+		dprintf(log >= 0 ? log : 2, "init: /etc/rc still running after 30 seconds, starting the shell\n");
+	if (log >= 0)
+		close(log);
+}
+
+static void reexec(char **envp)
+{
+	char pids[24 * MAXCON] = "";
+	char *argv[] = { "init", "--reexec", pids, NULL };
+	int i;
+	for (i = 0; i < nsessions; i++)
+		snprintf(pids + strlen(pids), sizeof pids - strlen(pids), "%s%d", i ? "," : "", (int)sessions[i].pid);
+	execve("/sbin/init", argv, envp);
+	dprintf(2, "init: cannot restart /sbin/init: %s\n", strerror(errno));
+}
+
+static void adopt_sessions(const char *pids)
+{
+	int i;
+	for (i = 0; i < nsessions && *pids; i++) {
+		pid_t pid = atoi(pids);
+		sessions[i].pid = pid > 0 ? pid : -1;
+		pids += strcspn(pids, ",");
+		pids += *pids == ',';
+	}
+}
+
+static void reap_sessions(void)
+{
+	pid_t pid;
+	int i;
+	while ((pid = waitpid(-1, NULL, WNOHANG)) > 0)
+		for (i = 0; i < nsessions; i++) {
+			struct session *s = &sessions[i];
+			if (pid != s->pid)
+				continue;
+			s->pid = -1;
+			s->wait_ms = ms_since(&s->since) < 1000 ? 1000 : 0;
+			clock_gettime(CLOCK_MONOTONIC, &s->since);
+		}
+}
+
+static void start_session(struct session *s)
+{
+	static int warned;
+	struct stat st;
+	if (stat(SHELL, &st) < 0) {
+		if (!warned++)
+			dprintf(2, "init: %s: %s\n", SHELL, strerror(errno));
+	} else {
+		s->pid = access(LOGIN, X_OK) ? spawn(s->tty, SHELL, shell_argv) : spawn(s->tty, LOGIN, login_argv);
+		if (s->pid < 0)
+			dprintf(2, "init: fork: %s\n", strerror(errno));
+	}
+	clock_gettime(CLOCK_MONOTONIC, &s->since);
+	s->wait_ms = s->pid < 0 ? 1000 : 0;
+}
+
+static int start_sessions(void)
+{
+	int i, waiting = 0;
+	for (i = 0; i < nsessions; i++) {
+		struct session *s = &sessions[i];
+		if (s->pid < 0 && (!s->wait_ms || ms_since(&s->since) >= s->wait_ms))
+			start_session(s);
+		waiting |= s->pid < 0;
+	}
+	return waiting;
+}
+
 int main(int argc, char **argv, char **envp)
 {
-	struct stat st;
-	struct sigaction sa;
-	sigset_t block, none;
-	char *tty;
 	const char *host = getenv("hostname");
-	struct timespec start[MAXCON], pause_for;
-	pid_t sess[MAXCON], pid;
-	int status, wait_ms[MAXCON], warned = 0, i, idle;
-
 	int again = argc == 3 && !strcmp(argv[1], "--reexec");
 	if (getpid() != 1) {
 		dprintf(2, "init: must run as process 1\n");
 		return 1;
 	}
 	setvbuf(stdout, NULL, _IONBF, 0);
-	sigemptyset(&none);
-	sigemptyset(&block);
-	sigaddset(&block, SIGTERM);
-	sigaddset(&block, SIGUSR1);
-	sigaddset(&block, SIGUSR2);
-	sigaddset(&block, SIGINT);
-	sigaddset(&block, SIGHUP);
-	sigaddset(&block, SIGCHLD);
-	sigprocmask(SIG_BLOCK, &block, NULL);
-	memset(&sa, 0, sizeof sa);
-	sa.sa_handler = on_signal;
-	sigaction(SIGTERM, &sa, NULL);
-	sigaction(SIGUSR1, &sa, NULL);
-	sigaction(SIGUSR2, &sa, NULL);
-	sigaction(SIGINT, &sa, NULL);
-	sigaction(SIGHUP, &sa, NULL);
-	sa.sa_handler = on_child;
-	sigaction(SIGCHLD, &sa, NULL);
+	catch_signals();
 	reboot(RB_DISABLE_CAD);
-
-	consoles();
-	tty = ttys[ncon - 1];
-	for (i = 0; i < MAXCON; i++) {
-		sess[i] = -1;
-		wait_ms[i] = 0;
-		start[i].tv_sec = start[i].tv_nsec = 0;
-	}
+	find_consoles();
+	build_env(shell_env, envp, "hostname=");
 	if (again) {
-		char *p = argv[2];
-		for (i = 0; i < ncon && *p; i++) {
-			sess[i] = atoi(p);
-			if (sess[i] <= 0)
-				sess[i] = -1;
-			p += strcspn(p, ",");
-			p += *p == ',';
-		}
+		adopt_sessions(argv[2]);
 	} else {
-		mnt("devtmpfs", "/dev", MS_NOSUID);
-		symlink("/proc/self/fd", "/dev/fd");
-		symlink("/proc/self/fd/0", "/dev/stdin");
-		symlink("/proc/self/fd/1", "/dev/stdout");
-		symlink("/proc/self/fd/2", "/dev/stderr");
-		console();
-		mkdir("/dev/pts", 0755);
-		if (mount("devpts", "/dev/pts", "devpts", MS_NOSUID | MS_NOEXEC, "mode=620,ptmxmode=666") < 0 && errno != EBUSY)
-			dprintf(2, "init: cannot mount /dev/pts: %s\n", strerror(errno));
-		mkdir("/dev/shm", 01777);
-		mnt("tmpfs", "/dev/shm", MS_NOSUID | MS_NODEV);
-		mnt("proc", "/proc", MS_NOSUID | MS_NODEV | MS_NOEXEC);
-		mnt("sysfs", "/sys", MS_NOSUID | MS_NODEV | MS_NOEXEC);
-		if (access("/sys/fs/cgroup", F_OK) == 0)
-			mnt("cgroup2", "/sys/fs/cgroup", MS_NOSUID | MS_NODEV | MS_NOEXEC);
-		root_rw();
-		if (access("/lib/firmware", F_OK) == 0 && fork() == 0) {
-			reprobe("pci", 1);
-			reprobe("usb", 0);
-			_exit(0);
-		}
-		mnt("tmpfs", "/tmp", MS_NOSUID | MS_NODEV);
-		if (access("/sys/firmware/efi/efivars", F_OK) == 0)
-			mount("efivarfs", "/sys/firmware/efi/efivars", "efivarfs", MS_NOSUID | MS_NODEV | MS_NOEXEC, NULL);
-		mkdir("/run", 0755);
-		mnt("tmpfs", "/run", MS_NOSUID | MS_NODEV);
-		chmod("/run", 0755);
-		mount(NULL, "/run", NULL, MS_SHARED, NULL);
-		mkdir("/run/host", 0755);
-		if (mount("tmpfs", "/run/host", "tmpfs", MS_NOSUID | MS_NODEV, "mode=755,size=64k") == 0)
-			mount(NULL, "/run/host", NULL, MS_PRIVATE, NULL);
-		mkdir("/run/user", 0755);
+		mount_system();
 		if (host && *host)
 			sethostname(host, strlen(host));
-	}
-	setup_env(envp);
-	if (!again && access("/etc/rc", R_OK) == 0) {
-		static char *const rc_argv[] = { "bsh", "-c", "exec >> " RCLOG " 2>&1; . /etc/rc", NULL };
-		static char *const rc_plain[] = { "bsh", "/etc/rc", NULL };
-		int log = open(RCLOG, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
-		pid_t rc = spawn(tty, SHELL, log >= 0 ? rc_argv : rc_plain);
-		struct timespec tick = { 0, 50000000 };
-		int left = 600;
-		while (rc > 0 && left-- > 0 && waitpid(rc, &status, WNOHANG) == 0)
-			nanosleep(&tick, NULL);
-		if (left < 0)
-			dprintf(log >= 0 ? log : 2, "init: /etc/rc still running after 30 seconds, starting the shell\n");
-		if (log >= 0)
-			close(log);
-	}
-
-	if (!again)
+		run_rc();
 		show_rc_log();
-
+	}
 	for (;;) {
 		if (request == SIGHUP) {
 			request = 0;
-			reexec(envp, sess);
+			reexec(envp);
 		}
 		if (request)
 			shutdown_system(request);
-		while ((pid = waitpid(-1, &status, WNOHANG)) > 0)
-			for (i = 0; i < ncon; i++)
-				if (pid == sess[i]) {
-					sess[i] = -1;
-					wait_ms[i] = ms_since(&start[i]) < 1000 ? 1000 : 0;
-					clock_gettime(CLOCK_MONOTONIC, &start[i]);
-				}
-		idle = 0;
-		for (i = 0; i < ncon; i++) {
-			if (sess[i] >= 0)
-				continue;
-			if (wait_ms[i] && ms_since(&start[i]) < wait_ms[i]) {
-				idle = 1;
-				continue;
-			}
-			if (stat(SHELL, &st) < 0) {
-				if (!warned++)
-					dprintf(2, "init: %s: %s\n", SHELL, strerror(errno));
-			} else {
-				sess[i] = access(LOGIN, X_OK) ? spawn(ttys[i], SHELL, shell_argv)
-							      : spawn(ttys[i], LOGIN, login_argv);
-				if (sess[i] < 0)
-					dprintf(2, "init: fork: %s\n", strerror(errno));
-			}
-			clock_gettime(CLOCK_MONOTONIC, &start[i]);
-			wait_ms[i] = sess[i] < 0 ? 1000 : 0;
-			idle |= sess[i] < 0;
-		}
-		if (idle) {
-			pause_for.tv_sec = 0;
-			pause_for.tv_nsec = 100000000;
-			sigprocmask(SIG_SETMASK, &none, NULL);
-			nanosleep(&pause_for, NULL);
-			sigprocmask(SIG_BLOCK, &block, NULL);
-		} else {
-			sigsuspend(&none);
-		}
+		reap_sessions();
+		wait_signal(start_sessions() ? 100 : 0);
 	}
 }

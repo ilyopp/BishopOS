@@ -10,6 +10,7 @@
 #include <sys/mount.h>
 #include <sys/stat.h>
 #include <sys/statfs.h>
+#include "early.h"
 #include "screen.h"
 
 #define NEWROOT "/newroot"
@@ -28,7 +29,6 @@ static void hang(void)
 		nanosleep(&forever, NULL);
 }
 
-
 static void splash(void)
 {
 	static struct picture im;
@@ -44,20 +44,6 @@ static void splash(void)
 	}
 	screen_show(&s);
 	close(s.fd);
-}
-
-static void console(void)
-{
-	int fd = open("/dev/console", O_RDWR | O_NOCTTY);
-	if (fd < 0)
-		fd = open("/dev/null", O_RDWR);
-	if (fd < 0)
-		return;
-	dup2(fd, 0);
-	dup2(fd, 1);
-	dup2(fd, 2);
-	if (fd > 2)
-		close(fd);
 }
 
 static int read_cmdline(char *buf, size_t size)
@@ -185,25 +171,6 @@ static void wipe(const char *dir, unsigned long root_dev)
 		}
 	}
 	closedir(d);
-}
-
-static void setup_env(char **envp)
-{
-	static const char *const defaults[] = { "PATH=/bin:/sbin:/usr/bin:/var/lib/bpk/bin", "HOME=/root", "TERM=linux" };
-	int n = 0, i, j, have;
-	for (i = 0; i < 3; i++) {
-		have = 0;
-		for (j = 0; envp && envp[j]; j++)
-			if (!strncmp(envp[j], defaults[i], strchr(defaults[i], '=') - defaults[i] + 1) &&
-			    strcmp(envp[j], "HOME=/"))
-				have = 1;
-		if (!have)
-			init_env[n++] = (char *)defaults[i];
-	}
-	for (j = 0; envp && envp[j] && n < 63; j++)
-		if (strcmp(envp[j], "HOME=/"))
-			init_env[n++] = envp[j];
-	init_env[n] = NULL;
 }
 
 static int ext_id(const char *dev, char *label, char *uuid)
@@ -356,7 +323,7 @@ int main(int argc, char **argv, char **envp)
 	int flags = MS_RDONLY, wait_ms = 5000, r;
 	(void)argc;
 	(void)argv;
-	setup_env(envp);
+	build_env(init_env, envp, NULL);
 	struct stat rootst;
 	struct statfs fs;
 
