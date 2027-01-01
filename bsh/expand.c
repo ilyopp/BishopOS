@@ -684,25 +684,141 @@ out:
 	free(idx);
 }
 
+static int is_all(const char *name)
+{
+	return (*name == '@' || *name == '*') && !name[1];
+}
+
+static int parameter_len(const char *s, const char *end)
+{
+	int n = name_len(s);
+	if (n || s >= end)
+		return n;
+	while (s + n < end && s[n] >= '0' && s[n] <= '9')
+		n++;
+	return n ? n : strchr("@*#?$!-", *s) != NULL;
+}
+
+static char *indirect_name(const char *name, const char *p, const char *end)
+{
+	char *to = lookup(name), *array, *key;
+	if (!to || is_name(to) || (*to >= '0' && *to <= '9'))
+		return to;
+	if (ref_split(to, &array, &key) == 0) {
+		free(array);
+		free(key);
+		return to;
+	}
+	bad(p, end);
+	free(to);
+	return NULL;
+}
+
+static void use_default(struct ex *x, const char *name, const char *val, const char *op, const char *end, int use, int dq)
+{
+	char *word;
+	if (*op != '+' && use) {
+		put_str(x, val, dq);
+		return;
+	}
+	if (*op == '+' || *op == '-') {
+		if (use == (*op == '+'))
+			walk(x, op + 1, end, dq);
+		return;
+	}
+	word = sub_expand(op + 1, end, M_STR);
+	if (*op == '?') {
+		sherr("%s: %s\n", name, *word ? word : "parameter null or not set");
+		exp_failed = 2;
+	} else {
+		if (!is_name(name) && !strchr(name, '[')) {
+			sherr("$%s: cannot assign in this way\n", name);
+			exp_failed = 1;
+		} else if (ref_set(name, word, 0) < 0) {
+			exp_failed = 1;
+		}
+		put_str(x, word, dq);
+	}
+	free(word);
+}
+
+static void put_changed(struct ex *x, const char *name, const char *val, const char *op, const char *p, const char *end, int dq)
+{
+	const char *from = val ? val : "";
+	char *r;
+	if (!val && opt_nounset && strchr("#%/", *op)) {
+		unbound(name);
+		return;
+	}
+	if (*op == '#' || *op == '%') {
+		r = trim(from, op, end);
+	} else if (*op == '/') {
+		r = replace(from, op + 1, end);
+	} else if (*op == '^' || *op == ',') {
+		r = convert(from, op);
+	} else if (*op == '@' && is_transform(op, end)) {
+		r = transform(name, val, op[1]);
+	} else {
+		bad(p, end);
+		return;
+	}
+	put_str(x, r, dq);
+	free(r);
+}
+
+static void put_length(struct ex *x, const char *name, int dq)
+{
+	char *val = lookup_ref(name), buf[32];
+	if (!val && opt_nounset)
+		unbound(name);
+	snprintf(buf, sizeof buf, "%d", is_all(name) ? pos_n : val ? (int)strlen(val) : 0);
+	put_str(x, buf, dq);
+	free(val);
+}
+
+static void put_value(struct ex *x, const char *name, const char *op, const char *p, const char *end, int dq)
+{
+	char *val;
+	int colon;
+	if (is_all(name) && op == end) {
+		put_list(x, pos_v, pos_n, *name == '*', dq);
+		return;
+	}
+	if (is_all(name) && (strchr("#%/^,", *op) || is_transform(op, end))) {
+		list_op(x, "", pos_v, pos_n, *name == '*', op, end, dq);
+		return;
+	}
+	val = lookup_ref(name);
+	if (is_all(name) && !pos_n) {
+		free(val);
+		val = NULL;
+	}
+	if (op == end) {
+		if (!val && opt_nounset)
+			unbound(name);
+		put_str(x, val, dq);
+		free(val);
+		return;
+	}
+	colon = *op == ':' && op + 1 < end && strchr("-=?+", op[1]);
+	if (colon)
+		op++;
+	if (strchr("-=?+", *op))
+		use_default(x, name, val, op, end, colon ? val && *val : val != NULL, dq);
+	else if (*op == ':')
+		substring(x, name, val, op + 1, end, dq);
+	else
+		put_changed(x, name, val, op, p, end, dq);
+	free(val);
+}
+
 static void brace(struct ex *x, const char *p, const char *end, int dq)
 {
-	const char *s = p, *op;
-	char *name, *val, *word, *r, buf[32];
-	int len_op = 0, indirect = 0, n = 0, colon, use;
+	int len_op = *p == '#' && p + 1 < end, indirect = *p == '!' && p + 1 < end, n;
+	const char *s = p + (len_op || indirect), *op, *ref, *close;
+	char *name, *to;
 
-	if (*s == '#' && s + 1 < end) {
-		len_op = 1;
-		s++;
-	} else if (*s == '!' && s + 1 < end) {
-		indirect = 1;
-		s++;
-	}
-	n = name_len(s);
-	if (!n && s < end && *s >= '0' && *s <= '9')
-		while (s + n < end && s[n] >= '0' && s[n] <= '9')
-			n++;
-	else if (!n && s < end && strchr("@*#?$!-", *s))
-		n = 1;
+	n = parameter_len(s, end);
 	if (!n) {
 		bad(p, end);
 		return;
@@ -714,178 +830,53 @@ static void brace(struct ex *x, const char *p, const char *end, int dq)
 		var_names(name, &list);
 		put_list(x, list.v, list.n, *op == '*', dq);
 		strv_free(&list);
-		free(name);
-		return;
+		goto out;
 	}
-	if (is_name(name) && var_ref(name)) {
-		const char *t = var_ref(name);
+	if (is_name(name) && (ref = var_ref(name))) {
 		if (indirect && op == end) {
-			put_str(x, t, dq);
-			free(name);
-			return;
+			put_str(x, ref, dq);
+			goto out;
 		}
-		if (*t && strcmp(t, name)) {
-			r = xstrdup(t);
+		if (*ref && strcmp(ref, name)) {
+			to = xstrdup(ref);
 			free(name);
-			name = r;
+			name = to;
 		}
 	}
 	if (op < end && *op == '[' && is_name(name)) {
-		const char *e = sub_end(op + 1);
-		if (!e || e >= end) {
+		close = sub_end(op + 1);
+		if (!close || close >= end) {
 			bad(p, end);
-			free(name);
-			return;
+			goto out;
 		}
-		if (e == op + 2 && (op[1] == '@' || op[1] == '*')) {
-			array_brace(x, name, op[1] == '*', indirect, len_op, e + 1, end, dq, p);
-			free(name);
-			return;
+		if (close == op + 2 && (op[1] == '@' || op[1] == '*')) {
+			array_brace(x, name, op[1] == '*', indirect, len_op, close + 1, end, dq, p);
+			goto out;
 		}
-		{
-			struct sbuf full = { 0 };
-			sb_puts(&full, name);
-			sb_put(&full, op, e + 1 - op);
-			free(name);
-			name = sb_take(&full);
-		}
-		op = e + 1;
 		if (indirect) {
 			bad(p, end);
-			free(name);
-			return;
+			goto out;
 		}
+		to = xmalloc(n = strlen(name) + (close + 1 - op) + 1);
+		snprintf(to, n, "%s%.*s", name, (int)(close + 1 - op), op);
+		free(name);
+		name = to;
+		op = close + 1;
 	}
 	if (indirect) {
-		char *dummy_n, *dummy_s;
-		val = lookup(name);
+		to = indirect_name(name, p, end);
 		free(name);
-		if (val && !is_name(val) && ref_split(val, &dummy_n, &dummy_s) == 0) {
-			free(dummy_n);
-			free(dummy_s);
-		} else if (!val || (!is_name(val) && !(*val >= '0' && *val <= '9'))) {
-			if (val)
-				bad(p, end);
-			free(val);
+		name = to;
+		if (!name)
 			return;
-		}
-		name = val;
 	}
-	if (len_op) {
-		if (op != end) {
-			bad(p, end);
-			free(name);
-			return;
-		}
-		val = lookup_ref(name);
-		if (!val && opt_nounset)
-			unbound(name);
-		snprintf(buf, sizeof buf, "%d", (*name == '@' || *name == '*') && !name[1] ? pos_n : val ? (int)strlen(val) : 0);
-		put_str(x, buf, dq);
-		free(val);
-		free(name);
-		return;
-	}
-	if (op == end && (*name == '@' || *name == '*') && !name[1]) {
-		put_list(x, pos_v, pos_n, *name == '*', dq);
-		free(name);
-		return;
-	}
-	if ((*name == '@' || *name == '*') && !name[1] && (strchr("#%/^,", *op) || is_transform(op, end))) {
-		list_op(x, "", pos_v, pos_n, *name == '*', op, end, dq);
-		free(name);
-		return;
-	}
-	val = lookup_ref(name);
-	if ((*name == '@' || *name == '*') && !name[1] && !pos_n) {
-		free(val);
-		val = NULL;
-	}
-	if (op == end) {
-		if (!val && opt_nounset)
-			unbound(name);
-		put_str(x, val, dq);
-		goto done;
-	}
-	colon = *op == ':' && op + 1 < end && strchr("-=?+", op[1]);
-	if (colon)
-		op++;
-	switch (*op) {
-	case '-':
-	case '=':
-	case '?':
-	case '+':
-		use = colon ? val && *val : val != NULL;
-		if (*op == '+') {
-			if (use)
-				walk(x, op + 1, end, dq);
-			break;
-		}
-		if (use) {
-			put_str(x, val, dq);
-			break;
-		}
-		if (*op == '-') {
-			walk(x, op + 1, end, dq);
-			break;
-		}
-		word = sub_expand(op + 1, end, M_STR);
-		if (*op == '=') {
-			if (!is_name(name) && !strchr(name, '[')) {
-				sherr("$%s: cannot assign in this way\n", name);
-				exp_failed = 1;
-			} else if (ref_set(name, word, 0) < 0) {
-				exp_failed = 1;
-			}
-			put_str(x, word, dq);
-		} else {
-			sherr("%s: %s\n", name, *word ? word : "parameter null or not set");
-			exp_failed = 2;
-		}
-		free(word);
-		break;
-	case '#':
-	case '%':
-		if (!val && opt_nounset) {
-			unbound(name);
-			break;
-		}
-		r = trim(val ? val : "", op, end);
-		put_str(x, r, dq);
-		free(r);
-		break;
-	case '/':
-		if (!val && opt_nounset) {
-			unbound(name);
-			break;
-		}
-		r = replace(val ? val : "", op + 1, end);
-		put_str(x, r, dq);
-		free(r);
-		break;
-	case ':':
-		substring(x, name, val, op + 1, end, dq);
-		break;
-	case '^':
-	case ',':
-		r = convert(val ? val : "", op);
-		put_str(x, r, dq);
-		free(r);
-		break;
-	case '@':
-		if (is_transform(op, end)) {
-			r = transform(name, val, op[1]);
-			put_str(x, r, dq);
-			free(r);
-			break;
-		}
+	if (!len_op)
+		put_value(x, name, op, p, end, dq);
+	else if (op == end)
+		put_length(x, name, dq);
+	else
 		bad(p, end);
-		break;
-	default:
-		bad(p, end);
-	}
-done:
-	free(val);
+out:
 	free(name);
 }
 
