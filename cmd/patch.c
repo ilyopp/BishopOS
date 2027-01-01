@@ -438,170 +438,208 @@ static char *suffixed(const char *name, const char *end)
 	return s;
 }
 
+struct job {
+	char *name, *target;
+	struct stat st;
+	mode_t mask, perm;
+	long top, hunks, failed;
+	int exists, skip, inexact, makes, removes;
+};
+
+static void pick_name(struct job *j, char *target)
+{
+	char *names[2];
+	int i;
+	names[0] = header_name(j->top + (reverse ? 1 : 0), &j->makes);
+	names[1] = header_name(j->top + (reverse ? 0 : 1), &j->removes);
+	j->name = j->target = target;
+	if (target)
+		return;
+	for (i = 0; i < 2; i++) {
+		names[i] = stripped(names[i]);
+		if (names[i] && !safe(names[i])) {
+			fflush(stdout);
+			fprintf(stderr, "patch: ignoring unsafe file name %s\n", names[i]);
+			names[i] = NULL;
+		}
+	}
+	j->name = choose(names[0], names[1]);
+}
+
+static char *read_input(struct job *j)
+{
+	char *data;
+	FILE *f;
+	j->exists = j->name && !(j->target ? stat(j->name, &j->st) : lstat(j->name, &j->st));
+	if (!j->name) {
+		say("can't find file to patch at input line %ld\nSkipping patch.\n", j->top + 1);
+		j->skip = 1;
+	} else if (j->exists && !S_ISREG(j->st.st_mode)) {
+		say("File %s is not a regular file -- refusing to patch\n", j->name);
+		j->skip = 1;
+	}
+	if (!j->exists || j->skip)
+		return NULL;
+	if (!(f = fopen(j->name, "r")))
+		fatal("%s: %s", j->name, strerror(errno));
+	data = load(f, j->name, &input);
+	fclose(f);
+	return data;
+}
+
+static void check_first(struct job *j, const struct hunk *h)
+{
+	j->skip = 1;
+	if (!j->exists && h->s[0].count) {
+		say("can't find file to patch at input line %ld: %s\nSkipping patch.\n", j->top + 1, j->name);
+	} else if (j->exists && input.n && j->makes && !h->s[0].count) {
+		say("The next patch would create the file %s,\nwhich already exists!  Skipping patch.\n", j->name);
+	} else if (j->exists && !input.n && h->s[0].count && !h->s[1].count) {
+		say("The next patch would empty out the file %s,\nwhich is already empty!  Skipping patch.\n", j->name);
+	} else {
+		say("%s file %s\n", dry ? "checking" : "patching", j->name);
+		j->skip = 0;
+	}
+}
+
+static void try_hunk(struct job *j, struct hunk *h)
+{
+	long where = -1, fuzz, most = h->before > h->after ? h->before : h->after;
+	for (fuzz = 0; !j->skip && fuzz <= most && fuzz <= max_fuzz; fuzz++) {
+		if ((where = locate(h, &h->s[0], fuzz)) >= 0)
+			break;
+		if (j->hunks == 1 && locate(h, &h->s[1], fuzz) >= 0) {
+			say("%s patch detected!  Skipping patch.\n", reverse ? "Unreversed" : "Reversed (or previously applied)");
+			j->skip = 2;
+		}
+	}
+	if (where < 0) {
+		if (!j->skip)
+			printf("Hunk #%ld FAILED at %ld.\n", j->hunks, h->s[0].start + in_offset + out_offset);
+		j->failed++;
+		reject(h);
+		return;
+	}
+	in_offset = where + (h->s[0].count > 0) - h->s[0].start;
+	if (fuzz || in_offset) {
+		j->inexact = 1;
+		say("Hunk #%ld succeeded at %ld", j->hunks, where + 1 + out_offset);
+		if (fuzz)
+			say(" with fuzz %ld", fuzz);
+		if (in_offset)
+			say(" (offset %ld line%s)", in_offset, in_offset == 1 ? "" : "s");
+		say(".\n");
+	}
+	apply(h, where, fuzz);
+	out_offset += h->s[1].count - h->s[0].count;
+}
+
+static void finish_result(void)
+{
+	long i;
+	for (; frozen < input.n; frozen++)
+		add(&result, input.v[frozen].p, input.v[frozen].n);
+	for (i = 0; i + 1 < result.n; i++) {
+		struct text *t = &result.v[i];
+		char *s;
+		if (t->n && t->p[t->n - 1] == '\n')
+			continue;
+		s = copy(t->p, t->n + 1);
+		s[t->n++] = '\n';
+		t->p = s;
+	}
+}
+
+static void save_original(const struct job *j)
+{
+	char *orig = suffixed(j->name, ".orig");
+	unlink(orig);
+	if (link(j->name, orig))
+		store(orig, &input, j->perm);
+	free(orig);
+}
+
+static void remove_file(const struct job *j)
+{
+	char *slash;
+	if (j->exists && unlink(j->name))
+		fatal("%s: %s", j->name, strerror(errno));
+	while (!j->target && (slash = strrchr(j->name, '/'))) {
+		*slash = 0;
+		if (rmdir(j->name))
+			break;
+	}
+}
+
+static void write_result(const struct job *j)
+{
+	if (!j->target && !j->exists)
+		parents(j->name);
+	if (j->exists && !output && (backup || j->inexact || j->failed))
+		save_original(j);
+	if (!output && !result.n && !j->failed && (j->removes || remove_empty))
+		remove_file(j);
+	else
+		store(output ? output : j->name, &result, j->perm);
+}
+
+static void save_rejects(const struct job *j)
+{
+	char *name = suffixed(output ? output : j->name, ".rej");
+	struct lines all = { 0 };
+	long i;
+	for (i = 0; i < 2; i++) {
+		struct text l = patch.v[j->top + (reverse ? !i : i)];
+		char *s = copy(l.p, l.n);
+		memcpy(s, i ? "+++" : "---", 3);
+		add(&all, s, l.n);
+	}
+	for (i = 0; i < rejects.n; i++)
+		add(&all, rejects.v[i].p, rejects.v[i].n);
+	unlink(name);
+	store(name, &all, 0666 & ~j->mask);
+	printf(" -- saving rejects to file %s", name);
+	free(name);
+	free(all.v);
+}
+
 static int one_file(char *target, long top, int mode)
 {
-	int gone[2], exists, skip = 0, status = 0, inexact = 0;
-	char *names[2], *name, *data = NULL;
-	struct hunk h;
-	struct stat st;
-	long hunks = 0, failed = 0;
-	mode_t mask = umask(0), perm;
-	umask(mask);
-	memset(&h, 0, sizeof h);
-	names[0] = header_name(top, &gone[0]);
-	names[1] = header_name(top + 1, &gone[1]);
-	if (reverse) {
-		char *n = names[0];
-		int g = gone[0];
-		names[0] = names[1];
-		names[1] = n;
-		gone[0] = gone[1];
-		gone[1] = g;
-	}
-	if (target) {
-		name = target;
-	} else {
-		char *a = stripped(names[0]), *b = stripped(names[1]);
-		for (int i = 0; i < 2; i++) {
-			char **p = i ? &b : &a;
-			if (*p && !safe(*p)) {
-				fflush(stdout);
-				fprintf(stderr, "patch: ignoring unsafe file name %s\n", *p);
-				*p = NULL;
-			}
-		}
-		name = choose(a, b);
-	}
+	struct job j = { 0 };
+	struct hunk h = { 0 };
+	char *data;
+	j.top = top;
+	j.mask = umask(0);
+	umask(j.mask);
 	input.n = result.n = rejects.n = 0;
 	frozen = in_offset = out_offset = 0;
-	exists = name && !(target ? stat(name, &st) : lstat(name, &st));
-	if (!name) {
-		say("can't find file to patch at input line %ld\nSkipping patch.\n", top + 1);
-		skip = 1;
-	} else if (exists && !S_ISREG(st.st_mode)) {
-		say("File %s is not a regular file -- refusing to patch\n", name);
-		skip = 1;
-	} else if (exists) {
-		FILE *f = fopen(name, "r");
-		if (!f)
-			fatal("%s: %s", name, strerror(errno));
-		data = load(f, name, &input);
-		fclose(f);
-	}
+	pick_name(&j, target);
+	data = read_input(&j);
 	for (at = top + 2; starts(at, "@@ -");) {
-		long where = -1, fuzz = 0, most;
 		read_hunk(&h);
-		hunks++;
-		if (hunks == 1 && !skip) {
-			if (!exists && h.s[0].count) {
-				say("can't find file to patch at input line %ld: %s\nSkipping patch.\n", top + 1, name);
-				skip = 1;
-			} else if (exists && input.n && gone[0] && !h.s[0].count) {
-				say("The next patch would create the file %s,\nwhich already exists!  Skipping patch.\n", name);
-				skip = 1;
-			} else if (exists && !input.n && h.s[0].count && !h.s[1].count) {
-				say("The next patch would empty out the file %s,\nwhich is already empty!  Skipping patch.\n", name);
-				skip = 1;
-			} else {
-				say("%s file %s\n", dry ? "checking" : "patching", name);
-			}
-		}
-		most = h.before > h.after ? h.before : h.after;
-		for (; !skip && fuzz <= most && fuzz <= max_fuzz; fuzz++) {
-			if ((where = locate(&h, &h.s[0], fuzz)) >= 0)
-				break;
-			if (hunks == 1 && locate(&h, &h.s[1], fuzz) >= 0) {
-				say("%s patch detected!  Skipping patch.\n",
-					reverse ? "Unreversed" : "Reversed (or previously applied)");
-				skip = 2;
-			}
-		}
-		if (where < 0) {
-			if (!skip)
-				printf("Hunk #%ld FAILED at %ld.\n", hunks, h.s[0].start + in_offset + out_offset);
-			failed++;
-			reject(&h);
-			continue;
-		}
-		in_offset = where + (h.s[0].count > 0) - h.s[0].start;
-		if (fuzz || in_offset) {
-			inexact = 1;
-			say("Hunk #%ld succeeded at %ld", hunks, where + 1 + out_offset);
-			if (fuzz)
-				say(" with fuzz %ld", fuzz);
-			if (in_offset)
-				say(" (offset %ld line%s)", in_offset, in_offset == 1 ? "" : "s");
-			say(".\n");
-		}
-		apply(&h, where, fuzz);
-		out_offset += h.s[1].count - h.s[0].count;
+		if (++j.hunks == 1 && !j.skip)
+			check_first(&j, &h);
+		try_hunk(&j, &h);
 	}
-	if (!hunks)
+	if (!j.hunks)
 		bad();
-	while (frozen < input.n) {
-		add(&result, input.v[frozen].p, input.v[frozen].n);
-		frozen++;
-	}
-	for (long i = 0; i + 1 < result.n; i++)
-		if (!result.v[i].n || result.v[i].p[result.v[i].n - 1] != '\n') {
-			char *s = copy(result.v[i].p, result.v[i].n + 1);
-			s[result.v[i].n++] = '\n';
-			result.v[i].p = s;
-		}
-	perm = exists ? st.st_mode & 07777 : 0666 & ~mask;
+	finish_result();
+	j.perm = j.exists ? j.st.st_mode & 07777 : 0666 & ~j.mask;
 	if (mode >= 0)
-		perm = mode & 0111 ? perm | (0111 & ~mask) : perm & ~0111;
-	if (!skip && failed < hunks && !dry) {
-		const char *to = output ? output : name;
-		if (!target && !exists)
-			parents(name);
-		if (exists && !output && (backup || inexact || failed)) {
-			char *orig = suffixed(name, ".orig");
-			unlink(orig);
-			if (link(name, orig))
-				store(orig, &input, perm);
-			free(orig);
-		}
-		if (!output && !result.n && !failed && (gone[1] || remove_empty)) {
-			if (exists && unlink(name))
-				fatal("%s: %s", name, strerror(errno));
-			for (char *p; !target && (p = strrchr(name, '/'));) {
-				*p = 0;
-				if (rmdir(name))
-					break;
-			}
-		} else {
-			store(to, &result, perm);
-		}
-	}
-	if (!skip && !failed && gone[1] && result.n && !output) {
-		printf("Not deleting file %s as content differs from patch\n", name);
-		status = 1;
-	}
-	if (failed) {
-		status = 1;
-		printf("%ld out of %ld hunk%s %s", failed, hunks, hunks == 1 ? "" : "s", skip ? "ignored" : "FAILED");
-		if (!dry && skip != 1) {
-			char *rej = suffixed(output ? output : name, ".rej");
-			struct lines all = { 0 };
-			for (int i = 0; i < 2; i++) {
-				struct text l = patch.v[top + (reverse ? !i : i)];
-				char *s = copy(l.p, l.n);
-				memcpy(s, i ? "+++" : "---", 3);
-				add(&all, s, l.n);
-			}
-			for (long i = 0; i < rejects.n; i++)
-				add(&all, rejects.v[i].p, rejects.v[i].n);
-			unlink(rej);
-			store(rej, &all, 0666 & ~mask);
-			printf(" -- saving rejects to file %s", rej);
-			free(rej);
-			free(all.v);
-		}
+		j.perm = mode & 0111 ? j.perm | (0111 & ~j.mask) : j.perm & ~0111;
+	if (!j.skip && j.failed < j.hunks && !dry)
+		write_result(&j);
+	if (j.failed) {
+		printf("%ld out of %ld hunk%s %s", j.failed, j.hunks, j.hunks == 1 ? "" : "s", j.skip ? "ignored" : "FAILED");
+		if (!dry && j.skip != 1)
+			save_rejects(&j);
 		putchar('\n');
+	} else if (!j.skip && j.removes && result.n && !output) {
+		printf("Not deleting file %s as content differs from patch\n", j.name);
+		j.failed = 1;
 	}
 	free(data);
-	return status;
+	return j.failed > 0;
 }
 
 static char *shorten(char *arg)
