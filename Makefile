@@ -332,13 +332,14 @@ run: all $(DISK)
 		-append "console=ttyS0 quiet root=/dev/vda rootfstype=ext4"
 
 test: $(BINS)
+	ln -sf bsh build/rootfs/bin/sh
 	sh tests/run.sh
 
 USB   := out/bishop-usb.img
 
-$(UKDIR)/Makefile: build/linux-$(KVER).tar.xz
+$(UKDIR)/Makefile: | out/bzImage
 	mkdir -p $(UKDIR)
-	tar -C $(UKDIR) --strip-components=1 -xf $<
+	cp -a $(KDIR)/. $(UKDIR)/
 	touch $@
 
 $(UKDIR)/arch/x86/boot/bzImage: $(UKDIR)/Makefile $(KDIR)/.config out/initramfs.cpio

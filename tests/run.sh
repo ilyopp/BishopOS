@@ -7,7 +7,7 @@ export TESTDATA
 run_script() {
 	cp "$1" "$work/$name.bsh"
 	mkdir "$work/w"
-	(cd "$work/w" && env -i TZ=UTC0 PATH="$bin" HOME="$work/w" TESTDATA="$TESTDATA" "$bin/bsh" "../$name.bsh") > "$work.out" 2>&1
+	(cd "$work/w" && env -i --default-signal=PIPE TZ=UTC0 PATH="$bin" HOME="$work/w" TESTDATA="$TESTDATA" "$bin/bsh" "../$name.bsh") > "$work.out" 2>&1
 }
 
 run_program() {
