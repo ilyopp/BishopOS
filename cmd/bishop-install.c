@@ -1218,149 +1218,181 @@ static int fat_id(const char *dev, char *out, size_t size)
 	return 0;
 }
 
-static int install(void)
+static struct target {
+	char esp[64], root[64], home[64], swap[64], espid[64], rootid[64], homeid[64], swapid[64];
+} new;
+
+static int missing(const char *dev)
 {
-	char out[2048], spec[MAXP + 2][32], *argv[MAXP + 8], esp[64] = "", root[64] = "", home[64] = "", swapdev[64] = "";
-	char espid[64] = "", rootid[64] = "", homeid[64] = "", swapid[64] = "", cmd[1024], path[256], *line, *save;
-	int n = 0, i, k, copied, fresh_esp = c.layout != L_FREE, uefi = access("/sys/firmware/efi", F_OK) == 0;
-	unlink(LOG);
-	frame("Installing", "please wait");
-	step_row = 3;
-	step("Making the partitions");
+	return !*dev || access(dev, F_OK);
+}
+
+static int parts_missing(void)
+{
+	return missing(new.root) || missing(new.esp) || (*new.home && missing(new.home)) || (*new.swap && missing(new.swap));
+}
+
+static int plan_parts(char spec[][32])
+{
+	int i, k = 0;
+	if (c.layout == L_CUSTOM) {
+		for (i = 0; i < c.nparts; i++)
+			if (c.parts[i].mib)
+				snprintf(spec[k++], 32, "%s:%ld", c.parts[i].role, c.parts[i].mib);
+			else
+				snprintf(spec[k++], 32, "%s:rest", c.parts[i].role);
+		return k;
+	}
+	if (c.layout != L_FREE)
+		snprintf(spec[k++], 32, "efi:512");
+	if (c.swap == S_PART)
+		snprintf(spec[k++], 32, "swap:%ld", c.swapmib);
+	if (c.layout == L_HOME) {
+		snprintf(spec[k++], 32, "root:%ld", c.rootgib * 1024);
+		snprintf(spec[k++], 32, "home:rest");
+	} else {
+		snprintf(spec[k++], 32, "root:rest");
+	}
+	return k;
+}
+
+static int make_parts(void)
+{
+	char out[2048], spec[MAXP + 2][32], *argv[MAXP + 8], *line, *save;
+	int n = 0, i, k = plan_parts(spec);
 	argv[n++] = "disk";
 	argv[n++] = c.layout == L_FREE ? "add" : "gpt";
 	argv[n++] = c.disk;
-	k = 0;
-	if (c.layout == L_CUSTOM)
-		for (i = 0; i < c.nparts; i++) {
-			if (c.parts[i].mib)
-				snprintf(spec[k], sizeof spec[k], "%s:%ld", c.parts[i].role, c.parts[i].mib);
-			else
-				snprintf(spec[k], sizeof spec[k], "%s:rest", c.parts[i].role);
-			k++;
-		}
-	else {
-		if (c.layout != L_FREE)
-			snprintf(spec[k++], sizeof spec[k], "efi:512");
-		if (c.swap == S_PART)
-			snprintf(spec[k++], sizeof spec[k], "swap:%ld", c.swapmib);
-		if (c.layout == L_HOME) {
-			snprintf(spec[k++], sizeof spec[k], "root:%ld", c.rootgib * 1024);
-			snprintf(spec[k++], sizeof spec[k], "home:rest");
-		} else
-			snprintf(spec[k++], sizeof spec[k], "root:rest");
-	}
 	for (i = 0; i < k; i++)
 		argv[n++] = spec[i];
 	argv[n] = NULL;
 	if (run(out, sizeof out, argv))
 		return failed("Making the partitions failed");
+	memset(&new, 0, sizeof new);
 	for (line = strtok_r(out, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
-		char *sp = strchr(line, ' ');
-		if (!sp)
+		char *role = strchr(line, ' ');
+		if (!role)
 			continue;
-		*sp++ = 0;
-		if (!strcmp(sp, "efi"))
-			snprintf(esp, sizeof esp, "%s", line);
-		else if (!strcmp(sp, "root"))
-			snprintf(root, sizeof root, "%s", line);
-		else if (!strcmp(sp, "home") && !*home)
-			snprintf(home, sizeof home, "%s", line);
-		else if (!strcmp(sp, "swap") && !*swapdev)
-			snprintf(swapdev, sizeof swapdev, "%s", line);
+		*role++ = 0;
+		if (!strcmp(role, "efi"))
+			snprintf(new.esp, sizeof new.esp, "%s", line);
+		else if (!strcmp(role, "root"))
+			snprintf(new.root, sizeof new.root, "%s", line);
+		else if (!strcmp(role, "home") && !*new.home)
+			snprintf(new.home, sizeof new.home, "%s", line);
+		else if (!strcmp(role, "swap") && !*new.swap)
+			snprintf(new.swap, sizeof new.swap, "%s", line);
 	}
 	if (c.layout == L_FREE)
-		snprintf(esp, sizeof esp, "%s", c.esp);
-	for (i = 0; i < 50 && (access(root, F_OK) || access(esp, F_OK) || (*home && access(home, F_OK)) ||
-			       (*swapdev && access(swapdev, F_OK))); i++)
+		snprintf(new.esp, sizeof new.esp, "%s", c.esp);
+	for (i = 0; i < 50 && parts_missing(); i++)
 		nap(200);
-	if (!*root || !*esp || access(root, F_OK) || access(esp, F_OK) || (*home && access(home, F_OK)) ||
-	    (*swapdev && access(swapdev, F_OK)))
-		return failed("The new partitions did not show up");
-	step("Formatting");
-	if (fresh_esp) {
-		char *a[] = { "mkfs", "-t", "vfat", "-L", "EFI", esp, NULL };
-		if (run(espid, sizeof espid, a))
-			return failed("Formatting the EFI partition failed");
-	} else if (fat_id(esp, espid, sizeof espid) < 0)
-		return failed("The EFI partition cannot be read");
-	{
-		char *a[] = { "mkfs", "-t", "ext4", "-L", "bishop", root, NULL };
-		if (run(rootid, sizeof rootid, a))
-			return failed("Formatting the system partition failed");
+	return parts_missing() ? failed("The new partitions did not show up") : 1;
+}
+
+static int format(const char *dev, const char *type, const char *label, char *id, size_t size)
+{
+	char *fs[] = { "mkfs", "-t", (char *)type, "-L", (char *)label, (char *)dev, NULL };
+	char *swap[] = { "mkswap", "-L", (char *)label, (char *)dev, NULL };
+	if (run(id, size, strcmp(type, "swap") ? fs : swap))
+		return 0;
+	id[strcspn(id, "\n")] = 0;
+	return 1;
+}
+
+static int format_parts(void)
+{
+	if (c.layout == L_FREE) {
+		if (fat_id(new.esp, new.espid, sizeof new.espid) < 0)
+			return failed("The EFI partition cannot be read");
+	} else if (!format(new.esp, "vfat", "EFI", new.espid, sizeof new.espid)) {
+		return failed("Formatting the EFI partition failed");
 	}
-	if (*home) {
-		char *a[] = { "mkfs", "-t", "ext4", "-L", "home", home, NULL };
-		if (run(homeid, sizeof homeid, a))
-			return failed("Formatting the home partition failed");
-	}
-	if (*swapdev) {
-		char *a[] = { "mkswap", "-L", "swap", swapdev, NULL };
-		if (run(swapid, sizeof swapid, a))
-			return failed("Making the swap partition failed");
-	}
-	espid[strcspn(espid, "\n")] = rootid[strcspn(rootid, "\n")] = homeid[strcspn(homeid, "\n")] = 0;
-	swapid[strcspn(swapid, "\n")] = 0;
-	if (!*espid || !*rootid || (*home && !*homeid) || (*swapdev && !*swapid))
+	if (!format(new.root, "ext4", "bishop", new.rootid, sizeof new.rootid))
+		return failed("Formatting the system partition failed");
+	if (*new.home && !format(new.home, "ext4", "home", new.homeid, sizeof new.homeid))
+		return failed("Formatting the home partition failed");
+	if (*new.swap && !format(new.swap, "swap", "swap", new.swapid, sizeof new.swapid))
+		return failed("Making the swap partition failed");
+	if (!*new.espid || !*new.rootid || (*new.home && !*new.homeid) || (*new.swap && !*new.swapid))
 		return failed("A partition got no UUID");
+	return 1;
+}
+
+static int mount_parts(void)
+{
 	mkdir("/mnt", 0755);
 	mkdir(T, 0755);
-	if (mount(root, T, "ext4", 0, NULL) < 0)
+	if (mount(new.root, T, "ext4", 0, NULL) < 0)
 		return failed("The system partition cannot be mounted");
 	mkdir(T "/boot", 0755);
 	mkdir(T "/boot/efi", 0755);
-	if (mount(esp, T "/boot/efi", "vfat", 0, NULL) < 0)
+	if (mount(new.esp, T "/boot/efi", "vfat", 0, NULL) < 0)
 		return failed("The EFI partition cannot be mounted");
-	if (*home) {
-		mkdir(T "/home", 0755);
-		if (mount(home, T "/home", "ext4", 0, NULL) < 0)
-			return failed("The home partition cannot be mounted");
-	}
-	step("Installing the packages");
+	mkdir(T "/home", 0755);
+	if (*new.home && mount(new.home, T "/home", "ext4", 0, NULL) < 0)
+		return failed("The home partition cannot be mounted");
+	return 1;
+}
+
+static int add_base(void)
+{
+	char cmd[1024];
+	int i;
 	snprintf(cmd, sizeof cmd, "bpk -r " T " -R " REPO " -y install %s", base_pkgs);
 	for (i = 0; i < NEXTRA; i++)
-		if (c.extra[i]) {
-			strncat(cmd, " ", sizeof cmd - strlen(cmd) - 1);
-			strncat(cmd, extras[i].name, sizeof cmd - strlen(cmd) - 1);
-		}
+		if (c.extra[i])
+			snprintf(cmd + strlen(cmd), sizeof cmd - strlen(cmd), " %s", extras[i].name);
 	if (sh(cmd))
 		return failed("Installing the packages failed");
 	if (sh("mkdir -p " T "/var/cache/bpk && cp " REPO "/*.bpk " REPO "/INDEX " T "/var/cache/bpk/"))
 		return failed("Copying the packages failed");
-	if (*c.more) {
-		char more[256], *tok, *sv;
-		step("Installing more packages");
-		snprintf(more, sizeof more, "%s", c.more);
-		for (tok = strtok_r(more, " ", &sv); tok; tok = strtok_r(NULL, " ", &sv)) {
-			char *slash = strchr(tok, '/');
-			if (*tok == '-' || strspn(tok, "abcdefghijklmnopqrstuvwxyz0123456789+-._/") != strlen(tok))
-				return failed("A package name has odd characters");
-			if (slash) {
-				snprintf(cmd, sizeof cmd, "bpk -r " T " update %.*s", (int)(slash - tok), tok);
-				if (sh(cmd))
-					return failed("The package list could not be downloaded (is the network up?)");
-			}
-			snprintf(cmd, sizeof cmd, "bpk -r " T " -y install %s", tok);
+	return 1;
+}
+
+static int add_more(void)
+{
+	char cmd[1024], more[256], *name, *save;
+	snprintf(more, sizeof more, "%s", c.more);
+	for (name = strtok_r(more, " ", &save); name; name = strtok_r(NULL, " ", &save)) {
+		char *slash = strchr(name, '/');
+		if (*name == '-' || name[strspn(name, "abcdefghijklmnopqrstuvwxyz0123456789+-._/")])
+			return failed("A package name has odd characters");
+		if (slash) {
+			snprintf(cmd, sizeof cmd, "bpk -r " T " update %.*s", (int)(slash - name), name);
 			if (sh(cmd))
-				return failed("Installing one of the more packages failed");
+				return failed("The package list could not be downloaded (is the network up?)");
 		}
+		snprintf(cmd, sizeof cmd, "bpk -r " T " -y install %s", name);
+		if (sh(cmd))
+			return failed("Installing one of the more packages failed");
 	}
-	step("Writing the settings");
-	if (c.swap == S_FILE) {
-		char mib[32];
-		char *a[] = { "mkswap", T "/swapfile", mib, NULL };
-		snprintf(mib, sizeof mib, "%ld", c.swapmib);
-		if (run(NULL, 0, a))
-			return failed("Making the swap file failed");
-	}
-	snprintf(cmd, sizeof cmd, "UUID=%s / ext4 defaults 0 1\nUUID=%s /boot/efi vfat umask=0077 0 2\n", rootid, espid);
-	if (*home)
-		snprintf(cmd + strlen(cmd), sizeof cmd - strlen(cmd), "UUID=%s /home ext4 defaults 0 2\n", homeid);
-	if (*swapdev)
-		snprintf(cmd + strlen(cmd), sizeof cmd - strlen(cmd), "UUID=%s none swap defaults 0 0\n", swapid);
+	return 1;
+}
+
+static int write_fstab(void)
+{
+	char text[1024];
+	size_t n;
+	snprintf(text, sizeof text, "UUID=%s / ext4 defaults 0 1\nUUID=%s /boot/efi vfat umask=0077 0 2\n", new.rootid, new.espid);
+	n = strlen(text);
+	if (*new.home)
+		n += snprintf(text + n, sizeof text - n, "UUID=%s /home ext4 defaults 0 2\n", new.homeid);
+	if (*new.swap)
+		n += snprintf(text + n, sizeof text - n, "UUID=%s none swap defaults 0 0\n", new.swapid);
 	if (c.swap == S_FILE)
-		snprintf(cmd + strlen(cmd), sizeof cmd - strlen(cmd), "/swapfile none swap defaults 0 0\n");
-	if (put_file(T "/etc/fstab", 0644, "%s", cmd) || put_file(T "/etc/hostname", 0644, "%s\n", c.host) ||
+		snprintf(text + n, sizeof text - n, "/swapfile none swap defaults 0 0\n");
+	return put_file(T "/etc/fstab", 0644, "%s", text);
+}
+
+static int write_settings(void)
+{
+	char path[256], mib[32];
+	char *swapfile[] = { "mkswap", T "/swapfile", mib, NULL };
+	snprintf(mib, sizeof mib, "%ld", c.swapmib);
+	if (c.swap == S_FILE && run(NULL, 0, swapfile))
+		return failed("Making the swap file failed");
+	if (write_fstab() || put_file(T "/etc/hostname", 0644, "%s\n", c.host) ||
 	    put_file(T "/etc/keymap", 0644, "%s\n", c.keymap) ||
 	    put_file(T "/etc/theme", 0644, "%s\n", c.light ? "light" : "dark"))
 		return failed("Writing the settings failed");
@@ -1377,61 +1409,110 @@ static int install(void)
 		return failed("Writing the automatic login failed");
 	if (*c.motd && put_file(T "/etc/motd", 0644, "%s\n", c.motd))
 		return failed("Writing the message failed");
-	step("Creating the accounts");
-	snprintf(cmd, sizeof cmd, "root:%s:%ld:0:99999:7:::", c.roothash, (long)(time(NULL) / 86400));
-	if (account_put(T "/etc/shadow", "root", cmd) < 0)
+	return 1;
+}
+
+static int write_password(const char *user, const char *hash)
+{
+	char line[300];
+	snprintf(line, sizeof line, "%s:%s:%ld:0:99999:7:::", user, hash, (long)(time(NULL) / 86400));
+	return account_put(T "/etc/shadow", user, line) >= 0;
+}
+
+static int add_accounts(void)
+{
+	int i;
+	if (!write_password("root", c.roothash))
 		return failed("Setting the root password failed");
+	for (i = 0; i < c.nusers; i++) {
+		struct user *u = &c.users[i];
+		char *argv[] = { "chroot", T, "useradd", "-m", "-G", u->admin ? "wheel,audio,video" : "audio,video", u->name, NULL };
+		if (run(NULL, 0, argv))
+			return failed("Creating a user failed");
+		if (!write_password(u->name, u->hash))
+			return failed("Setting a password failed");
+	}
+	return 1;
+}
+
+static void install_desktops(void)
+{
+	mkdir(T "/proc", 0755);
+	mkdir(T "/sys", 0755);
+	mkdir(T "/run", 0755);
+	if (mount("proc", T "/proc", "proc", 0, NULL) < 0 || mount("sysfs", T "/sys", "sysfs", 0, NULL) < 0 ||
+	    mount("tmpfs", T "/run", "tmpfs", 0, "mode=755") < 0 ||
+	    (c.net != 1 && access("/etc/resolv.conf", F_OK) == 0 && sh("cp /etc/resolv.conf " T "/etc/resolv.conf"))) {
+		step("The desktops were not installed: add them with bpk after the restart");
+	} else {
+		add_desktops(1);
+		add_desktops(0);
+	}
+	umount2(T "/run", MNT_DETACH);
+	umount2(T "/sys", MNT_DETACH);
+	umount2(T "/proc", MNT_DETACH);
+}
+
+static int make_bootable(void)
+{
+	static const char loader[] = "/EFI/bishop/bishop-boot.efi";
+	int uefi = access("/sys/firmware/efi", F_OK) == 0, fallback;
+	const char *space = *c.kopts ? " " : "";
+	char num[16];
+	char *entry[] = { "efiboot", "add", c.disk, num, (char *)loader, "Bishop", NULL };
+	char *bios[] = { "bishop-boot", "bios", c.disk, T "/usr/lib/bishop-boot", NULL };
+	mkdir(T "/boot/efi/EFI/BOOT", 0755);
+	if (put_file(T "/boot/efi/EFI/bishop/boot.cfg", 0644,
+		     "timeout 3\ntitle Bishop OS\noptions root=UUID=%s%s%s\n"
+		     "title Bishop OS (safe mode)\noptions root=UUID=%s loglevel=7 nomodeset%s%s\n",
+		     new.rootid, space, c.kopts, new.rootid, space, c.kopts))
+		return failed("Writing the boot menu failed");
+	fallback = c.layout != L_FREE || access(T "/boot/efi/EFI/BOOT/BOOTX64.EFI", F_OK);
+	if (fallback && sh("cp " T "/boot/efi/EFI/bishop/bishop-boot.efi " T "/boot/efi/EFI/BOOT/BOOTX64.EFI"))
+		return failed("Copying the boot loader failed");
+	snprintf(num, sizeof num, "%d", part_number(new.esp));
+	if (c.entry && uefi && run(NULL, 0, entry))
+		step(fallback ? "No boot entry was written: the computer will start Bishop from EFI/BOOT/BOOTX64.EFI"
+			      : "No boot entry was written: add one later with efiboot, or choose EFI/bishop/bishop-boot.efi in the firmware menu");
+	if ((!uefi || c.layout == L_WHOLE || c.layout == L_HOME) && run(NULL, 0, bios) && !uefi)
+		return failed("This computer starts with a BIOS, and the BIOS boot code could not be written");
+	return 1;
+}
+
+static int install(void)
+{
+	unlink(LOG);
+	frame("Installing", "please wait");
+	step_row = 3;
+	step("Making the partitions");
+	if (!make_parts())
+		return 0;
+	step("Formatting");
+	if (!format_parts() || !mount_parts())
+		return 0;
+	step("Installing the packages");
+	if (!add_base())
+		return 0;
+	if (*c.more) {
+		step("Installing more packages");
+		if (!add_more())
+			return 0;
+	}
+	step("Writing the settings");
+	if (!write_settings())
+		return 0;
+	step("Creating the accounts");
 	mkdir(T "/dev", 0755);
 	if (mount("devtmpfs", T "/dev", "devtmpfs", 0, NULL) < 0)
 		return failed("Cannot prepare the new system");
-	for (i = 0; i < c.nusers; i++) {
-		char *a[] = { "chroot", T, "useradd", "-m", "-G", "wheel,audio,video", c.users[i].name, NULL };
-		char *b[] = { "chroot", T, "useradd", "-m", "-G", "audio,video", c.users[i].name, NULL };
-		if (run(NULL, 0, c.users[i].admin ? a : b))
-			return failed("Creating a user failed");
-		snprintf(cmd, sizeof cmd, "%s:%s:%ld:0:99999:7:::", c.users[i].name, c.users[i].hash, (long)(time(NULL) / 86400));
-		if (account_put(T "/etc/shadow", c.users[i].name, cmd) < 0)
-			return failed("Setting a password failed");
-	}
-	if (c.desktops) {
-		mkdir(T "/proc", 0755);
-		mkdir(T "/sys", 0755);
-		mkdir(T "/run", 0755);
-		if (mount("proc", T "/proc", "proc", 0, NULL) < 0 || mount("sysfs", T "/sys", "sysfs", 0, NULL) < 0 ||
-		    mount("tmpfs", T "/run", "tmpfs", 0, "mode=755") < 0 ||
-		    (c.net != 1 && access("/etc/resolv.conf", F_OK) == 0 && sh("cp /etc/resolv.conf " T "/etc/resolv.conf")))
-			step("The desktops were not installed: add them with bpk after the restart");
-		else {
-			add_desktops(1);
-			add_desktops(0);
-		}
-		umount2(T "/run", MNT_DETACH);
-		umount2(T "/sys", MNT_DETACH);
-		umount2(T "/proc", MNT_DETACH);
-	}
+	if (!add_accounts())
+		return 0;
+	if (c.desktops)
+		install_desktops();
 	umount(T "/dev");
 	step("Making the computer start Bishop");
-	mkdir(T "/boot/efi/EFI/BOOT", 0755);
-	if (put_file(T "/boot/efi/EFI/bishop/boot.cfg", 0644,
-		     "timeout 3\ntitle Bishop OS\noptions root=UUID=%s%s%s\ntitle Bishop OS (safe mode)\noptions root=UUID=%s loglevel=7 nomodeset%s%s\n",
-		     rootid, *c.kopts ? " " : "", c.kopts, rootid, *c.kopts ? " " : "", c.kopts))
-		return failed("Writing the boot menu failed");
-	copied = fresh_esp || access(T "/boot/efi/EFI/BOOT/BOOTX64.EFI", F_OK);
-	if (copied && sh("cp " T "/boot/efi/EFI/bishop/bishop-boot.efi " T "/boot/efi/EFI/BOOT/BOOTX64.EFI"))
-		return failed("Copying the boot loader failed");
-	if (c.entry && uefi) {
-		char num[16];
-		char *a[] = { "efiboot", "add", c.disk, num, "/EFI/bishop/bishop-boot.efi", "Bishop", NULL };
-		snprintf(num, sizeof num, "%d", part_number(esp));
-		if (run(NULL, 0, a))
-			step(copied ? "No boot entry was written: the computer will start Bishop from EFI/BOOT/BOOTX64.EFI"
-				    : "No boot entry was written: add one later with efiboot, or choose EFI/bishop/bishop-boot.efi in the firmware menu");
-	}
-	if (!uefi || c.layout == L_WHOLE || c.layout == L_HOME) {
-		char *a[] = { "bishop-boot", "bios", c.disk, T "/usr/lib/bishop-boot", NULL };
-		if (run(NULL, 0, a) && !uefi)
-			return failed("This computer starts with a BIOS, and the BIOS boot code could not be written");
-	}
+	if (!make_bootable())
+		return 0;
 	sync();
 	umount(T "/home");
 	umount(T "/boot/efi");
